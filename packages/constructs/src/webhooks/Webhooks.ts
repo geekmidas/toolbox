@@ -5,11 +5,12 @@ import {
 	serviceKey,
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
-import { type Kysely, sql } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { Consumable } from '../construct-interface';
 import type { KyselyDatabase } from '../database/kysely';
 import type { Encryption } from '../encryption';
 import { WebhookEventNotOnTopic } from '../endpoints/webhooks';
+import { loadKysely } from '../optionalPeers';
 import { Topic, type TopicEvents } from '../topic/Topic';
 import { type WebhooksClient, webhooksClient } from './client';
 import { WEBHOOK_DISABLE_AFTER, type WebhookDeps } from './deliver';
@@ -197,6 +198,9 @@ export class Webhooks<
 	async pendingMigration(
 		options: ServiceRegisterOptions,
 	): Promise<string | undefined> {
+		// Loaded, not imported: `kysely` is an optional peer of every entry
+		// that reaches this module.
+		const { sql } = await loadKysely();
 		const db = (await this.database.owner.register(
 			options,
 		)) as unknown as Kysely<WebhookTables>;

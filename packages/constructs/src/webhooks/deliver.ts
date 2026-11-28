@@ -2,8 +2,9 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { EventPublisher } from '@geekmidas/events';
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
-import { type Kysely, type Selectable, sql } from 'kysely';
+import type { Kysely, Selectable } from 'kysely';
 import type { Cipher } from '../encryption/cipher';
+import { loadKysely } from '../optionalPeers';
 import type { WebhookLifecycleMessage } from './lifecycle';
 import type {
 	WebhookDeliveryRow,
@@ -182,6 +183,9 @@ export async function deliverEvent(
 	deps: WebhookDeps,
 	event: WebhookSourceEvent,
 ): Promise<WebhookAttemptOutcome[]> {
+	// Loaded, not imported: `kysely` is an optional peer of every entry
+	// that reaches this module.
+	const { sql } = await loadKysely();
 	if (!(hooks.eventTypes as readonly string[]).includes(event.type)) return [];
 
 	const now = hooks.clock();
@@ -251,6 +255,9 @@ export async function sweepDue(
 	deps: WebhookDeps,
 	options: { limit?: number } = {},
 ): Promise<WebhookAttemptOutcome[]> {
+	// Loaded, not imported: `kysely` is an optional peer of every entry
+	// that reaches this module.
+	const { sql } = await loadKysely();
 	const now = hooks.clock();
 	const lease = new Date(now.getTime() + WEBHOOK_LEASE_MS);
 	const limit = options.limit ?? 100;
@@ -349,6 +356,9 @@ async function attempt(
 	subscription: Selectable<WebhookSubscriptionRow>,
 	options: { manual?: boolean } = {},
 ): Promise<WebhookAttemptOutcome> {
+	// Loaded, not imported: `kysely` is an optional peer of every entry
+	// that reaches this module.
+	const { sql } = await loadKysely();
 	const sentAt = hooks.clock();
 	const { status, error, latencyMs } = await send(
 		hooks,
