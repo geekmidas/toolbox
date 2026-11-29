@@ -116,7 +116,7 @@ async function failure(run: Promise<unknown>): Promise<Error> {
 	return error as Error;
 }
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
 	heads = 0;
 	lines.length = 0;

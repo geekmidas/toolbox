@@ -1,16 +1,16 @@
 import { trace } from '@opentelemetry/api';
 import {
-	BasicTracerProvider,
 	InMemorySpanExporter,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import type { Context } from 'aws-lambda';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OTelTelemetry } from '../otel';
 
 describe('OTelTelemetry', () => {
 	let exporter: InMemorySpanExporter;
-	let provider: BasicTracerProvider;
+	let provider: TracerProvider;
 
 	const mockLambdaContext: Context = {
 		awsRequestId: 'test-request-id',
@@ -32,8 +32,8 @@ describe('OTelTelemetry', () => {
 		// Processors are constructor-only from `@opentelemetry/sdk-trace-*` 2.x:
 		// `addSpanProcessor` is gone, because a provider that could be
 		// re-plumbed after it had started producing spans was never safe.
-		provider = new BasicTracerProvider({
-			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		provider = new TracerProvider({
+			spanProcessors: [new SimpleSpanProcessor({ exporter })],
 		});
 		trace.setGlobalTracerProvider(provider);
 	});

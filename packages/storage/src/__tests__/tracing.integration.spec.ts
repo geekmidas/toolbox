@@ -1,9 +1,11 @@
 import { context, propagation, SpanKind, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemorySpanExporter,
-	NodeTracerProvider,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MINIO_URL } from '../../../testkit/test/ports';
 import { AmazonStorageClient } from '../AmazonStorageClient';
@@ -24,8 +26,8 @@ const client = AmazonStorageClient.create({
 const KEY = `traced/${Math.random().toString(36).slice(2)}.txt`;
 
 const exporter = new InMemorySpanExporter();
-const provider = new NodeTracerProvider({
-	spanProcessors: [new SimpleSpanProcessor(exporter)],
+const provider = new TracerProvider({
+	spanProcessors: [new SimpleSpanProcessor({ exporter })],
 });
 
 afterAll(async () => {
@@ -42,7 +44,13 @@ it('records nothing without a provider', async () => {
 });
 
 describe('with a provider', () => {
-	beforeAll(() => provider.register());
+	beforeAll(() => {
+		trace.setGlobalTracerProvider(provider);
+		context.setGlobalContextManager(
+			new AsyncLocalStorageContextManager().enable(),
+		);
+		propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+	});
 	beforeEach(() => exporter.reset());
 
 	it('a head records a span with the bucket, never the key', async () => {

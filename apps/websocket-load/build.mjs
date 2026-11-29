@@ -11,7 +11,7 @@ await build({
 	outExtension: { '.js': '.mjs' },
 	bundle: true,
 	platform: 'node',
-	target: 'node24',
+	target: 'node26',
 	format: 'esm',
 	// `ws` tries these optional native helpers and falls back without them.
 	external: ['bufferutil', 'utf-8-validate'],

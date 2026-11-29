@@ -116,7 +116,7 @@ const server = setupServer(
 describe('OidcVerifier', () => {
 	beforeAll(async () => {
 		await setupKeys();
-		server.listen({ onUnhandledRequest: 'error' });
+		server.listen({ onUnhandledFrame: 'error' });
 	});
 
 	afterEach(() => {

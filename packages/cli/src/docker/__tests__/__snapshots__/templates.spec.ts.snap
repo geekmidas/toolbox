@@ -5,7 +5,7 @@ exports[`docker templates > generateBackendDockerfile > reads the credentials fr
 # Backend Dockerfile: a turbo-pruned slice, bundled by gkm build in the image
 
 # The Node image; override with --build-arg NODE_IMAGE=node:<version>-alpine
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:26-alpine
 
 # Stage 1: Prune the monorepo to the app's slice
 FROM \${NODE_IMAGE} AS pruner
@@ -95,7 +95,7 @@ exports[`docker templates > generateEntryDockerfile > embeds the credentials fro
 # Entry-based Dockerfile: a turbo-pruned slice, bundled by esbuild in the image
 
 # The Node image; override with --build-arg NODE_IMAGE=node:<version>-alpine
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:26-alpine
 
 # Stage 1: Prune the monorepo to the app's slice
 FROM \${NODE_IMAGE} AS pruner
@@ -139,15 +139,15 @@ RUN --mount=type=secret,id=gkm_credentials,required=false \\
     if [ -s /run/secrets/gkm_credentials ]; then \\
       CREDS=$(sed -n 1p /run/secrets/gkm_credentials) && \\
       IV=$(sed -n 2p /run/secrets/gkm_credentials) && \\
-      esbuild ./src/index.ts --bundle --platform=node --target=node22 --format=esm \\
+      esbuild ./src/index.ts --bundle --platform=node --target=node26 --format=esm \\
         --outfile=dist/index.mjs --packages=bundle \\
-        --banner:js='import { createRequire } from "module"; const require = createRequire(import.meta.url);' \\
+        --banner:js='import { createRequire as __gkmCreateRequire } from "node:module"; const require = __gkmCreateRequire(import.meta.url);' \\
         --define:__GKM_ENCRYPTED_CREDENTIALS__="\\"$CREDS\\"" \\
         --define:__GKM_CREDENTIALS_IV__="\\"$IV\\""; \\
     else \\
-      esbuild ./src/index.ts --bundle --platform=node --target=node22 --format=esm \\
+      esbuild ./src/index.ts --bundle --platform=node --target=node26 --format=esm \\
         --outfile=dist/index.mjs --packages=bundle \\
-        --banner:js='import { createRequire } from "module"; const require = createRequire(import.meta.url);'; \\
+        --banner:js='import { createRequire as __gkmCreateRequire } from "node:module"; const require = __gkmCreateRequire(import.meta.url);'; \\
     fi
 
 # Production

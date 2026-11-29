@@ -106,7 +106,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@opentelemetry/api": "~1.9.1",
+		"@opentelemetry/api": "~1.10.0",
 		"lodash.chunk": "~4.2.0"
 	},
 	"peerDependencies": {
@@ -135,7 +135,9 @@
 	},
 	"devDependencies": {
 		"@geekmidas/schema": "workspace:^",
-		"@opentelemetry/sdk-trace-node": "~2.11.0",
+		"@opentelemetry/context-async-hooks": "~3.1.1",
+		"@opentelemetry/core": "~3.1.1",
+		"@opentelemetry/sdk-trace": "~3.1.1",
 		"@types/amqplib": "~0.10.8",
 		"@types/lodash.chunk": "~4.2.9",
 		"@types/pg": "~8.23.1",

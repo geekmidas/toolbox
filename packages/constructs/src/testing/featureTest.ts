@@ -509,11 +509,11 @@ export function featureTest<
 			unmatchedDelivery,
 		);
 		network.listen({
-			onUnhandledRequest(request, print) {
+			onUnhandledFrame({ frame, defaults }) {
 				// A real local service — Mailpit, MinIO — is used directly; only a
 				// URL with nothing real behind it has to be answered here.
-				if (isLocal(new URL(request.url))) return;
-				print.error();
+				if (isLocal(frameUrl(frame))) return;
+				defaults.error();
 			},
 		});
 		// After MSW's interceptor, so the stamp is on before a request is caught.
@@ -1461,6 +1461,20 @@ async function serve(
 
 function trim(url: string): string {
 	return url.replace(/\/$/, '');
+}
+
+/**
+ * The URL an unhandled MSW frame was for: a request's, or the URL a
+ * WebSocket connected to.
+ */
+function frameUrl(frame: { protocol: string; data: unknown }): URL {
+	if (frame.protocol === 'ws') {
+		const { connection } = frame.data as {
+			connection: { client: { url: URL } };
+		};
+		return connection.client.url;
+	}
+	return new URL((frame.data as { request: Request }).request.url);
 }
 
 function isLocal(url: URL): boolean {

@@ -47,7 +47,7 @@ describe('undeploy', () => {
 	const logger = { log: (message: string) => logs.push(message) };
 	const api = new DokployApi({ baseUrl: DOKPLOY, token: 'token' });
 
-	beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
+	beforeAll(() => server.listen({ onUnhandledFrame: 'bypass' }));
 	afterEach(() => {
 		logs.length = 0;
 	});

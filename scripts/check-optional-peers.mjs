@@ -125,7 +125,7 @@ export const ALLOWED = {
 	},
 	'@geekmidas/telescope': {
 		// OpenTelemetry's span, flush and processor helpers.
-		'./core': ['@opentelemetry/api', '@opentelemetry/sdk-trace-base'],
+		'./core': ['@opentelemetry/api', '@opentelemetry/sdk-trace'],
 		// The Telescope dashboard API and recorder, mounted on Hono.
 		'./hono': ['hono'],
 		'./server/hono': ['hono'],
@@ -144,13 +144,12 @@ export const ALLOWED = {
 			'@opentelemetry/sdk-logs',
 			'@opentelemetry/sdk-metrics',
 			'@opentelemetry/sdk-node',
-			'@opentelemetry/sdk-trace-base',
-			'@opentelemetry/sdk-trace-node',
+			'@opentelemetry/sdk-trace',
 			'@opentelemetry/semantic-conventions',
 			'hono',
 		],
 		'./instrumentation/hono': ['@opentelemetry/api', 'hono'],
-		'./lambda': ['@opentelemetry/api', '@opentelemetry/sdk-trace-base'],
+		'./lambda': ['@opentelemetry/api', '@opentelemetry/sdk-trace'],
 		// A pino transport is built on pino-abstract-transport.
 		'./logger/pino': ['pino-abstract-transport'],
 	},

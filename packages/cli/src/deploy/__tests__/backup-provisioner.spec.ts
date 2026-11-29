@@ -64,7 +64,7 @@ describe('backup-provisioner', () => {
 	beforeAll(() => {
 		process.env.AWS_ACCESS_KEY_ID = 'test';
 		process.env.AWS_SECRET_ACCESS_KEY = 'test';
-		server.listen({ onUnhandledRequest: 'bypass' });
+		server.listen({ onUnhandledFrame: 'bypass' });
 	});
 
 	beforeEach(() => {

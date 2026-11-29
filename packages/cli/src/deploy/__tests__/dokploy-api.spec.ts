@@ -14,7 +14,7 @@ describe('DokployApi', () => {
 			baseUrl: BASE_URL,
 			token: 'test-api-token',
 		});
-		server.listen({ onUnhandledRequest: 'bypass' });
+		server.listen({ onUnhandledFrame: 'bypass' });
 	});
 
 	afterEach(() => {

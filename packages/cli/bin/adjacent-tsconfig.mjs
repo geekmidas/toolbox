@@ -50,19 +50,6 @@ function candidatesFor(specifier, parent) {
 	return matcherFor(dirname(parentPath))?.(specifier) ?? [];
 }
 
-/** For `module.register()` — the off-thread hooks. */
-export async function resolve(specifier, context, nextResolve) {
-	for (const candidate of candidatesFor(specifier, context.parentURL)) {
-		try {
-			return await nextResolve(pathToFileURL(candidate).href, context);
-		} catch {
-			// The next mapping, as TypeScript tries them in order.
-		}
-	}
-
-	return nextResolve(specifier, context);
-}
-
 /**
  * For `module.registerHooks()` — the in-thread hooks.
  *
@@ -84,14 +71,10 @@ export function resolveSync(specifier, context, nextResolve) {
 }
 
 /**
- * Install this hook the way the running tsx installed its own, so it is asked
- * before tsx's resolver rather than after it.
+ * Install this hook in-thread, as tsx installs its own: registered after tsx,
+ * it is asked before tsx's resolver.
  */
 export async function registerAdjacentTsconfig() {
-	const { register, registerHooks } = await import('node:module');
-	if (registerHooks) {
-		registerHooks({ resolve: resolveSync });
-	} else {
-		register(import.meta.url);
-	}
+	const { registerHooks } = await import('node:module');
+	registerHooks({ resolve: resolveSync });
 }

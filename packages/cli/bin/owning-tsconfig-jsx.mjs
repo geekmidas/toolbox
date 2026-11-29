@@ -24,9 +24,6 @@
  * pragma, or whose tsconfig asks for nothing a pragma can say (`preserve`, or
  * no `jsx` at all), is left exactly as it is. The pragma goes at the end, so no
  * line of the file moves and its stack traces still point at the right place.
- *
- * Only ESM sources pass through here: for a CommonJS module tsx reads the file
- * itself, and those keep the process tsconfig's behaviour.
  */
 
 import { dirname } from 'node:path';
@@ -88,9 +85,12 @@ function jsxFilePath(url) {
 	return path;
 }
 
-/** For `module.register()`, so it runs behind tsx however tsx registered. */
-export async function load(url, context, nextLoad) {
-	const loaded = await nextLoad(url, context);
+/**
+ * For `module.registerHooks()`. Registered before tsx, so it is asked after
+ * tsx — for the file's source, which tsx then compiles.
+ */
+export function load(url, context, nextLoad) {
+	const loaded = nextLoad(url, context);
 
 	const path = jsxFilePath(url);
 	if (!path || loaded.source == null) return loaded;

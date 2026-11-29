@@ -357,7 +357,7 @@ const fn = new Function(stack, 'Processor', {
 
 - Environment merged over defaults `NODE_ENV`, `SERVICE_NAME` (the construct id),
   `STAGE`, `REGION`, `APP_NAME` (= `stack.app.name`).
-- `runtime` defaults to `nodejs24.x` and `logging` to `{ format: 'json' }`; both
+- `runtime` defaults to `nodejs26.x` and `logging` to `{ format: 'json' }`; both
   overridable via the native args.
 - `link` is resolved to just the `links` that provide a requested `envVar`
   (`EnvValidator.getProvidersForEnvVars`) — least privilege; this overrides any
@@ -407,7 +407,7 @@ const api = new Api(stack, 'Api', {
 
 - API-level args (`cors`, `domain`, `accessLog`, …) are passed through verbatim;
   nothing is defaulted or overridden at the API level.
-- Each route becomes a Lambda whose runtime defaults to `nodejs24.x` —
+- Each route becomes a Lambda whose runtime defaults to `nodejs26.x` —
   overridable per route (`route.runtime`) or for the whole API (`runtime`) — with
   env merged from API defaults (`REGION`, `STAGE`, `NODE_ENV`, `APP_NAME`) plus
   `environment`.
@@ -562,7 +562,7 @@ constructs land.
 3. **Foundation** — `App` ✓ (synchronous, caller-resolved hosted zone), `Stack`
    ✓ (via `app.stack(name)`), `Linkable` ✓ (minimal `GkmLinkable`).
 4. **`Function`** ✓ — extends `FunctionArgs`, env defaults + validation,
-   least-privilege linking, `nodejs24.x` default.
+   least-privilege linking, `nodejs26.x` default.
 5. **`Cron`** ✓ — wraps `sst.aws.CronV2`, `processor` (a `Function`) on a typed
    schedule.
 6. **`Api`** ✓ (first cut) — routes, per-route validation, least-privilege
@@ -673,7 +673,7 @@ edge is in the manifest, so only producers are linked to the resource.
   `subscribeConsumers` calls `queue.consume({ handler, link })` for its one
   consumer: the handler the build wrote, linked to what the consumer declared
   in `.dependsOn()`. `Queue.consume({ handler, link, timeout?, batchSize? })`
-  subscribes a Lambda (`nodejs24.x`) with the queue itself always linked.
+  subscribes a Lambda (`nodejs26.x`) with the queue itself always linked.
 - Every `topic` is provisioned as `Topic`.
 - `worker`, `cron` and `function` are in `PROVISIONED_ELSEWHERE`: a worker is a
   process rather than a resource, and crons and functions are Lambdas that

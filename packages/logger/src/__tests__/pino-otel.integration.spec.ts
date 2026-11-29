@@ -1,12 +1,19 @@
 import { Writable } from 'node:stream';
-import { context, trace } from '@opentelemetry/api';
-import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import {
+	context,
+	logs,
+	propagation,
+	SeverityNumber,
+	trace,
+} from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemoryLogRecordExporter,
 	LoggerProvider,
 	SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { TracerProvider } from '@opentelemetry/sdk-trace';
 import { pino } from 'pino';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OTEL_SCOPE, otelStreamWrite } from '../otel';
@@ -32,10 +39,14 @@ describe('pino → OpenTelemetry logs', () => {
 		});
 		// A real tracer provider, registered with its async-hooks context
 		// manager, so `startActiveSpan` makes a span the active one.
-		const tracerProvider = new NodeTracerProvider();
+		const tracerProvider = new TracerProvider();
 
 		beforeAll(() => {
-			tracerProvider.register();
+			trace.setGlobalTracerProvider(tracerProvider);
+			context.setGlobalContextManager(
+				new AsyncLocalStorageContextManager().enable(),
+			);
+			propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 			logs.setGlobalLoggerProvider(provider);
 		});
 

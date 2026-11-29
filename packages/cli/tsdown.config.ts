@@ -21,7 +21,6 @@ export default defineConfig({
 		'src/deploy/sniffer-loader.ts',
 		'src/deploy/sniffer-worker.ts',
 		'src/deploy/sniffer-routes-worker.ts',
-		'src/deploy/sniffer-hooks.ts',
 		'src/deploy/sniffer-envkit-patch.ts',
 		'src/deploy/sniffer-envparser-worker.ts',
 		// Run as their own processes inside a sandbox, like the sniffers.

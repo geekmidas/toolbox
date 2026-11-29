@@ -75,7 +75,7 @@ describe('deploy and registry commands', () => {
 		calls.filter((c) => c.endpoint === endpoint).map((c) => c.body);
 	const said = () => out.join('\n');
 
-	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 	afterAll(() => server.close());
 
 	beforeEach(async () => {

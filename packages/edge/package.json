@@ -118,7 +118,7 @@
 	},
 	"dependencies": {
 		"@geekmidas/manifest": "workspace:*",
-		"node-forge": "~1.4.2",
+		"node-forge": "~1.4.4",
 		"yaml": "~2.9.1"
 	},
 	"peerDependencies": {

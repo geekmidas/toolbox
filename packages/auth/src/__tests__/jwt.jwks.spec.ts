@@ -25,7 +25,7 @@ beforeAll(async () => {
 			return HttpResponse.json({ keys: [jwk] });
 		}),
 	);
-	server.listen({ onUnhandledRequest: 'error' });
+	server.listen({ onUnhandledFrame: 'error' });
 });
 
 afterAll(() => server.close());

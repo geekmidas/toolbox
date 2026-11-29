@@ -1,13 +1,13 @@
 import type { AddressInfo } from 'node:net';
 import { type ServerType, serve } from '@hono/node-server';
 import { propagation, type Span, TraceFlags, trace } from '@opentelemetry/api';
-import { core } from '@opentelemetry/sdk-node';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
-	BasicTracerProvider,
 	InMemorySpanExporter,
 	type Sampler,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getSpanFromContext, honoTelemetryMiddleware } from '../hono';
@@ -40,12 +40,12 @@ afterEach(async () => {
 
 async function startApi(sampler: Sampler = traceSampler(1)): Promise<Api> {
 	const exporter = new InMemorySpanExporter();
-	const provider = new BasicTracerProvider({
+	const provider = new TracerProvider({
 		sampler,
-		spanProcessors: [new SimpleSpanProcessor(exporter)],
+		spanProcessors: [new SimpleSpanProcessor({ exporter })],
 	});
 	trace.setGlobalTracerProvider(provider);
-	propagation.setGlobalPropagator(new core.W3CTraceContextPropagator());
+	propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
 	const handled: Span[] = [];
 	const app = new Hono();
@@ -150,11 +150,11 @@ describe('whose traceparent the API continues', () => {
 	it('does not count a site that is not its own just because CORS let it through', async () => {
 		// A wildcard is not a list of the API's own sites.
 		const exporter = new InMemorySpanExporter();
-		const provider = new BasicTracerProvider({
-			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		const provider = new TracerProvider({
+			spanProcessors: [new SimpleSpanProcessor({ exporter })],
 		});
 		trace.setGlobalTracerProvider(provider);
-		propagation.setGlobalPropagator(new core.W3CTraceContextPropagator());
+		propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 		cleanup = async () => {
 			await provider.shutdown();
 			trace.disable();

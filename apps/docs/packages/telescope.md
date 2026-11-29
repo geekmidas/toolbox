@@ -514,7 +514,7 @@ pnpm add @geekmidas/telescope @opentelemetry/api @opentelemetry/auto-instrumenta
   @opentelemetry/exporter-logs-otlp-http @opentelemetry/exporter-metrics-otlp-http \
   @opentelemetry/exporter-trace-otlp-http @opentelemetry/instrumentation-pino \
   @opentelemetry/resources @opentelemetry/sdk-logs @opentelemetry/sdk-metrics \
-  @opentelemetry/sdk-node @opentelemetry/sdk-trace-base @opentelemetry/sdk-trace-node \
+  @opentelemetry/sdk-node @opentelemetry/sdk-trace \
   @opentelemetry/semantic-conventions
 ```
 

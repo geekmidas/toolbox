@@ -56,7 +56,7 @@ stack.select({ prod: 'live', default: 'dev' }); // by-stage value with a default
 ### Function
 
 Extends `sst.aws.FunctionArgs` (native options pass through), merges standard
-env defaults, defaults to `nodejs24.x` + JSON logging, and **validates `envVars`
+env defaults, defaults to `nodejs26.x` + JSON logging, and **validates `envVars`
 against `links` at synth time** — attaching only the links a function needs
 (least privilege).
 

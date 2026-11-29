@@ -59,7 +59,8 @@ function matchesWhere(record: any, where?: Where[]): boolean {
 			mode === 'insensitive'
 				? (v: unknown) => (typeof v === 'string' ? v.toLowerCase() : v)
 				: (v: unknown) => v;
-		const recordValue = fold(record[field]) as any;
+		// A field never set reads as null, as an unset SQL column does.
+		const recordValue = fold(record[field] ?? null) as any;
 		const value = (
 			Array.isArray(condition.value)
 				? (condition.value as unknown[]).map(fold)

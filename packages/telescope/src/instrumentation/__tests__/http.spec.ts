@@ -5,11 +5,13 @@ import {
 	SpanStatusCode,
 	trace,
 } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemorySpanExporter,
-	NodeTracerProvider,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	createChildSpan,
@@ -27,15 +29,19 @@ const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
 
 describe('http instrumentation', () => {
 	let exporter: InMemorySpanExporter;
-	let provider: NodeTracerProvider;
+	let provider: TracerProvider;
 
 	beforeEach(() => {
 		exporter = new InMemorySpanExporter();
-		provider = new NodeTracerProvider({
-			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		provider = new TracerProvider({
+			spanProcessors: [new SimpleSpanProcessor({ exporter })],
 		});
 		// Also installs async context and W3C trace-context propagation.
-		provider.register();
+		trace.setGlobalTracerProvider(provider);
+		context.setGlobalContextManager(
+			new AsyncLocalStorageContextManager().enable(),
+		);
+		propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 	});
 
 	afterEach(async () => {

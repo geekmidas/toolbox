@@ -60,11 +60,11 @@
 		"build": "tsdown --config ../../tsdown.config.ts --filter ."
 	},
 	"dependencies": {
-		"@opentelemetry/api": "~1.9.1"
+		"@opentelemetry/api": "~1.10.0"
 	},
 	"peerDependencies": {
 		"@geekmidas/cache": "workspace:^",
-		"zod": ">=4.6.5",
+		"zod": ">=4.6.7",
 		"@aws-sdk/client-s3": ">=3.1136.0",
 		"@aws-sdk/s3-presigned-post": ">=3.1136.0",
 		"@aws-sdk/s3-request-presigner": ">=3.1136.0"
@@ -88,6 +88,8 @@
 	},
 	"devDependencies": {
 		"@geekmidas/cache": "workspace:^",
-		"@opentelemetry/sdk-trace-node": "~2.11.0"
+		"@opentelemetry/context-async-hooks": "~3.1.1",
+		"@opentelemetry/core": "~3.1.1",
+		"@opentelemetry/sdk-trace": "~3.1.1"
 	}
 }

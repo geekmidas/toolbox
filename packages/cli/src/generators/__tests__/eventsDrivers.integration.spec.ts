@@ -219,7 +219,7 @@ async function bundle(
 		outfile: join(outputDir, 'without-other-brokers', 'server.mjs'),
 		bundle: true,
 		platform: 'node',
-		target: 'node22',
+		target: 'node26',
 		format: 'esm',
 		logLevel: 'silent',
 		banner: {

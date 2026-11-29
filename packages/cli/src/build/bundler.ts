@@ -14,9 +14,13 @@ import {
  * Banner to inject into ESM bundle for CJS compatibility.
  * Creates a `require` function using Node's createRequire for packages
  * that internally use CommonJS require() for Node builtins.
+ *
+ * The import is aliased: the banner is text esbuild does not see, so it cannot
+ * rename around it, and a bundled ESM package that imports `createRequire`
+ * itself (OpenTelemetry 3's do) would otherwise declare the name twice.
  */
-const ESM_CJS_COMPAT_BANNER =
-	'import { createRequire } from "module"; const require = createRequire(import.meta.url);';
+export const ESM_CJS_COMPAT_BANNER =
+	'import { createRequire as __gkmCreateRequire } from "node:module"; const require = __gkmCreateRequire(import.meta.url);';
 
 export interface BundleOptions {
 	/** Entry point file (e.g., .gkm/server/server.ts) */
@@ -166,7 +170,7 @@ export async function bundleServer(
 		entryPoint,
 		'--bundle',
 		'--platform=node',
-		'--target=node22',
+		'--target=node26',
 		'--format=esm',
 		`--outfile=${mjsOutput}`,
 		'--packages=bundle', // Bundle all dependencies for standalone output

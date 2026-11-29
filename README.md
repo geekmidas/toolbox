@@ -557,7 +557,7 @@ Cloud infrastructure utilities with SST integration.
 
 ### Prerequisites
 
-- Node.js ≥ 22.0.0
+- Node.js ≥ 26
 - pnpm 10.13.1
 
 ### Installation

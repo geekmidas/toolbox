@@ -73,7 +73,7 @@ for the current stage from a by-stage map with a required `default`.
 
 Extends `sst.aws.FunctionArgs` (native options pass through), merges standard env
 defaults (`NODE_ENV`, `SERVICE_NAME`, `STAGE`, `REGION`, `APP_NAME`), defaults to
-`nodejs24.x` + JSON logging, and **validates `envVars` against `links` at synth
+`nodejs26.x` + JSON logging, and **validates `envVars` against `links` at synth
 time** — attaching only the links a function needs (least privilege).
 
 ```ts

@@ -117,7 +117,7 @@ const mockContext: LambdaContext = {
 describe('OidcAuthorizer', () => {
 	beforeAll(async () => {
 		await setupKeys();
-		server.listen({ onUnhandledRequest: 'error' });
+		server.listen({ onUnhandledFrame: 'error' });
 	});
 
 	afterEach(() => {

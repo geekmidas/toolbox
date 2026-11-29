@@ -255,8 +255,7 @@ package its instrumentation loads, resolvable from its app:
 - `@opentelemetry/sdk-logs`
 - `@opentelemetry/sdk-metrics`
 - `@opentelemetry/sdk-node`
-- `@opentelemetry/sdk-trace-base`
-- `@opentelemetry/sdk-trace-node`
+- `@opentelemetry/sdk-trace`
 - `@opentelemetry/semantic-conventions`
 
 Without them, `gkm build` and `gkm dev` fail with `TelemetryPackagesMissing`,

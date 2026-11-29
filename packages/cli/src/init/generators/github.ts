@@ -29,7 +29,7 @@ const TOOLING = {
 PNPM_VERSION
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
 `,
 		install: 'pnpm install --frozen-lockfile',
@@ -39,7 +39,7 @@ PNPM_VERSION
 	npm: {
 		setup: `      - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
 `,
 		install: 'npm ci',
@@ -51,7 +51,7 @@ PNPM_VERSION
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: yarn
 `,
 		install: 'yarn install --immutable',

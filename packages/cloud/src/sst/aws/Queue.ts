@@ -86,7 +86,7 @@ export class Queue<
 			{
 				handler: consumer.handler,
 				link: [this, ...(consumer.link ?? [])],
-				runtime: 'nodejs24.x',
+				runtime: 'nodejs26.x',
 				...(consumer.vpc ? { vpc: consumer.vpc } : {}),
 				...(consumer.timeout ? { timeout: consumer.timeout } : {}),
 			},

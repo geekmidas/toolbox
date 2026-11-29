@@ -15,13 +15,13 @@
 		"@geekmidas/constructs": "workspace:*",
 		"@geekmidas/envkit": "workspace:*",
 		"@geekmidas/logger": "workspace:*",
-		"hono": "~4.13.8",
+		"hono": "~4.13.23",
 		"ioredis": "~6.0.0",
 		"ws": "~8.22.0",
-		"zod": "~4.6.5"
+		"zod": "~4.6.7"
 	},
 	"devDependencies": {
-		"@types/node": "~24.9.1",
+		"@types/node": "~26.6.11",
 		"@types/ws": "~8.18.1",
 		"esbuild": "~0.28.2",
 		"tsx": "~4.23.15"

@@ -60,7 +60,7 @@ describe('Api', () => {
 		const [orders, health] = routes;
 		expect(orders!.handler).toMatchObject({
 			handler: 'apps/api/handlers/orders.handler',
-			runtime: 'nodejs24.x',
+			runtime: 'nodejs26.x',
 			link: [db],
 			environment: expect.objectContaining({ STAGE: 'prod', FEATURE: 'on' }),
 		});

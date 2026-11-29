@@ -34,7 +34,7 @@ describe('Function', () => {
 		expect(fn._type).toBe(ResourceType.Function);
 		expect(argsOf(fn)).toMatchObject({
 			handler: 'reports.handler',
-			runtime: 'nodejs24.x',
+			runtime: 'nodejs26.x',
 			logging: { format: 'json' },
 			link: [db],
 			environment: expect.objectContaining({

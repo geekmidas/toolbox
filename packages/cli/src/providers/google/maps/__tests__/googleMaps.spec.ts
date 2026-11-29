@@ -152,7 +152,7 @@ function nameOf(params: Record<string, unknown>): string {
 	return `projects/${params.project}/locations/global/keys/${params.id}`;
 }
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
 afterEach(() => server.resetHandlers());
 

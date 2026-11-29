@@ -10,7 +10,7 @@ describe('validateImageRef', () => {
 		'localhost:5000/api:dev',
 		'registry.example.com:443/team/sub/api:1.2.3-beta.1',
 		'gcr.io/my-project/images/api:sha-abc123',
-		'docker.io/library/node:22-alpine',
+		'docker.io/library/node:26-alpine',
 		'api_v2__x:TAG_1',
 		`api@sha256:${'a'.repeat(64)}`,
 	])('accepts %s', (ref) => {
