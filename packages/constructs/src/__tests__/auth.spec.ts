@@ -302,6 +302,34 @@ describe('BetterAuth.server', () => {
 		expect(stranger.headers.get('access-control-allow-origin')).toBeNull();
 	});
 
+	it('exposes the response headers its cors names to a trusted origin', async () => {
+		const construct = new BetterAuth('Auth', {
+			database: tenant,
+			path: 'apps/auth',
+			cors: { exposeHeaders: ['Retry-After'] },
+			options: { emailAndPassword: { enabled: true } },
+		});
+		const { app } = await construct.server(options());
+
+		const response = await app.request(`${AUTH_URL}/api/auth/get-session`, {
+			headers: { origin: WEB_ORIGIN },
+		});
+
+		expect(response.headers.get('access-control-expose-headers')).toBe(
+			'Retry-After',
+		);
+	});
+
+	it('exposes no response headers unless its cors names them', async () => {
+		const { app } = await auth().server(options());
+
+		const response = await app.request(`${AUTH_URL}/api/auth/get-session`, {
+			headers: { origin: WEB_ORIGIN },
+		});
+
+		expect(response.headers.get('access-control-expose-headers')).toBeNull();
+	});
+
 	it('trusts the derived origins plus any its options add', async () => {
 		// Better Auth enforces the list (and relaxes it under a test runner), so
 		// what is asserted is the list this construct hands it.

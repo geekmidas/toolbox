@@ -149,6 +149,19 @@ export interface BetterAuthConfig<
 	 */
 	basePath?: string;
 	/**
+	 * CORS tunables, as a `RestApi` takes them. The *origins* are never here —
+	 * they are the trusted origins the graph derives — and credentials are
+	 * always allowed, because a session cookie is what this surface serves.
+	 *
+	 * `exposeHeaders` is what a browser may read off a response: a sign-in
+	 * form that counts down a rate limit needs `Retry-After`.
+	 */
+	cors?: {
+		maxAge?: number;
+		allowHeaders?: readonly string[];
+		exposeHeaders?: readonly string[];
+	};
+	/**
 	 * The constructs `options` uses — the mailer a magic link goes through,
 	 * most often.
 	 *
@@ -442,7 +455,21 @@ export class BetterAuth<
 			}))
 			.parse();
 
-		app.use('*', cors({ origin: origins, credentials: true, maxAge: 3600 }));
+		const tunables = this.config.cors ?? {};
+		app.use(
+			'*',
+			cors({
+				origin: origins,
+				credentials: true,
+				maxAge: tunables.maxAge ?? 3600,
+				...(tunables.allowHeaders
+					? { allowHeaders: [...tunables.allowHeaders] }
+					: {}),
+				...(tunables.exposeHeaders
+					? { exposeHeaders: [...tunables.exposeHeaders] }
+					: {}),
+			}),
+		);
 
 		// Read off the declaration rather than restated here. `ANY` is every
 		// method Better Auth routes internally, which is the reason the
