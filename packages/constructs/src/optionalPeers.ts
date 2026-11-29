@@ -87,6 +87,15 @@ export async function loadRls(): Promise<typeof import('@geekmidas/db/rls')> {
 	}
 }
 
+/** `kysely`, for a construct that queries a database it was given — `Webhooks`. */
+export async function loadKysely(): Promise<typeof import('kysely')> {
+	try {
+		return await import('kysely');
+	} catch (cause) {
+		throw new OptionalPeerMissing('kysely', 'Webhooks', cause);
+	}
+}
+
 /** `@geekmidas/cache`, for a `Cache` construct's client. */
 export async function loadCache(): Promise<typeof import('@geekmidas/cache')> {
 	try {
