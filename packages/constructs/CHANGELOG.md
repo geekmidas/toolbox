@@ -1,5 +1,127 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.202
+
+### Minor Changes
+
+- [#587](https://github.com/geekmidas/toolbox/pull/587) [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d) Thanks [@geekmidas](https://github.com/geekmidas)! - A `Webhooks` construct stores who receives a service's events
+
+  `api.webhooks('BillingHooks', { topic, events, database, encryption })` is a
+  construct owned by the API it was built from. It keeps subscriptions in a
+  tenant of the app's database — tables written by `gkm migration BillingHooks`
+  as a committed migration — with each signing secret encrypted by the given
+  `Encryption` key.
+
+  `.dependsOn([billingHooks])` gives a handler `services.billingHooks`:
+  `subscribe` (the secret is returned once), `list`, `get`, `disable`, `enable`,
+  `remove` and `rotateSecret`, whose old secret keeps signing for a day. The
+  runnable also gets edges to the tenant and the key, so a deploy grants exactly
+  those: a construct can now list what it `reaches`, and `.dependsOn()` follows
+  it.
+
+  A subscription's URL has to be public HTTPS on a deployed stage —
+  `WebhookUrlNotDeliverable` otherwise. The manifest has a `webhooks` kind, which
+  provisions nothing of its own.
+
+  The old `api.webhooks(topic, …)`, which only documented events, is removed:
+  the owning API's OpenAPI document lists the construct's events instead.
+
+- [#587](https://github.com/geekmidas/toolbox/pull/587) [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d) Thanks [@geekmidas](https://github.com/geekmidas)! - Webhooks are delivered, signed, retried and recorded
+
+  `worker.webhooks(billingHooks)` returns `{ deliver, sweep }`, exported as
+  `export const { deliver: deliverBilling, sweep: retryBilling } = …`. `deliver`
+  subscribes to the construct's topic and, in one transaction, writes a pending
+  delivery for each active subscription that wants the event, then attempts it.
+  `sweep` is a cron (`rate(1 minute)` unless given) that claims due deliveries
+  `FOR UPDATE SKIP LOCKED` and tries them again: at once, then 1m, 5m, 30m, 2h,
+  5h, 10h and 10h, after which a delivery is abandoned.
+
+  Requests are signed per Standard Webhooks (`webhook-id`, `webhook-timestamp`,
+  `webhook-signature`, both secrets during a rotation) with a
+  `{ id, type, occurredAt, payload }` body. The default transport refuses
+  private and reserved addresses as it connects, follows no redirect, times out
+  after 10 s and reads 64 KiB at most. A 2xx delivers, a 410 disables the
+  subscription, and five abandoned deliveries in a row (`disableAfter`) disable
+  it too. Every attempt is recorded. `services.<hooks>.deliveries()` lists them
+  and `redeliver(id)` sends one again under the same id.
+
+  The construct publishes its lifecycle on a topic it owns, `hooks.events`:
+  `delivery.succeeded`, `delivery.failed`, `delivery.abandoned`,
+  `subscription.disabled` and `secret.rotated`. The delivered event types moved
+  from `hooks.events` to `hooks.eventTypes`. Time comes from `hooks.clock` and
+  requests go through `hooks.transport`, both swappable in tests. `deliverEvent`
+  and `sweepDue` are exported from `@geekmidas/constructs/webhooks`.
+
+  `verifyWebhook(secret, request)` from `@geekmidas/client/webhooks` checks a
+  delivery with WebCrypto and returns its typed event.
+
+  Each message a topic publishes now carries an `id`, stamped once by the
+  topic's publisher: a broker's redelivery keeps it, and a second occurrence with
+  the same payload gets its own. A webhook delivery is keyed on it, so each
+  occurrence is sent once to each subscription — never dropped as a duplicate of
+  an earlier one, never sent twice because the broker redelivered it.
+
+- [#587](https://github.com/geekmidas/toolbox/pull/587) [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d) Thanks [@geekmidas](https://github.com/geekmidas)! - An API's OpenAPI document lists the webhooks it owns
+
+  `api.webhooks('BillingHooks', { topic, … })` records the construct on the API
+  that built it, and that API's document lists each event it delivers under
+  `webhooks`: the envelope actually sent (`{ id, type, occurredAt, payload }`,
+  the payload's schema from the topic), the three Standard Webhooks headers
+  (`webhook-id`, `webhook-timestamp`, `webhook-signature`), the retry schedule,
+  and the `2XX` and `410` answers. `.auth()` copies keep the list. An endpoint on
+  another API that `.dependsOn([billingHooks])` does not make that API's
+  document list them. Two `Webhooks` delivering the same event type to one
+  document are refused with `WebhookEventDeclaredTwice`.
+
+  The generated client's `webhooks` interface is built from the same owned
+  constructs, each event typed as the envelope a receiver is sent.
+
+  **Removed:** the deprecated `api.webhooks(topic, { signature, events,
+description })`, which only documented a topic's events, together with
+  `WebhookOptions`, `WebhookSignature` and the `Webhook` type. Build the
+  webhooks from the API instead — `api.webhooks(id, { topic, events, database,
+encryption })` — which stores, signs and delivers them as well as documenting
+  them.
+
+- [#587](https://github.com/geekmidas/toolbox/pull/587) [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d) Thanks [@geekmidas](https://github.com/geekmidas)! - A `featureTest` runs an app's webhooks in-process, on MSW and the test's clock
+
+  A `Webhooks` construct is loaded with the app's other constructs, and its
+  tenant is bound to the test's transaction even when the app does not export it
+  on its own. Two seams are replaced, and nothing else:
+
+  - ✨ `hooks.transport` sends through `fetch`, which MSW intercepts. The new `msw`
+    fixture adds handlers for one test (`msw.use(http.post(url, …))`). A delivery
+    nothing answers never leaves the process: it fails as a connection would,
+    with `WebhookReceiverNotFaked` (a `TypeError`).
+  - ✨ `hooks.clock`, a new field defaulting to `() => new Date()`, reads the new
+    `clock` fixture: frozen at the test's start, moved by `clock.advance('1m')`
+    (`ms`/`s`/`m`/`h`/`d` or milliseconds) and `clock.set(date)`. No global fake
+    timers, so Postgres and pg-boss are unaffected. The subscription client's
+    rotation overlap is reckoned by it too.
+
+  The new `cron(c).run()` fixture runs a cron on demand, as the server side of
+  the test, and delivers what it published before resolving to its output.
+
+### Patch Changes
+
+- Updated dependencies [[`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d), [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d)]:
+  - @geekmidas/manifest@10.0.0-alpha.202
+  - @geekmidas/events@10.0.0-alpha.202
+  - @geekmidas/audit@10.0.0-alpha.202
+  - @geekmidas/auth@10.0.0-alpha.202
+  - @geekmidas/cache@10.0.0-alpha.202
+  - @geekmidas/db@10.0.0-alpha.202
+  - @geekmidas/emailkit@10.0.0-alpha.202
+  - @geekmidas/envkit@10.0.0-alpha.202
+  - @geekmidas/errors@10.0.0-alpha.202
+  - @geekmidas/logger@10.0.0-alpha.202
+  - @geekmidas/rate-limit@10.0.0-alpha.202
+  - @geekmidas/schema@10.0.0-alpha.202
+  - @geekmidas/services@10.0.0-alpha.202
+  - @geekmidas/storage@10.0.0-alpha.202
+  - @geekmidas/telescope@10.0.0-alpha.202
+  - @geekmidas/testkit@10.0.0-alpha.202
+
 ## 10.0.0-alpha.201
 
 ### Minor Changes

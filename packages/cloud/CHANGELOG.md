@@ -1,5 +1,16 @@
 # @geekmidas/cloud
 
+## 10.0.0-alpha.202
+
+### Patch Changes
+
+- Updated dependencies [[`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d), [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d)]:
+  - @geekmidas/manifest@10.0.0-alpha.202
+  - @geekmidas/events@10.0.0-alpha.202
+  - @geekmidas/db@10.0.0-alpha.202
+  - @geekmidas/envkit@10.0.0-alpha.202
+  - @geekmidas/storage@10.0.0-alpha.202
+
 ## 10.0.0-alpha.201
 
 ### Patch Changes

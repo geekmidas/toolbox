@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/emailkit",
-	"version": "10.0.0-alpha.201",
+	"version": "10.0.0-alpha.202",
 	"description": "Type-safe email client with SMTP support and React templates",
 	"private": false,
 	"type": "module",

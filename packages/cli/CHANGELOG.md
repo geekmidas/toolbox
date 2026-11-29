@@ -1,5 +1,69 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.202
+
+### Minor Changes
+
+- [#587](https://github.com/geekmidas/toolbox/pull/587) [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d) Thanks [@geekmidas](https://github.com/geekmidas)! - A `Webhooks` construct stores who receives a service's events
+
+  `api.webhooks('BillingHooks', { topic, events, database, encryption })` is a
+  construct owned by the API it was built from. It keeps subscriptions in a
+  tenant of the app's database — tables written by `gkm migration BillingHooks`
+  as a committed migration — with each signing secret encrypted by the given
+  `Encryption` key.
+
+  `.dependsOn([billingHooks])` gives a handler `services.billingHooks`:
+  `subscribe` (the secret is returned once), `list`, `get`, `disable`, `enable`,
+  `remove` and `rotateSecret`, whose old secret keeps signing for a day. The
+  runnable also gets edges to the tenant and the key, so a deploy grants exactly
+  those: a construct can now list what it `reaches`, and `.dependsOn()` follows
+  it.
+
+  A subscription's URL has to be public HTTPS on a deployed stage —
+  `WebhookUrlNotDeliverable` otherwise. The manifest has a `webhooks` kind, which
+  provisions nothing of its own.
+
+  The old `api.webhooks(topic, …)`, which only documented events, is removed:
+  the owning API's OpenAPI document lists the construct's events instead.
+
+- [#587](https://github.com/geekmidas/toolbox/pull/587) [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d) Thanks [@geekmidas](https://github.com/geekmidas)! - An API's OpenAPI document lists the webhooks it owns
+
+  `api.webhooks('BillingHooks', { topic, … })` records the construct on the API
+  that built it, and that API's document lists each event it delivers under
+  `webhooks`: the envelope actually sent (`{ id, type, occurredAt, payload }`,
+  the payload's schema from the topic), the three Standard Webhooks headers
+  (`webhook-id`, `webhook-timestamp`, `webhook-signature`), the retry schedule,
+  and the `2XX` and `410` answers. `.auth()` copies keep the list. An endpoint on
+  another API that `.dependsOn([billingHooks])` does not make that API's
+  document list them. Two `Webhooks` delivering the same event type to one
+  document are refused with `WebhookEventDeclaredTwice`.
+
+  The generated client's `webhooks` interface is built from the same owned
+  constructs, each event typed as the envelope a receiver is sent.
+
+  **Removed:** the deprecated `api.webhooks(topic, { signature, events,
+description })`, which only documented a topic's events, together with
+  `WebhookOptions`, `WebhookSignature` and the `Webhook` type. Build the
+  webhooks from the API instead — `api.webhooks(id, { topic, events, database,
+encryption })` — which stores, signs and delivers them as well as documenting
+  them.
+
+### Patch Changes
+
+- Updated dependencies [[`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d), [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d), [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d), [`f613b81`](https://github.com/geekmidas/toolbox/commit/f613b81014fa0f8e0f85c93ac01ca407dd779f5d)]:
+  - @geekmidas/constructs@10.0.0-alpha.202
+  - @geekmidas/manifest@10.0.0-alpha.202
+  - @geekmidas/edge@10.0.0-alpha.202
+  - @geekmidas/cache@10.0.0-alpha.202
+  - @geekmidas/db@10.0.0-alpha.202
+  - @geekmidas/envkit@10.0.0-alpha.202
+  - @geekmidas/errors@10.0.0-alpha.202
+  - @geekmidas/logger@10.0.0-alpha.202
+  - @geekmidas/schema@10.0.0-alpha.202
+  - @geekmidas/services@10.0.0-alpha.202
+  - @geekmidas/storage@10.0.0-alpha.202
+  - @geekmidas/telescope@10.0.0-alpha.202
+
 ## 10.0.0-alpha.201
 
 ### Minor Changes
