@@ -16,7 +16,7 @@ import {
 	TraceFlags,
 	trace,
 } from '@opentelemetry/api';
-import type { ReadableSpan } from '@opentelemetry/sdk-trace-node';
+import type { ReadableSpan } from '@opentelemetry/sdk-trace';
 import {
 	afterAll,
 	beforeAll,

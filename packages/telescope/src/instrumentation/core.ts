@@ -6,7 +6,7 @@ import {
 	type Span,
 	type SpanExporter,
 	type SpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 import type {
 	SpanProcessorOptions,
 	SpanProcessorStrategy,
@@ -58,10 +58,11 @@ export function createSpanProcessor(
 	const { strategy, ...config } = options;
 
 	if (strategy === 'simple') {
-		return new SimpleSpanProcessor(exporter);
+		return new SimpleSpanProcessor({ exporter });
 	}
 
-	return new BatchSpanProcessor(exporter, {
+	return new BatchSpanProcessor({
+		exporter,
 		maxQueueSize: config.maxQueueSize ?? 2048,
 		scheduledDelayMillis: config.scheduledDelayMillis ?? 5000,
 		exportTimeoutMillis: config.exportTimeoutMillis ?? 30000,

@@ -108,13 +108,13 @@ all.
    type annotations like `$util.Output`). The env validation is already pure and
    tested in `@geekmidas/envkit`. **Action:** extract `Api`'s decisions
    (route-key building, the `_id`/`_type`→`{type}` link bridge,
-   `route.runtime ?? apiRuntime ?? 'nodejs24.x'`, least-privilege link selection,
+   `route.runtime ?? apiRuntime ?? 'nodejs26.x'`, least-privilege link selection,
    per-route validation/aggregation) into standalone helpers and unit-test them.
    This is the highest-ROI layer and matches Pulumi's own guidance ("structure
    complex logic as separate testable functions").
 2. **Real-state Pulumi tests — this document.** `testkit/pulumi` + `testkit/sst`
    capture the registered resource graph for assertions like "the API registered
-   N integration resources, each Lambda has `runtime: nodejs24.x` and these env
+   N integration resources, each Lambda has `runtime: nodejs26.x` and these env
    vars / links".
 3. **Integration tests — few, critical paths only.** `sst deploy --stage pr-xxx`
    to an ephemeral stage (real AWS, or LocalStack where supported) + assert via

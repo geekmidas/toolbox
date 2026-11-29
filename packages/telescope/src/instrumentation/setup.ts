@@ -12,7 +12,7 @@ import {
 	ConsoleSpanExporter,
 	type Sampler,
 	type SpanExporter,
-} from '@opentelemetry/sdk-trace-node';
+} from '@opentelemetry/sdk-trace';
 import {
 	ATTR_SERVICE_NAME,
 	ATTR_SERVICE_VERSION,

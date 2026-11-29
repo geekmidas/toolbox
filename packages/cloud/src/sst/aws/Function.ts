@@ -10,7 +10,7 @@ import type { StackType } from '../Stack';
  * `FunctionProps` extends the native `sst.aws.FunctionArgs`, so every native
  * option (`handler`, `name`, `nodejs`, `vpc`, `url`, `permissions`, …) passes
  * through; the construct only merges env defaults, defaults the runtime to
- * `nodejs24.x` and JSON logging (both overridable), and resolves/validates
+ * `nodejs26.x` and JSON logging (both overridable), and resolves/validates
  * `link` from the `links` pool against the required `envVars`.
  *
  * Source-only (extends ambient `sst.aws.*`); see docs §2.
@@ -65,7 +65,7 @@ export class Function<
 			// the `link` it was given — the edges a manifest declared.
 			link:
 				envVars.length > 0 ? linked.resolveLink(envVars) : (fnArgs.link ?? []),
-			runtime: runtime ?? 'nodejs24.x',
+			runtime: runtime ?? 'nodejs26.x',
 			logging: logging ?? { format: 'json' },
 		});
 

@@ -149,7 +149,7 @@ describe('docker templates', () => {
 			const result = resolveDockerConfig(config);
 
 			expect(result.imageName).toBe('api');
-			expect(result.baseImage).toBe('node:22.23.4-alpine');
+			expect(result.baseImage).toBe('node:26.13.1-alpine');
 			expect(result.port).toBe(3000);
 		});
 
@@ -188,7 +188,7 @@ describe('docker templates', () => {
 			const result = resolveDockerConfig(config);
 
 			expect(result.imageName).toBe('partial-app');
-			expect(result.baseImage).toBe('node:22.23.4-alpine'); // default
+			expect(result.baseImage).toBe('node:26.13.1-alpine'); // default
 			expect(result.port).toBe(3000); // default
 		});
 	});
@@ -335,7 +335,7 @@ describe('docker templates', () => {
 	describe('every site image', () => {
 		const options = {
 			imageName: 'web',
-			baseImage: 'node:22-alpine',
+			baseImage: 'node:26-alpine',
 			port: 3001,
 			appPath: 'apps/web',
 			turboPackage: '@myapp/web',
@@ -356,7 +356,7 @@ describe('docker templates', () => {
 	describe('generateNextjsDockerfile', () => {
 		const baseOptions = {
 			imageName: 'web',
-			baseImage: 'node:22-alpine',
+			baseImage: 'node:26-alpine',
 			port: 3001,
 			appPath: 'apps/web',
 			turboPackage: '@myapp/web',
@@ -374,7 +374,7 @@ describe('docker templates', () => {
 
 			// Declared before the first FROM, so every stage can read it, and a
 			// compose file's build.args can pick another Node version.
-			expect(dockerfile.indexOf('ARG NODE_IMAGE=node:22-alpine')).toBeLessThan(
+			expect(dockerfile.indexOf('ARG NODE_IMAGE=node:26-alpine')).toBeLessThan(
 				dockerfile.indexOf('FROM '),
 			);
 			const nodeStages = dockerfile.match(/^FROM \S+ AS \w+$/gm) ?? [];
@@ -444,7 +444,7 @@ describe('docker templates', () => {
 	describe('generateBackendDockerfile', () => {
 		const baseOptions = {
 			imageName: 'api',
-			baseImage: 'node:22-alpine',
+			baseImage: 'node:26-alpine',
 			port: 3000,
 			appPath: 'apps/api',
 			turboPackage: '@myapp/api',
@@ -528,7 +528,7 @@ describe('docker templates', () => {
 				'RUN --mount=type=secret,id=gkm_credentials,required=false',
 			);
 			expect(dockerfile.match(/^ARG .*$/gm)).toEqual([
-				'ARG NODE_IMAGE=node:22-alpine',
+				'ARG NODE_IMAGE=node:26-alpine',
 				'ARG GKM_CIPHERTEXT_HASH=""',
 			]);
 			expect(dockerfile).toMatchSnapshot();
@@ -537,7 +537,7 @@ describe('docker templates', () => {
 
 	describe('generateEntryDockerfile', () => {
 		const baseOptions = {
-			baseImage: 'node:22-alpine',
+			baseImage: 'node:26-alpine',
 			port: 3002,
 			appPath: 'apps/auth',
 			entry: './src/index.ts',
@@ -573,16 +573,17 @@ describe('docker templates', () => {
 			expect(dockerfile).toContain('--packages=bundle');
 			expect(dockerfile).toContain('--bundle');
 			expect(dockerfile).toContain('--platform=node');
-			expect(dockerfile).toContain('--target=node22');
+			expect(dockerfile).toContain('--target=node26');
 			expect(dockerfile).toContain('--format=esm');
 		});
 
 		it('should include CJS compatibility banner for packages like pino', () => {
 			const dockerfile = generateEntryDockerfile(baseOptions);
 
-			expect(dockerfile).toContain('import { createRequire } from "module"');
+			// Aliased, so a bundled package's own `createRequire` import does not
+			// collide with it.
 			expect(dockerfile).toContain(
-				'const require = createRequire(import.meta.url)',
+				`--banner:js='import { createRequire as __gkmCreateRequire } from "node:module"; const require = __gkmCreateRequire(import.meta.url);'`,
 			);
 		});
 
@@ -617,7 +618,7 @@ describe('docker templates', () => {
 				'--define:__GKM_CREDENTIALS_IV__="\\"$IV\\""',
 			);
 			expect(dockerfile.match(/^ARG .*$/gm)).toEqual([
-				'ARG NODE_IMAGE=node:22-alpine',
+				'ARG NODE_IMAGE=node:26-alpine',
 				'ARG GKM_CIPHERTEXT_HASH=""',
 			]);
 			expect(dockerfile).toMatchSnapshot();

@@ -112,8 +112,8 @@ gkm setup      # start the containers and create what they hold
 docker compose -f docker-compose.constructs.yml --profile apps up --build
 ```
 
-Each app's Dockerfile builds on Node `22.23.4-alpine`, a Node security release,
-through a `NODE_IMAGE` build argument. To run an app on another version, set it
+Each app's Dockerfile builds on Node `26.13.1-alpine`, a Node security release,
+through a `NODE_IMAGE` build argument. To build an app on another image, set it
 in your `docker-compose.yml`, which is merged over the generated file:
 
 ```yaml
@@ -122,10 +122,10 @@ services:
   api:
     build:
       args:
-        NODE_IMAGE: node:24.22.1-alpine
+        NODE_IMAGE: node:26.13.1-slim
 ```
 
-Outside compose, `docker build --build-arg NODE_IMAGE=node:24.22.1-alpine`
+Outside compose, `docker build --build-arg NODE_IMAGE=node:26.13.1-slim`
 does the same.
 
 ::: info There is no `apps` block
@@ -495,7 +495,7 @@ imply and each app behind the `apps` profile — see
 
 ```dockerfile
 # apps/api/Dockerfile
-FROM node:22.23.4-alpine AS builder
+FROM node:26.13.1-alpine AS builder
 WORKDIR /app
 
 # Copy workspace files
@@ -510,7 +510,7 @@ COPY . .
 RUN pnpm turbo run build --filter=api
 
 # Production
-FROM node:22.23.4-alpine
+FROM node:26.13.1-alpine
 WORKDIR /app
 COPY --from=builder /app/apps/api/.gkm/server/dist ./
 EXPOSE 3000

@@ -1,12 +1,12 @@
 /**
  * The bridge from pino to OpenTelemetry logs.
  *
- * A pino record is also emitted through `@opentelemetry/api-logs` when a
+ * A pino record is also emitted through `@opentelemetry/api`'s logs API when a
  * `LoggerProvider` is registered globally — as the generated telemetry setup
  * of a production server does. Nothing hooks module loading, so it works the
  * same in a single bundled file as from `node_modules`.
  *
- * `@opentelemetry/api-logs` keeps its provider on `globalThis` under a
+ * `@opentelemetry/api` keeps its provider on `globalThis` under a
  * `Symbol.for` key, so the copy imported here and the copy the SDK registered
  * through share one provider even when a bundle holds both. That is why the
  * provider is looked up per record rather than once: a logger obtained before
@@ -15,12 +15,12 @@
  * @module
  */
 import {
-	type AnyValueMap,
+	type Attributes,
 	type Logger,
 	type LoggerProvider,
 	logs,
 	SeverityNumber,
-} from '@opentelemetry/api-logs';
+} from '@opentelemetry/api';
 
 /** The instrumentation scope every bridged record carries. */
 export const OTEL_SCOPE = '@geekmidas/logger';
@@ -103,7 +103,7 @@ export function emitToOtel(line: string): void {
 			(level === undefined ? undefined : String(level)),
 		...(msg !== undefined && { body: String(msg) }),
 		...(typeof time === 'number' && { timestamp: time }),
-		attributes: attributes as AnyValueMap,
+		attributes: attributes as Attributes,
 	});
 }
 

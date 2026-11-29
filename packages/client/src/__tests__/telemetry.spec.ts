@@ -1,10 +1,12 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { context, propagation, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemorySpanExporter,
-	NodeTracerProvider,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTypedFetcher } from '../fetcher';
@@ -143,16 +145,22 @@ describe('trace context on the client', () => {
 	});
 
 	describe('with an active OpenTelemetry context', () => {
-		let provider: NodeTracerProvider;
+		let provider: TracerProvider;
 
 		beforeEach(() => {
 			// The SDK a server process — or a browser, with the web provider —
 			// registers: a tracer provider, a context manager and the W3C
 			// propagator, all global.
-			provider = new NodeTracerProvider({
-				spanProcessors: [new SimpleSpanProcessor(new InMemorySpanExporter())],
+			provider = new TracerProvider({
+				spanProcessors: [
+					new SimpleSpanProcessor({ exporter: new InMemorySpanExporter() }),
+				],
 			});
-			provider.register();
+			trace.setGlobalTracerProvider(provider);
+			context.setGlobalContextManager(
+				new AsyncLocalStorageContextManager().enable(),
+			);
+			propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 		});
 
 		afterEach(async () => {

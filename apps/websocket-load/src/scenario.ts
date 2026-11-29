@@ -83,7 +83,7 @@ const PROXY_IMAGES = {
 	// The edge `gkm compose` runs; see packages/cli/src/compose/traefik.ts.
 	traefik: 'traefik:v3.7.13',
 } as const;
-const NODE_IMAGE = 'node:24-alpine';
+const NODE_IMAGE = 'node:26-alpine';
 const REDIS_IMAGE = 'redis:8-alpine';
 
 const proxy = values.proxy!;

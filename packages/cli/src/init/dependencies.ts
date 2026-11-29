@@ -63,9 +63,9 @@ export const DEPENDENCY_VERSIONS = {
 	// 2.4+ is what expands `$TURBO_ROOT$` in the root turbo.json.
 	turbo: '~2.11.4',
 
-	// Types. Node's follow the oldest runtime the packages support (22), so
+	// Types. Node's follow the oldest runtime the packages support (26), so
 	// nothing typechecks against an API that is not there.
-	'@types/node': '~22.20.4',
+	'@types/node': '~26.6.11',
 	'@types/pg': '~8.23.1',
 	'@types/react': '~19.3.0',
 	'@types/react-dom': '~19.3.0',
@@ -82,7 +82,7 @@ export const TOOLCHAIN_VERSIONS = {
 	tsx: '~4.23.15',
 	esbuild: '~0.28.2',
 	// `@geekmidas/testkit` and `@geekmidas/db` declare this as their peer.
-	vitest: '~5.0.2',
+	vitest: '~5.1.2',
 	vite: '~8.3.1',
 	'@vitejs/plugin-react': '^6.1.1',
 } as const;

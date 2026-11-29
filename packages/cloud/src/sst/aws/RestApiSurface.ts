@@ -82,7 +82,7 @@ export class RestApiSurface<
 			{
 				handler: endpoint.handler,
 				link: endpoint.link ?? [],
-				runtime: 'nodejs24.x',
+				runtime: 'nodejs26.x',
 				...(endpoint.vpc ? { vpc: endpoint.vpc } : {}),
 			},
 			// `iam` is the one authorizer the gateway enforces itself; every other

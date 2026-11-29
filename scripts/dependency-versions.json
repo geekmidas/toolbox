@@ -35,6 +35,9 @@
 		"dependencies": "~3.1136.0",
 		"peerDependencies": ">=3.1136.0"
 	},
+	"@aws-sdk/client-secrets-manager": {
+		"dependencies": "~3.1136.0"
+	},
 	"@aws-sdk/client-ses": {
 		"dependencies": "~3.1136.0"
 	},
@@ -45,9 +48,6 @@
 	"@aws-sdk/client-sqs": {
 		"dependencies": "~3.1136.0",
 		"peerDependencies": ">=3.1136.0"
-	},
-	"@aws-sdk/client-secrets-manager": {
-		"dependencies": "~3.1136.0"
 	},
 	"@aws-sdk/client-ssm": {
 		"dependencies": "~3.1136.0"
@@ -69,10 +69,10 @@
 		"peerDependencies": ">=3.1136.0"
 	},
 	"@better-auth/expo": {
-		"devDependencies": "~1.7.6"
+		"devDependencies": "~1.7.29"
 	},
 	"@better-auth/test-utils": {
-		"devDependencies": "~1.7.6"
+		"devDependencies": "~1.7.29"
 	},
 	"@biomejs/biome": {
 		"devDependencies": "~2.3.11"
@@ -87,8 +87,8 @@
 		"dependencies": "~10.6.0"
 	},
 	"@hono/node-server": {
-		"dependencies": "~1.19.5",
-		"devDependencies": "~1.19.5"
+		"dependencies": "~2.1.11",
+		"devDependencies": "~2.1.11"
 	},
 	"@middy/core": {
 		"devDependencies": "~7.9.2",
@@ -98,73 +98,70 @@
 		"dependencies": "~0.4.3"
 	},
 	"@opentelemetry/api": {
-		"dependencies": "~1.9.1",
-		"devDependencies": "~1.9.1",
-		"peerDependencies": ">=1.9.1"
-	},
-	"@opentelemetry/api-logs": {
-		"dependencies": "~0.222.0",
-		"devDependencies": "~0.222.0"
+		"dependencies": "~1.10.0",
+		"devDependencies": "~1.10.0",
+		"peerDependencies": ">=1.10.0"
 	},
 	"@opentelemetry/auto-instrumentations-node": {
-		"dependencies": "~0.80.0",
-		"devDependencies": "~0.80.0",
-		"peerDependencies": "~0.80.0"
+		"dependencies": "~0.83.1",
+		"devDependencies": "~0.83.1",
+		"peerDependencies": "~0.83.1"
+	},
+	"@opentelemetry/context-async-hooks": {
+		"devDependencies": "~3.1.1"
+	},
+	"@opentelemetry/core": {
+		"devDependencies": "~3.1.1"
 	},
 	"@opentelemetry/exporter-logs-otlp-http": {
-		"dependencies": "~0.222.0",
-		"devDependencies": "~0.222.0",
-		"peerDependencies": "~0.222.0"
-	},
-	"@opentelemetry/exporter-trace-otlp-http": {
-		"dependencies": "~0.222.0",
-		"devDependencies": "~0.222.0",
-		"peerDependencies": "~0.222.0"
+		"dependencies": "~0.301.2",
+		"devDependencies": "~0.301.2",
+		"peerDependencies": "~0.301.2"
 	},
 	"@opentelemetry/exporter-metrics-otlp-http": {
-		"dependencies": "~0.222.0",
-		"devDependencies": "~0.222.0",
-		"peerDependencies": "~0.222.0"
+		"dependencies": "~0.301.2",
+		"devDependencies": "~0.301.2",
+		"peerDependencies": "~0.301.2"
+	},
+	"@opentelemetry/exporter-trace-otlp-http": {
+		"dependencies": "~0.301.2",
+		"devDependencies": "~0.301.2",
+		"peerDependencies": "~0.301.2"
 	},
 	"@opentelemetry/instrumentation-pino": {
-		"dependencies": "~0.68.0",
-		"devDependencies": "~0.68.0",
-		"peerDependencies": "~0.68.0"
+		"dependencies": "~0.71.0",
+		"devDependencies": "~0.71.0",
+		"peerDependencies": "~0.71.0"
 	},
 	"@opentelemetry/resources": {
-		"dependencies": "~2.11.0",
-		"devDependencies": "~2.11.0",
-		"peerDependencies": ">=2.11.0"
+		"dependencies": "~3.1.1",
+		"devDependencies": "~3.1.1",
+		"peerDependencies": ">=3.1.1"
 	},
 	"@opentelemetry/sdk-logs": {
-		"dependencies": "~0.222.0",
-		"devDependencies": "~0.222.0",
-		"peerDependencies": "~0.222.0"
+		"dependencies": "~3.1.1",
+		"devDependencies": "~3.1.1",
+		"peerDependencies": "~3.1.1"
 	},
 	"@opentelemetry/sdk-metrics": {
-		"dependencies": "~2.11.0",
-		"devDependencies": "~2.11.0",
-		"peerDependencies": ">=2.11.0"
+		"dependencies": "~3.1.1",
+		"devDependencies": "~3.1.1",
+		"peerDependencies": ">=3.1.1"
 	},
 	"@opentelemetry/sdk-node": {
-		"dependencies": "~0.222.0",
-		"devDependencies": "~0.222.0",
-		"peerDependencies": "~0.222.0"
+		"dependencies": "~0.301.2",
+		"devDependencies": "~0.301.2",
+		"peerDependencies": "~0.301.2"
 	},
-	"@opentelemetry/sdk-trace-base": {
-		"dependencies": "~2.11.0",
-		"devDependencies": "~2.11.0",
-		"peerDependencies": ">=2.11.0"
-	},
-	"@opentelemetry/sdk-trace-node": {
-		"dependencies": "~2.11.0",
-		"devDependencies": "~2.11.0",
-		"peerDependencies": ">=2.11.0"
+	"@opentelemetry/sdk-trace": {
+		"dependencies": "~3.1.1",
+		"devDependencies": "~3.1.1",
+		"peerDependencies": ">=3.1.1"
 	},
 	"@opentelemetry/semantic-conventions": {
-		"dependencies": "~1.43.0",
-		"devDependencies": "~1.43.0",
-		"peerDependencies": ">=1.43.0"
+		"dependencies": "~1.45.0",
+		"devDependencies": "~1.45.0",
+		"peerDependencies": ">=1.45.0"
 	},
 	"@pinojs/redact": {
 		"dependencies": "~0.4.0"
@@ -209,8 +206,8 @@
 		"devDependencies": "~11.19.0",
 		"peerDependencies": ">=11.19.0"
 	},
-	"@tsconfig/node22": {
-		"devDependencies": "~22.0.2"
+	"@tsconfig/node26": {
+		"devDependencies": "~26.0.2"
 	},
 	"@types/amqplib": {
 		"devDependencies": "~0.10.8"
@@ -247,7 +244,7 @@
 		"dependencies": "~2.1.0"
 	},
 	"@types/node": {
-		"devDependencies": "~24.9.1"
+		"devDependencies": "~26.6.11"
 	},
 	"@types/node-forge": {
 		"devDependencies": "~1.3.14"
@@ -283,10 +280,10 @@
 		"devDependencies": "~1.8.0"
 	},
 	"@vitest/coverage-v8": {
-		"devDependencies": "~5.0.2"
+		"devDependencies": "~5.1.2"
 	},
 	"@vitest/ui": {
-		"devDependencies": "~5.0.2"
+		"devDependencies": "~5.1.2"
 	},
 	"acorn": {
 		"devDependencies": "~8.15.0"
@@ -298,15 +295,18 @@
 		"dependencies": "~3.0.3"
 	},
 	"better-auth": {
-		"dependencies": "~1.7.6",
-		"devDependencies": "~1.7.6",
-		"peerDependencies": ">=1.7.5"
+		"dependencies": "~1.7.29",
+		"devDependencies": "~1.7.29",
+		"peerDependencies": ">=1.7.29"
 	},
 	"chokidar": {
 		"dependencies": "~5.0.0"
 	},
 	"commander": {
 		"dependencies": "~15.0.0"
+	},
+	"cron-parser": {
+		"dependencies": "~5.10.1"
 	},
 	"date-fns": {
 		"dependencies": "~4.4.0"
@@ -328,9 +328,6 @@
 	"expo-secure-store": {
 		"peerDependencies": "^14.2.3"
 	},
-	"cron-parser": {
-		"dependencies": "~5.10.1"
-	},
 	"fast-glob": {
 		"dependencies": "~3.3.3"
 	},
@@ -338,9 +335,9 @@
 		"dependencies": "~4.10.1"
 	},
 	"hono": {
-		"dependencies": "~4.13.8",
-		"devDependencies": "~4.13.8",
-		"peerDependencies": ">=4.13.8"
+		"dependencies": "~4.13.23",
+		"devDependencies": "~4.13.23",
+		"peerDependencies": ">=4.13.23"
 	},
 	"ioredis": {
 		"dependencies": "~6.0.0",
@@ -398,10 +395,10 @@
 		"devDependencies": "~16.3.6"
 	},
 	"node-forge": {
-		"dependencies": "~1.4.2"
+		"dependencies": "~1.4.4"
 	},
 	"nodemailer": {
-		"dependencies": "~10.0.10"
+		"dependencies": "~10.6.1"
 	},
 	"objection": {
 		"peerDependencies": ">=3.1.5"
@@ -441,7 +438,7 @@
 		"dependencies": "~4.1.2"
 	},
 	"qs": {
-		"dependencies": "~6.16.0"
+		"dependencies": "~6.17.1"
 	},
 	"react": {
 		"dependencies": "^19.3.0",
@@ -471,7 +468,7 @@
 		"devDependencies": "~4.23.15"
 	},
 	"turbo": {
-		"devDependencies": "^2.5.4"
+		"devDependencies": "^2.11.13"
 	},
 	"typescript": {
 		"devDependencies": "~7.0.2"
@@ -486,8 +483,8 @@
 		"devDependencies": "^1.5.0"
 	},
 	"vitest": {
-		"devDependencies": "~5.0.2",
-		"peerDependencies": "~5.0.2"
+		"devDependencies": "~5.1.2",
+		"peerDependencies": "~5.1.2"
 	},
 	"vue": {
 		"devDependencies": "^3.5.13"
@@ -501,8 +498,8 @@
 		"dependencies": "~2.9.1"
 	},
 	"zod": {
-		"dependencies": "~4.6.5",
-		"devDependencies": "~4.6.5",
-		"peerDependencies": ">=4.6.5"
+		"dependencies": "~4.6.7",
+		"devDependencies": "~4.6.7",
+		"peerDependencies": ">=4.6.7"
 	}
 }

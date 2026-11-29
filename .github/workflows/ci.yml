@@ -42,7 +42,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 26
           cache: "pnpm"
           registry-url: https://registry.npmjs.org
       # npm 11: trusted publishing needs 11.5.1 or later. Pinned to the major,
@@ -208,7 +208,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Is the target branch's version on npm?
         run: node scripts/release-state.mjs --released

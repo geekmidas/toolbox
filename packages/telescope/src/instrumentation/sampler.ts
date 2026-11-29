@@ -2,7 +2,7 @@ import {
 	ParentBasedSampler,
 	type Sampler,
 	TraceIdRatioBasedSampler,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 
 /**
  * The sampler a service uses at `ratio`: parent-based, with the ratio as a cap

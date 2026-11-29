@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, parse, posix } from 'node:path';
+import { ESM_CJS_COMPAT_BANNER } from '../build/bundler';
 import { externalsManifestName } from '../build/native';
 import {
 	NEXT_ACTIONS_KEY,
@@ -30,11 +31,11 @@ export const STATIC_SITE_IMAGE = 'caddy:2.10-alpine';
 
 /**
  * The image generated Dockerfiles build on unless one is configured. Pinned to
- * a Node security release, not the floating `node:22-alpine` tag, so a cached
+ * a Node security release, not the floating `node:26-alpine` tag, so a cached
  * or older image can't put a build below the patched version — and the
  * Dockerfile says which version it runs.
  */
-export const DEFAULT_BASE_IMAGE = 'node:22.23.4-alpine';
+export const DEFAULT_BASE_IMAGE = 'node:26.13.1-alpine';
 
 /**
  * How an image is built: every template prunes the build root to the app's
@@ -1002,9 +1003,9 @@ export function generateEntryDockerfile(
 	const { app } = layout(options);
 
 	const esbuild = (defines: string) =>
-		`esbuild ${entry} --bundle --platform=node --target=node22 --format=esm \\
+		`esbuild ${entry} --bundle --platform=node --target=node26 --format=esm \\
         --outfile=dist/index.mjs --packages=bundle \\
-        --banner:js='import { createRequire } from "module"; const require = createRequire(import.meta.url);'${defines}`;
+        --banner:js='${ESM_CJS_COMPAT_BANNER}'${defines}`;
 
 	return `# syntax=docker/dockerfile:1
 # Entry-based Dockerfile: a turbo-pruned slice, bundled by esbuild in the image

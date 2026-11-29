@@ -117,7 +117,7 @@ export class WebSocketApiSurface<
 		return this.route(route.action, {
 			handler: route.handler,
 			link: [this, ...(route.link ?? []).filter((link) => link !== this)],
-			runtime: 'nodejs24.x',
+			runtime: 'nodejs26.x',
 			...(route.vpc ? { vpc: route.vpc } : {}),
 		});
 	}

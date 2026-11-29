@@ -1,7 +1,13 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { context, diag, metrics, propagation, trace } from '@opentelemetry/api';
-import { logs } from '@opentelemetry/api-logs';
+import {
+	context,
+	diag,
+	logs,
+	metrics,
+	propagation,
+	trace,
+} from '@opentelemetry/api';
 import {
 	afterAll,
 	afterEach,

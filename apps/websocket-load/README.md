@@ -27,7 +27,7 @@ Results from the last run are in [RESULTS.md](./RESULTS.md).
   it down. Nothing is published on the host.
 
 `node build.mjs` bundles target and simulator into `dist/`, which the
-containers mount on a stock `node:24-alpine` — there is no image to build.
+containers mount on a stock `node:26-alpine` — there is no image to build.
 
 ## Running
 

@@ -166,12 +166,12 @@
 		"tough-cookie": "~6.0.2"
 	},
 	"devDependencies": {
-		"@better-auth/test-utils": "~1.7.6",
+		"@better-auth/test-utils": "~1.7.29",
 		"@geekmidas/envkit": "workspace:^",
 		"@geekmidas/logger": "workspace:^",
 		"@geekmidas/services": "workspace:^",
 		"@types/pg": "~8.23.1",
-		"better-auth": "~1.7.6",
+		"better-auth": "~1.7.29",
 		"@geekmidas/emailkit": "workspace:^"
 	},
 	"repository": {
@@ -188,9 +188,9 @@
 		"knex": ">=3.3.0",
 		"objection": ">=3.1.5",
 		"db-errors": "~0.2.3",
-		"vitest": "~5.0.2",
+		"vitest": "~5.1.2",
 		"@types/aws-lambda": ">=8.10.163",
-		"better-auth": ">=1.7.5",
+		"better-auth": ">=1.7.29",
 		"@geekmidas/emailkit": "workspace:^"
 	},
 	"peerDependenciesMeta": {

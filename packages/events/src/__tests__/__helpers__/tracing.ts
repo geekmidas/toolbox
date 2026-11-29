@@ -1,10 +1,12 @@
 import { context, propagation, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemorySpanExporter,
-	NodeTracerProvider,
 	type ReadableSpan,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 /**
  * A real tracer provider, registered globally the way a process's telemetry
@@ -13,10 +15,14 @@ import {
  */
 export function startTracing() {
 	const exporter = new InMemorySpanExporter();
-	const provider = new NodeTracerProvider({
-		spanProcessors: [new SimpleSpanProcessor(exporter)],
+	const provider = new TracerProvider({
+		spanProcessors: [new SimpleSpanProcessor({ exporter })],
 	});
-	provider.register();
+	trace.setGlobalTracerProvider(provider);
+	context.setGlobalContextManager(
+		new AsyncLocalStorageContextManager().enable(),
+	);
+	propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
 	return {
 		exporter,

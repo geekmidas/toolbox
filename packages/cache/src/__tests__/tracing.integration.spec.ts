@@ -1,9 +1,11 @@
 import { context, propagation, SpanKind, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemorySpanExporter,
-	NodeTracerProvider,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POSTGRES_PORT, REDIS_PORT } from '../../../testkit/test/ports';
@@ -26,8 +28,8 @@ const caches: [string, Cache][] = [
 ];
 
 const exporter = new InMemorySpanExporter();
-const provider = new NodeTracerProvider({
-	spanProcessors: [new SimpleSpanProcessor(exporter)],
+const provider = new TracerProvider({
+	spanProcessors: [new SimpleSpanProcessor({ exporter })],
 });
 const KEY = `user:${Math.random().toString(36).slice(2)}`;
 
@@ -59,7 +61,13 @@ describe('without a provider', () => {
 });
 
 describe('with a provider', () => {
-	beforeAll(() => provider.register());
+	beforeAll(() => {
+		trace.setGlobalTracerProvider(provider);
+		context.setGlobalContextManager(
+			new AsyncLocalStorageContextManager().enable(),
+		);
+		propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+	});
 	beforeEach(() => exporter.reset());
 
 	it.each(

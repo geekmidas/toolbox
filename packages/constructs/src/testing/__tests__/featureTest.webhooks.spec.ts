@@ -325,12 +325,14 @@ describe('featureTest with webhooks', () => {
 
 	it('refuses an unmatched request made through the transport directly', async () => {
 		const failure = await billingHooks
-			.transport(new Request('http://localhost:1/hooks', { method: 'POST' }))
+			.transport(
+				new Request('http://localhost:59999/hooks', { method: 'POST' }),
+			)
 			.catch((error: unknown) => error);
 
 		expect(failure).toBeInstanceOf(WebhookReceiverNotFaked);
 		expect((failure as WebhookReceiverNotFaked).url).toBe(
-			'http://localhost:1/hooks',
+			'http://localhost:59999/hooks',
 		);
 	});
 

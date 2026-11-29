@@ -1,5 +1,7 @@
-import { trace } from '@opentelemetry/api';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { context, propagation, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import { TracerProvider } from '@opentelemetry/sdk-trace';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	addSpanEvent,
@@ -14,17 +16,20 @@ import {
 } from '../tracing';
 
 describe('Tracing Utilities', () => {
-	let provider: NodeTracerProvider;
+	let provider: TracerProvider;
 
 	beforeAll(() => {
 		// Register a real tracer provider for tests
-		provider = new NodeTracerProvider();
-		// `NodeTracerProvider.register()` survives 2.x and is the point of the node
-		// SDK: it installs the async-hooks context manager and the W3C propagator
-		// as well as the provider. Registering the provider alone leaves the noop
+		provider = new TracerProvider();
+		// The provider, an async-local context manager and the W3C propagator,
+		// as the node SDK registers them. The provider alone leaves the noop
 		// context manager, and `context.with()` then does nothing — which is why
 		// `getActiveSpan()` came back undefined.
-		provider.register();
+		trace.setGlobalTracerProvider(provider);
+		context.setGlobalContextManager(
+			new AsyncLocalStorageContextManager().enable(),
+		);
+		propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 	});
 
 	afterAll(async () => {

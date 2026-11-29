@@ -12,7 +12,7 @@ import {
 
 const app = {
 	imageName: 'web',
-	baseImage: 'node:22-alpine',
+	baseImage: 'node:26-alpine',
 	port: 3000,
 	appPath: 'apps/web',
 	turboPackage: '@shop/web',
@@ -20,7 +20,7 @@ const app = {
 
 const backend = {
 	imageName: 'api',
-	baseImage: 'node:22-alpine',
+	baseImage: 'node:26-alpine',
 	port: 3000,
 	appPath: 'apps/api',
 	turboPackage: '@shop/api',

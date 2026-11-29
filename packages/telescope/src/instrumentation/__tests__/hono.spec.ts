@@ -1,10 +1,10 @@
 import { propagation, trace } from '@opentelemetry/api';
-import { core } from '@opentelemetry/sdk-node';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
-	BasicTracerProvider,
 	InMemorySpanExporter,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { Hono } from 'hono';
 import {
 	afterEach,
@@ -24,7 +24,7 @@ import {
 describe('honoTelemetryMiddleware', () => {
 	let app: Hono;
 	let exporter: InMemorySpanExporter;
-	let provider: BasicTracerProvider;
+	let provider: TracerProvider;
 
 	beforeEach(() => {
 		// Set up real OpenTelemetry with in-memory exporter
@@ -32,8 +32,8 @@ describe('honoTelemetryMiddleware', () => {
 		// Processors are constructor-only from `@opentelemetry/sdk-trace-*` 2.x:
 		// `addSpanProcessor` is gone, because a provider that could be
 		// re-plumbed after it had started producing spans was never safe.
-		provider = new BasicTracerProvider({
-			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		provider = new TracerProvider({
+			spanProcessors: [new SimpleSpanProcessor({ exporter })],
 		});
 		trace.setGlobalTracerProvider(provider);
 
@@ -138,7 +138,7 @@ describe('honoTelemetryMiddleware', () => {
 		});
 
 		it("should continue an incoming traceparent from the API's own site", async () => {
-			propagation.setGlobalPropagator(new core.W3CTraceContextPropagator());
+			propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 			onTestFinished(() => propagation.disable());
 			app.use(
 				'*',

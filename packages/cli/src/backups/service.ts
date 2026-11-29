@@ -192,7 +192,7 @@ export function runnerSource(): string {
 	return transformSync(readFileSync(join(here, 'runner.ts'), 'utf-8'), {
 		loader: 'ts',
 		format: 'esm',
-		target: 'node22',
+		target: 'node26',
 	}).code;
 }
 

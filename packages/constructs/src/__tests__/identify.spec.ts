@@ -8,12 +8,14 @@ import {
 	serviceContext,
 } from '@geekmidas/services';
 import { createMockContext, createMockV2Event } from '@geekmidas/testkit/aws';
-import { trace } from '@opentelemetry/api';
+import { context, propagation, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
 	InMemorySpanExporter,
-	NodeTracerProvider,
 	SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node';
+	TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -362,12 +364,16 @@ describe('the user a request was verified as', () => {
 
 	describe('on the trace', () => {
 		const exporter = new InMemorySpanExporter();
-		const provider = new NodeTracerProvider({
-			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		const provider = new TracerProvider({
+			spanProcessors: [new SimpleSpanProcessor({ exporter })],
 		});
 
 		beforeAll(() => {
-			provider.register();
+			trace.setGlobalTracerProvider(provider);
+			context.setGlobalContextManager(
+				new AsyncLocalStorageContextManager().enable(),
+			);
+			propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 		});
 		afterAll(async () => {
 			await provider.shutdown();

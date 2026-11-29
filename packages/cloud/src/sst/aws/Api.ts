@@ -42,7 +42,7 @@ export class Api<
 			root = process.cwd(),
 			vpc,
 			environment: apiEnvironment,
-			runtime: apiRuntime = 'nodejs24.x',
+			runtime: apiRuntime = 'nodejs26.x',
 			authorizers,
 			...apiArgs
 		} = props;
@@ -229,7 +229,7 @@ export interface Route<TAuthorizer extends string = 'iam' | 'none'> {
 	/** OAuth scopes for a `jwt` route (overrides the authorizer's defaults). */
 	scopes?: string[];
 	nodejs?: { install?: string[]; externals?: string[] };
-	/** Lambda runtime for this route. Overrides the API default (`nodejs24.x`). */
+	/** Lambda runtime for this route. Overrides the API default (`nodejs26.x`). */
 	runtime?: sst.aws.FunctionArgs['runtime'];
 	/** Lambda timeout for this route, e.g. `30 seconds`. */
 	timeout?: sst.aws.FunctionArgs['timeout'];
@@ -260,7 +260,7 @@ export interface ApiProps<TAuthorizers extends Record<string, unknown> = {}>
 	environment?: Record<string, string>;
 	/** VPC to place each route's Lambda in. */
 	vpc?: sst.aws.Vpc;
-	/** Default Lambda runtime for every route. Defaults to `nodejs24.x`; a route
+	/** Default Lambda runtime for every route. Defaults to `nodejs26.x`; a route
 	 * may override it. */
 	runtime?: sst.aws.FunctionArgs['runtime'];
 }

@@ -163,7 +163,7 @@ logger.info({ user: { password: 'secret123' } }, 'User data');
 When an OpenTelemetry `LoggerProvider` is registered globally — as a
 production server's generated telemetry does when
 `OTEL_EXPORTER_OTLP_ENDPOINT` is set — a `createLogger` logger also emits each
-record through `@opentelemetry/api-logs`:
+record through `@opentelemetry/api`'s logs API:
 
 - `severityNumber` and `severityText` from the pino level;
 - `body`: the message;
@@ -176,7 +176,7 @@ thread, so the active span is the caller's even with a transport — and it
 hooks no module loading, so it works inside a single bundled file. With no
 provider registered nothing is parsed or emitted.
 
-`@opentelemetry/api-logs` keeps its provider on `globalThis` under a
+`@opentelemetry/api` keeps its provider on `globalThis` under a
 `Symbol.for` key, so the copy the logger imports and the copy the SDK
 registers through share one provider, even when a bundle holds both.
 

@@ -180,7 +180,7 @@ export class DatabaseBootstrap {
 			// the framework's, and an app that had to carry a bootstrap handler
 			// could get it wrong.
 			handler: HANDLER,
-			runtime: 'nodejs24.x',
+			runtime: 'nodejs26.x',
 			// Long enough for a database that is still coming up to answer —
 			// `min: 0 ACU` means the first connection of the day pays for a
 			// resume, and timing out there would leave a half-bootstrapped schema.

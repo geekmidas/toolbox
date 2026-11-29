@@ -75,8 +75,7 @@ export const TELEMETRY_PACKAGES = [
 	'@opentelemetry/sdk-logs',
 	'@opentelemetry/sdk-metrics',
 	'@opentelemetry/sdk-node',
-	'@opentelemetry/sdk-trace-base',
-	'@opentelemetry/sdk-trace-node',
+	'@opentelemetry/sdk-trace',
 	'@opentelemetry/semantic-conventions',
 ] as const;
 

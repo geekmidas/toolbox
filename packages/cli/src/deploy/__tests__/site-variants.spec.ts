@@ -87,7 +87,7 @@ describe('two sites of different variants', () => {
 		// site is a Node process. One template could not be right for both.
 		const opts = {
 			imageName: 'x',
-			baseImage: 'node:22-alpine',
+			baseImage: 'node:26-alpine',
 			port: 3001,
 			appPath: 'apps/x',
 			turboPackage: '@acme/x',

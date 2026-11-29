@@ -1,28 +1,34 @@
 /**
- * Node.js module loader registration for entry app sniffing.
+ * Node.js module hook for entry app sniffing.
  *
- * This module registers a custom loader hook that intercepts imports of
- * '@geekmidas/envkit' and replaces the EnvironmentParser with
- * SnifferEnvironmentParser, allowing us to capture which environment
- * variables an entry app accesses.
+ * Imports of '@geekmidas/envkit' resolve to a patched copy whose
+ * EnvironmentParser is the SnifferEnvironmentParser, so we capture which
+ * environment variables an entry app accesses.
+ *
+ * An in-thread `registerHooks()` hook, imported after tsx: hooks registered
+ * later are asked first, so this one answers before tsx's resolver.
  *
  * Usage:
  *   node --import tsx --import ./sniffer-loader.mjs ./sniffer-worker.mjs /path/to/entry.ts
  */
 
 import { existsSync } from 'node:fs';
-import { register } from 'node:module';
+import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
-// Resolve path to the loader hooks module
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+// .mjs in the published dist, .ts when run from source.
+const mjsPath = join(import.meta.dirname, 'sniffer-envkit-patch.mjs');
+const tsPath = join(import.meta.dirname, 'sniffer-envkit-patch.ts');
+const patchedEnvkitUrl = pathToFileURL(
+	existsSync(mjsPath) ? mjsPath : tsPath,
+).href;
 
-// Try .mjs first (production dist), then .ts (development)
-const mjsPath = join(__dirname, 'sniffer-hooks.mjs');
-const tsPath = join(__dirname, 'sniffer-hooks.ts');
-const hooksPath = existsSync(mjsPath) ? mjsPath : tsPath;
-
-// Register the loader hooks
-register(pathToFileURL(hooksPath).href, import.meta.url);
+registerHooks({
+	resolve(specifier, context, nextResolve) {
+		if (specifier === '@geekmidas/envkit') {
+			return { url: patchedEnvkitUrl, shortCircuit: true };
+		}
+		return nextResolve(specifier, context);
+	},
+});
