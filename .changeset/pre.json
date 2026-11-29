@@ -230,6 +230,7 @@
     "no-dev-services-deployed",
     "no-hand-rolled-services",
     "no-rabbitmq-url",
+    "node-26-and-deps",
     "object-events",
     "one-google-sign-in",
     "one-manifest",

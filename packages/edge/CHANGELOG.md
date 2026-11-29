@@ -1,5 +1,12 @@
 # @geekmidas/edge
 
+## 10.0.0-alpha.203
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/manifest@10.0.0-alpha.203
+
 ## 10.0.0-alpha.202
 
 ### Patch Changes
