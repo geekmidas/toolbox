@@ -66,7 +66,7 @@ const adaptor = createMswWebSocketHandlers(
 );
 const server = setupServer(...adaptor.handlers);
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
 	seen.length = 0;
 	left.length = 0;

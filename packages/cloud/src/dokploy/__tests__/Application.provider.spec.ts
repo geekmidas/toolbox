@@ -25,7 +25,7 @@ const inputs = {
 const outs = { ...inputs, applicationId: 'app-1', appName: 'my-api' };
 
 const server = setupServer();
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 

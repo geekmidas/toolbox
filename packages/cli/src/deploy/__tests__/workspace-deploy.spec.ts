@@ -115,7 +115,7 @@ describe('workspaceDeployCommand', () => {
 
 	const said = () => out.join('\n');
 
-	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 	afterAll(() => server.close());
 
 	beforeEach(async () => {

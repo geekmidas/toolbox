@@ -41,7 +41,7 @@ const server = setupServer();
 let dir: string;
 let calls: { url: string; body: string; auth: string | null }[];
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(async () => {
 	dir = realpathSync(await createTempDir('gkm-google-creds-'));

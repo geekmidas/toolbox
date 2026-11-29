@@ -27,7 +27,7 @@ beforeAll(() => {
 	// SES itself, not the emulator a shell may point the SDK at.
 	vi.stubEnv('AWS_ENDPOINT_URL', undefined);
 	vi.stubEnv('AWS_ENDPOINT_URL_SES', undefined);
-	server.listen({ onUnhandledFrame: 'error' });
+	server.listen({ onUnhandledRequest: 'error' });
 });
 afterEach(() => server.resetHandlers());
 afterAll(() => {

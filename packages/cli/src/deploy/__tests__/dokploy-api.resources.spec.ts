@@ -84,7 +84,7 @@ const tree = {
 	],
 };
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
 	server.resetHandlers();
 	calls = [];

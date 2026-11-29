@@ -116,7 +116,7 @@ const server = setupServer(
 	}),
 );
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 
 /** A server function and a site, both calling Maps. */

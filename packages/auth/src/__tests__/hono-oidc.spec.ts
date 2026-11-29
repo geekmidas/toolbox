@@ -112,7 +112,7 @@ const server = setupServer(
 describe('OidcMiddleware', () => {
 	beforeAll(async () => {
 		await setupKeys();
-		server.listen({ onUnhandledFrame: 'error' });
+		server.listen({ onUnhandledRequest: 'error' });
 	});
 
 	afterEach(() => {

@@ -75,7 +75,7 @@ describe('Hostinger zone', () => {
 		records: [{ content: ip }],
 	});
 
-	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 	afterAll(() => server.close());
 
 	beforeEach(() => {

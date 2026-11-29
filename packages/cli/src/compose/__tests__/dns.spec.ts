@@ -453,7 +453,7 @@ describe('applying it through GoDaddy with a token that may only update', () => 
 			},
 		),
 	);
-	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 	afterAll(() => server.close());
 	beforeEach(() => {
 		writes.length = 0;

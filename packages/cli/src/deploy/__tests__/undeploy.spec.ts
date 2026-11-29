@@ -36,7 +36,7 @@ describe('undeploy', () => {
 	const calledEndpoints: string[] = [];
 
 	beforeAll(() => {
-		server.listen({ onUnhandledFrame: 'bypass' });
+		server.listen({ onUnhandledRequest: 'bypass' });
 	});
 
 	beforeEach(() => {

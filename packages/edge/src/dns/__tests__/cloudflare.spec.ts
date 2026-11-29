@@ -90,7 +90,7 @@ const cloudflare = () =>
 const seed = (record: Omit<CloudflareRecord, 'id'>) =>
 	records.push({ id: `r${nextId++}`, ...record });
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 beforeEach(() => {

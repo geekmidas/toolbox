@@ -190,7 +190,7 @@ const server = setupServer(
 	),
 );
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(reset);
 afterEach(() => server.resetHandlers());

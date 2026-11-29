@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HttpResponse, http } from 'msw';
-import type { SetupServer } from 'msw/node';
+import type { SetupServerApi } from 'msw/node';
 
 // Local, so the server's address resolves without a network: DNS records
 // point at it.
@@ -151,7 +151,7 @@ const next = <T>(queue: T[]): T =>
 
 /** Answers Dokploy's API on `server` from whatever `current()` holds. */
 export function serveDokploy(
-	server: SetupServer,
+	server: SetupServerApi,
 	current: () => Dokploy,
 ): void {
 	const body = async (request: Request) =>

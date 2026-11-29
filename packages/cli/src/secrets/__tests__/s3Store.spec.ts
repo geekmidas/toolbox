@@ -77,7 +77,7 @@ const saved: Record<string, string | undefined> = {};
 const server = setupServer();
 
 beforeAll(() => {
-	server.listen({ onUnhandledFrame: 'bypass' });
+	server.listen({ onUnhandledRequest: 'bypass' });
 	for (const [key, value] of Object.entries(EMULATOR)) {
 		saved[key] = process.env[key];
 		process.env[key] = value;

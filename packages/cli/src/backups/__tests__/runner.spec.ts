@@ -151,7 +151,7 @@ beforeAll(async () => {
 	vi.stubEnv('BACKUPS_STATE_DIR', stateDir);
 	vi.stubEnv('BACKUPS_PART_BYTES', String(PART_BYTES));
 	runner = await import('../runner');
-	server.listen({ onUnhandledFrame: 'bypass' });
+	server.listen({ onUnhandledRequest: 'bypass' });
 	server.events.on('request:start', ({ request }) => {
 		if (!request.url.startsWith(FAKE_S3)) return;
 		requests.push({ method: request.method, url: request.url });

@@ -3081,7 +3081,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { mswServer, registerContext, TEST_CONTEXT_HEADER } from '../test/msw-server';
 
-beforeAll(() => mswServer.listen({ onUnhandledFrame: 'bypass' }));
+beforeAll(() => mswServer.listen({ onUnhandledRequest: 'bypass' }));
 afterEach(() => mswServer.resetHandlers());
 afterAll(() => mswServer.close());
 

@@ -588,7 +588,7 @@ describe('BetterAuth.verify', () => {
 	// AUTH_URL — served by MSW from the construct's own app rather than a
 	// listening port.
 	const network = setupServer();
-	beforeAll(() => network.listen({ onUnhandledFrame: 'error' }));
+	beforeAll(() => network.listen({ onUnhandledRequest: 'error' }));
 	afterAll(() => network.close());
 
 	const serve = async (construct: BetterAuth) => {
@@ -643,7 +643,7 @@ describe('BetterAuth.service — what .dependsOn([auth]) hands a caller', () => 
 	});
 
 	const network = setupServer();
-	beforeAll(() => network.listen({ onUnhandledFrame: 'error' }));
+	beforeAll(() => network.listen({ onUnhandledRequest: 'error' }));
 	afterEach(() => network.resetHandlers());
 	afterAll(() => network.close());
 

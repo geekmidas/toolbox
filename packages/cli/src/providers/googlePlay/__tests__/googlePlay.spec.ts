@@ -470,7 +470,7 @@ let appDir: string;
 /** The stage's deploy state, across one test's runs. */
 let records: Map<string, ResourceRecord>;
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 
 beforeAll(warmComposeApp, WARM_TIMEOUT);

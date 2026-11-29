@@ -140,7 +140,7 @@
 		"@types/react": "~19.3.0",
 		"@types/react-dom": "~19.3.0",
 		"jsdom": "~26.1.0",
-		"msw": "~3.0.8"
+		"msw": "~2.15.0"
 	},
 	"peerDependencies": {
 		"@geekmidas/constructs": "workspace:^",

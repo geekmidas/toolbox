@@ -106,7 +106,7 @@ describe('HostingerProvider', () => {
 	);
 
 	beforeAll(() => {
-		server.listen({ onUnhandledFrame: 'error' });
+		server.listen({ onUnhandledRequest: 'error' });
 	});
 
 	beforeEach(() => {

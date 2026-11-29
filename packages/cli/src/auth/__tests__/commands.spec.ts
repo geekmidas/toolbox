@@ -74,7 +74,7 @@ describe('login, logout, whoami', () => {
 			for (const key of keys) stdin.emit('data', Buffer.from(key));
 		}, 10);
 
-	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 	afterAll(() => server.close());
 
 	beforeEach(() => {

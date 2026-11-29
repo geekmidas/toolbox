@@ -56,7 +56,7 @@ describe('Route53Provider against a hosted zone', () => {
 	};
 
 	beforeAll(async () => {
-		server.listen({ onUnhandledFrame: 'bypass' });
+		server.listen({ onUnhandledRequest: 'bypass' });
 		client = new Route53Client({
 			region: 'us-east-1',
 			endpoint: ENDPOINT,

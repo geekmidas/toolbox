@@ -124,7 +124,7 @@ const handlers = [
 const server = setupServer(...handlers);
 
 beforeAll(() => {
-	server.listen({ onUnhandledFrame: 'error' });
+	server.listen({ onUnhandledRequest: 'error' });
 });
 
 afterEach(() => {

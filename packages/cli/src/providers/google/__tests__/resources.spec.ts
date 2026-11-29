@@ -39,7 +39,7 @@ import {
 const server = setupServer();
 let seen: { method: string; url: string; headers: Headers; body: string }[];
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
 	seen = [];
