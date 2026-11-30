@@ -170,6 +170,7 @@
     "file-server-cdn",
     "file-server-own-host",
     "file-server-processors",
+    "file-server-purge",
     "fresh-scaffold-tests-run",
     "frontend-bucket-edge",
     "frontend-file-server-edge",
