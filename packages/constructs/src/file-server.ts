@@ -42,6 +42,7 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import { createStorageClient, type StorageClient } from '@geekmidas/storage';
+import { parse as parseS3Url } from '@geekmidas/storage/s3-url';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import {
 	type Construct,
@@ -51,6 +52,7 @@ import {
 	serverHalfOf,
 } from './construct-interface';
 import { expiryDays, type ObjectExpiry } from './expire';
+import { loadCloudFront } from './optionalPeers';
 import type { Processor } from './processors/Processor';
 import { ProcessorBuilder } from './processors/ProcessorBuilder';
 import {
@@ -123,6 +125,23 @@ export interface FileServerClient<TOpen extends string = never>
 	 * @param expiresIn - minutes, matching `getUploadURL`.
 	 */
 	signedUrl(key: string, expiresIn?: number): Promise<string>;
+
+	/**
+	 * Tells the CDN in front of this file server to forget these paths — an
+	 * open file that was replaced or taken down, gone from the edge.
+	 *
+	 * Open paths only, typed as `url()` is: a key no `open` pattern admits is
+	 * never served by the edge, so it has nothing to forget. A trailing `/*`
+	 * is a prefix, as CloudFront takes it — `purge('brand/*')`.
+	 *
+	 * Deployed behind a CDN (an `s3` stage, `cdn` not `false`), one
+	 * invalidation of exactly these paths on this file server's own
+	 * distribution. Without one — `cdn: false`, `gkm dev`, `gkm test`, MinIO
+	 * — it resolves and does nothing: there is no cache to clear.
+	 *
+	 * @throws {NotOpen} when a path matches no declared pattern.
+	 */
+	purge(...paths: Served<TOpen>[]): Promise<void>;
 
 	/**
 	 * The address of a processor's derivative of an open object — the
@@ -319,7 +338,7 @@ export class FileServer<
 	 * Declared once and read by both `declare()` and `connect()`, so the keys the
 	 * target publishes and the keys the client reads cannot drift.
 	 */
-	private readonly keys: { origin: string; server: string };
+	private readonly keys: { origin: string; server: string; cdn: string };
 
 	/**
 	 * How a processor reaches the bucket: the bucket's own URL and nothing of
@@ -361,6 +380,9 @@ export class FileServer<
 		this.keys = {
 			origin: providedKeyFor(originId, 'objects', 'connectionString'),
 			server: providedKeyFor(this.surfaceId, 'file-server', 'url'),
+			// Not declared as provided: only a deploy that put a CDN in front
+			// of it writes one, and without one `purge()` has nothing to do.
+			cdn: providedKeyFor(this.surfaceId, 'file-server', 'cdnDistributionId'),
 		};
 
 		// A field, not a getter: consumers cache services by object identity.
@@ -509,10 +531,11 @@ export class FileServer<
 	private async connect(
 		options: ServiceRegisterOptions,
 	): Promise<FileServerClient<TOpen>> {
-		const { origin, server } = options.envParser
+		const { origin, server, cdn } = options.envParser
 			.create((get) => ({
 				origin: get(this.keys.origin).string().optional(),
 				server: get(this.keys.server).string(),
+				cdn: get(this.keys.cdn).string().optional(),
 			}))
 			.parse();
 
@@ -537,6 +560,13 @@ export class FileServer<
 			openUrl: serve,
 			signedUrl: (key: string, expiresIn?: number) =>
 				storage.getDownloadURL({ path: key } as never, expiresIn),
+			purge: async (...paths: string[]) => {
+				for (const path of paths) {
+					if (!this.covers(path)) throw new NotOpen(path, this.open);
+				}
+				if (!cdn || paths.length === 0) return;
+				await invalidate(cdn, paths, origin);
+			},
 			processedUrl: (
 				processor: Processor<string, any, any, any>,
 				params: Record<string, string | number>,
@@ -574,6 +604,53 @@ export class FileServer<
 	 */
 	private covers(pattern: string): boolean {
 		return this.serves(pattern.replace(/\*\*/g, 'x/x').replace(/\*/g, 'x'));
+	}
+}
+
+/**
+ * One CloudFront invalidation of `paths` on `distributionId`, with the key
+ * pair in the bucket's connection — the deploy grants it
+ * `cloudfront:CreateInvalidation` on this distribution alone — or, where the
+ * connection carries none, the SDK's own chain.
+ */
+async function invalidate(
+	distributionId: string,
+	paths: readonly string[],
+	connection: string | undefined,
+): Promise<void> {
+	const CloudFront = await loadCloudFront();
+	const address = connection?.startsWith('s3:')
+		? parseS3Url(connection)
+		: undefined;
+	const client = new CloudFront.CloudFrontClient({
+		// CloudFront is global: its API is signed for us-east-1 alone.
+		region: 'us-east-1',
+		...(address?.accessKeyId && address.secretAccessKey
+			? {
+					credentials: {
+						accessKeyId: address.accessKeyId,
+						secretAccessKey: address.secretAccessKey,
+					},
+				}
+			: {}),
+	});
+	const items = [
+		...new Set(paths.map((path) => encodeURI(`/${path.replace(/^\/+/, '')}`))),
+	];
+	try {
+		await client.send(
+			new CloudFront.CreateInvalidationCommand({
+				DistributionId: distributionId,
+				InvalidationBatch: {
+					// Unique per call: a repeated reference is answered with the
+					// earlier invalidation rather than a new one.
+					CallerReference: globalThis.crypto.randomUUID(),
+					Paths: { Quantity: items.length, Items: items },
+				},
+			}),
+		);
+	} finally {
+		client.destroy();
 	}
 }
 

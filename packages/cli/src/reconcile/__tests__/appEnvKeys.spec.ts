@@ -1,6 +1,7 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
+import { providedKeyFor } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
-import { appEnvKeys } from '../apps';
+import { appEnvKeys, processEnvKeys } from '../apps';
 
 /**
  * An API that calls an auth server and signs uploads to a file server's
@@ -115,11 +116,28 @@ describe('appEnvKeys', () => {
 		expect(keys).toContain('AWS_ACCESS_KEY_ID');
 	});
 
+	it('gives a caller of the bucket the CDN in front of its file server, to purge', () => {
+		expect(appEnvKeys(manifest, 'api')).toContain(
+			providedKeyFor('UploadsServer', 'file-server', 'cdnDistributionId'),
+		);
+	});
+
+	it('keeps the CDN from a process with no edge to the bucket, though the stage stores it', () => {
+		const key = providedKeyFor(
+			'UploadsServer',
+			'file-server',
+			'cdnDistributionId',
+		);
+
+		expect(processEnvKeys(manifest, { app: 'web' }, [key])).not.toContain(key);
+	});
+
 	it("gives a site's plain edge the served address, and nothing that writes", () => {
 		const keys = appEnvKeys(manifest, 'web')!;
 
 		expect(keys).toContain('UPLOADS_URL');
 		expect(keys).not.toContain('UPLOADS_CONNECTION_STRING');
+		expect(keys).not.toContain('UPLOADS_CDN_DISTRIBUTION_ID');
 		expect(keys).not.toContain('AWS_ACCESS_KEY_ID');
 		expect(keys).not.toContain('AWS_SECRET_ACCESS_KEY');
 	});

@@ -52,7 +52,7 @@ import type {
 	StateEntry,
 	VerifyContext,
 } from '../types.js';
-import { ensureBucketCdn } from './cdn.js';
+import { type BucketCdn, ensureBucketCdn } from './cdn.js';
 import {
 	checkS3Config,
 	S3_PROVISIONING,
@@ -449,6 +449,8 @@ async function ensureBucket(
 		policy: userPolicy(bucket, {
 			versioning,
 			...(events ? { eventsTopicArn: events.topicArn } : {}),
+			// Its file servers' `purge()`, on their own distributions only.
+			...(cdn ? { invalidates: cdn.distributionArns } : {}),
 		}),
 		describe: 'this bucket only',
 	});
@@ -480,6 +482,7 @@ async function ensureBucket(
 	// kept.
 	const bucketUrl = bucketPublicUrl(bucket, clients.region, clients.endpoint);
 	for (const server of construct.servers) {
+		await ensureDistributionId(ctx, server.id, cdn);
 		const publicUrl = cdn?.urls[server.id] ?? bucketUrl;
 		const key = providedKeyFor(server.id, 'file-server', 'url');
 		const entry: StateEntry = { key: `file-server:${server.id}`, type: 'url' };
@@ -506,9 +509,44 @@ async function ensureBucket(
 }
 
 /**
- * The bucket's name: the recorded one, else the good name, else the good
- * name with a random suffix — up to {@link SUFFIX_ATTEMPTS} times.
+ * The distribution in front of a file server, in the stage's secrets for
+ * every process that reaches its bucket — what its client's `purge()`
+ * invalidates. Without a CDN there is none, and one written while the stage
+ * had a CDN is removed: `purge()` then has nothing to clear.
  */
+async function ensureDistributionId(
+	ctx: Ctx,
+	serverId: string,
+	cdn: BucketCdn | undefined,
+): Promise<void> {
+	const key = providedKeyFor(serverId, 'file-server', 'cdnDistributionId');
+	const current = ctx.secrets[key];
+	if (!cdn) {
+		if (current === undefined) return;
+		await ctx.change(
+			{
+				construct: serverId,
+				resource: key,
+				change: 'remove — no CDN serves it on this stage',
+			},
+			() => ctx.writeSecrets({ [key]: null }),
+		);
+		return;
+	}
+	const id = cdn.distributionIds[serverId];
+	if (current !== undefined && current === id) return;
+	await ctx.change(
+		{
+			construct: serverId,
+			resource: key,
+			change: `set to ${id ?? 'the distribution this deploy creates'}`,
+		},
+		async () => {
+			if (id !== undefined) await ctx.writeSecrets({ [key]: id });
+		},
+	);
+}
+
 /**
  * A private bucket a provider makes for a construct that owns one — an
  * inbox's — by the same steps as any of the stage's buckets: found or
@@ -578,6 +616,10 @@ export async function ensureOwnedBucket(
 	return { bucket: located.bucket, region: clients.region };
 }
 
+/**
+ * The bucket's name: the recorded one, else the good name, else the good
+ * name with a random suffix — up to {@link SUFFIX_ATTEMPTS} times.
+ */
 async function ensureBucketName(
 	ctx: Ctx,
 	clients: Clients,

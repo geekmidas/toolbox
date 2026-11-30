@@ -43,6 +43,32 @@ describe("the user's inline policy", () => {
 		const [objects] = userPolicy('b', { versioning: true }).Statement;
 		expect(objects?.Action).toContain('s3:GetObjectVersion');
 	});
+
+	it('lets its file servers invalidate their own distributions, and nothing more', () => {
+		const { Statement } = userPolicy('b', {
+			invalidates: [
+				'arn:aws:cloudfront::1:distribution/E2',
+				'arn:aws:cloudfront::1:distribution/E1',
+				'arn:aws:cloudfront::1:distribution/E2',
+			],
+		});
+
+		expect(Statement.find((s) => s.Sid === 'GkmCdnInvalidate')).toEqual({
+			Sid: 'GkmCdnInvalidate',
+			Effect: 'Allow',
+			Action: 'cloudfront:CreateInvalidation',
+			Resource: [
+				'arn:aws:cloudfront::1:distribution/E1',
+				'arn:aws:cloudfront::1:distribution/E2',
+			],
+		});
+	});
+
+	it('grants no CDN at all without one', () => {
+		const { Statement } = userPolicy('b', { invalidates: [] });
+
+		expect(Statement.map((s) => s.Sid)).toEqual(['GkmObjects', 'GkmBucket']);
+	});
 });
 
 describe("the bucket's policy", () => {

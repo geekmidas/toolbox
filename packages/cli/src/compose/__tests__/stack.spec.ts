@@ -1279,6 +1279,27 @@ describe('mail and storage on a deployed stage', () => {
 			]);
 		});
 
+		it('hands the API the distribution the provider put in front of its file server', () => {
+			const s = built({ ...STORED, UPLOADS_CDN_DISTRIBUTION_ID: 'E2UPLOADS' });
+
+			expect(app(s, 'api').env!.UPLOADS_CDN_DISTRIBUTION_ID).toBe('E2UPLOADS');
+			// A bundle has nothing to purge with.
+			expect(JSON.stringify(app(s, 'web').build!.args)).not.toContain(
+				'E2UPLOADS',
+			);
+		});
+
+		it('hands no distribution where the stage serves without a CDN', () => {
+			const s = built(
+				{ ...STORED, UPLOADS_CDN_DISTRIBUTION_ID: 'E2FORMER' },
+				{ cdn: false },
+			);
+
+			expect(app(s, 'api').env).not.toHaveProperty(
+				'UPLOADS_CDN_DISTRIBUTION_ID',
+			);
+		});
+
 		it("keeps the bucket's own endpoint where the stage serves it without a CDN", () => {
 			const endpoint =
 				'https://compose-app-production-uploads.s3.eu-west-1.amazonaws.com';
