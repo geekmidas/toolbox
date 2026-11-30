@@ -123,14 +123,26 @@ describe("what a stage's entry resolves to", () => {
 });
 
 describe('the hint a missing key is given', () => {
-	it('names the deploy as what creates it, and the credentials it needs', () => {
+	it('names the command that creates it, and the credentials it needs', () => {
 		const hint = provisionHint(
 			workspace({ prod: { provider: 's3' } }) as never,
 			'objects',
 			'prod',
 		);
 		expect(hint).toBe(
-			"deploy.objects.prod is s3: the deploy (gkm deploy --stage prod) creates it and writes this key, with the stage's AWS account — AWS_PROFILE, or AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (in CI, what aws-actions/configure-aws-credentials exports)",
+			"deploy.objects.prod is s3: gkm provision --stage prod creates it and writes this key, with the stage's AWS account — AWS_PROFILE, or AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (in CI, what aws-actions/configure-aws-credentials exports)",
+		);
+	});
+
+	it('names the construct, so the command provisions it alone', () => {
+		const hint = provisionHint(
+			workspace({ prod: { provider: 's3' } }) as never,
+			'objects',
+			'prod',
+			'Uploads',
+		);
+		expect(hint).toMatch(
+			/^deploy\.objects\.prod is s3: gkm provision --stage prod --id Uploads creates it/,
 		);
 	});
 
@@ -201,14 +213,14 @@ describe('deploy.email.<stage>', () => {
 		);
 	});
 
-	it('accounts for mail a provider sends, naming the deploy as what writes its keys', () => {
+	it('accounts for mail a provider sends, naming what writes its keys', () => {
 		const notes = stageProviderNotes(
 			withEmail({ prod: { provider: 'ses' } }) as never,
 			'prod',
 		);
 		expect(notes.email?.accounted).toBe(true);
 		expect(notes.email?.hint).toMatch(
-			/^deploy\.email\.prod is ses: the deploy/,
+			/^deploy\.email\.prod is ses: gkm provision --stage prod creates it/,
 		);
 		expect(notes.objects).toBeUndefined();
 	});

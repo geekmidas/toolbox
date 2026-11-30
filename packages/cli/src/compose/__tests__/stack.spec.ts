@@ -1279,6 +1279,27 @@ describe('mail and storage on a deployed stage', () => {
 			]);
 		});
 
+		it('hands the API the distribution the provider put in front of its file server', () => {
+			const s = built({ ...STORED, UPLOADS_CDN_DISTRIBUTION_ID: 'E2UPLOADS' });
+
+			expect(app(s, 'api').env!.UPLOADS_CDN_DISTRIBUTION_ID).toBe('E2UPLOADS');
+			// A bundle has nothing to purge with.
+			expect(JSON.stringify(app(s, 'web').build!.args)).not.toContain(
+				'E2UPLOADS',
+			);
+		});
+
+		it('hands no distribution where the stage serves without a CDN', () => {
+			const s = built(
+				{ ...STORED, UPLOADS_CDN_DISTRIBUTION_ID: 'E2FORMER' },
+				{ cdn: false },
+			);
+
+			expect(app(s, 'api').env).not.toHaveProperty(
+				'UPLOADS_CDN_DISTRIBUTION_ID',
+			);
+		});
+
 		it("keeps the bucket's own endpoint where the stage serves it without a CDN", () => {
 			const endpoint =
 				'https://compose-app-production-uploads.s3.eu-west-1.amazonaws.com';
@@ -1329,12 +1350,12 @@ describe('mail and storage on a deployed stage', () => {
 			// the signed origin still needs the bucket's connection.
 			expect(() => built({})).toThrow(SiteBuildValueUnresolved);
 			expect(() => built({})).toThrow(
-				/UPLOADS_SIGNED_ORIGIN[\s\S]*no UPLOADS_CONNECTION_STRING[\s\S]*gkm deploy --stage production/,
+				/UPLOADS_SIGNED_ORIGIN[\s\S]*no UPLOADS_CONNECTION_STRING[\s\S]*gkm provision --stage production/,
 			);
 			// On the bucket's own endpoint, only the deploy knows the address.
 			const { UPLOADS_URL, ...connectionOnly } = STORED;
 			expect(() => built(connectionOnly, { cdn: false })).toThrow(
-				/'Web' inlines UPLOADS_URL[\s\S]*gkm deploy --stage production/,
+				/'Web' inlines UPLOADS_URL[\s\S]*gkm provision --stage production/,
 			);
 		});
 

@@ -394,10 +394,13 @@ ${pm.setup}
         run: ${pm.install}
 
 ${registryLogin()}
-      # A site's public URLs are built into it, so the build reads the stage's
-      # secrets store. With secrets.store on S3, SSM or Secrets Manager the job
-      # assumes the stage's role (AWS_ROLE_ARN, set by gkm deploy:github);
-      # with the default 'file' store there is no role to assume.
+      # A site's public values are built into it — its URLs, a Maps browser
+      # key, a file server's address — so the build reads the stage's secrets
+      # store, and makes what a provider backs and the stage has not made yet
+      # (a site that starts using Maps builds on its first deploy). With
+      # secrets.store on S3, SSM or Secrets Manager the job assumes the
+      # stage's role (AWS_ROLE_ARN, set by gkm deploy:github); with the
+      # default 'file' store there is no role to assume.
       - name: Assume the stage's AWS role
         if: needs.stages.outputs.aws-region != ''
         uses: aws-actions/configure-aws-credentials@v4
@@ -405,11 +408,13 @@ ${registryLogin()}
           role-to-assume: \${{ vars.AWS_ROLE_ARN }}
           aws-region: \${{ needs.stages.outputs.aws-region }}
 
+${googleSignIn()}
       # Builds and pushes every image the stage runs, tagged with the commit
       # and the stage (<sha>-<stage>). A stage that is not protected starts
       # each image here first, with its secrets and backing services, and
       # pushes nothing unless every one turns healthy (--check). A protected
-      # stage's secrets are never handed to a check.
+      # stage's secrets are never handed to a check. The DNS token is for a
+      # file server a site reads that is made here, with its certificate.
       - name: Build, check and push
         run: |
           check=()
@@ -419,6 +424,9 @@ ${registryLogin()}
           STAGE: \${{ matrix.stage }}
           SHA: \${{ github.sha }}
           PROTECTED: \${{ contains(fromJSON(needs.stages.outputs.protected), matrix.stage) }}
+          GODADDY_API_TOKEN: \${{ secrets.GODADDY_API_TOKEN }}
+          HOSTINGER_API_TOKEN: \${{ secrets.HOSTINGER_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       # What each tag pointed at when it was pushed. A deploy runs these
       # digests, so a tag moved since cannot change what is released.

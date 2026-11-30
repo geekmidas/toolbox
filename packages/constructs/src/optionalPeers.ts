@@ -209,3 +209,18 @@ export async function loadBetterAuthMigration(): Promise<
 		throw new OptionalPeerMissing('better-auth', 'An Auth', cause);
 	}
 }
+
+/** `@aws-sdk/client-cloudfront`, for purging a file server's CDN. */
+export async function loadCloudFront(): Promise<
+	typeof import('@aws-sdk/client-cloudfront')
+> {
+	try {
+		return await import('@aws-sdk/client-cloudfront');
+	} catch (cause) {
+		throw new OptionalPeerMissing(
+			'@aws-sdk/client-cloudfront',
+			"Purging a FileServer's CDN",
+			cause,
+		);
+	}
+}

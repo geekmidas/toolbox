@@ -1,5 +1,19 @@
 # @geekmidas/edge
 
+## 10.0.0-alpha.205
+
+### Patch Changes
+
+- Updated dependencies [[`dca6c94`](https://github.com/geekmidas/toolbox/commit/dca6c942f9dad490fbc54fe6a789353acc3cb107)]:
+  - @geekmidas/manifest@10.0.0-alpha.205
+
+## 10.0.0-alpha.204
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/manifest@10.0.0-alpha.204
+
 ## 10.0.0-alpha.203
 
 ### Patch Changes

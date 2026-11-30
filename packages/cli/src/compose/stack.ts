@@ -105,7 +105,7 @@ import {
 } from '../generators/subscriberRoute.js';
 import { gkmHome } from '../home';
 import { stageProvider } from '../providers/config.js';
-import { stageProviderNotes } from '../providers/notes.js';
+import { provisionHint, stageProviderNotes } from '../providers/notes.js';
 import {
 	ORIGIN_VERIFY_HEADER,
 	originSecretKey,
@@ -901,17 +901,24 @@ export interface StackInput {
 	layout?: ImageLayout;
 }
 
-/** A value only the stage's secrets can hold, and they do not. */
+/**
+ * A value only the stage's secrets can hold, and they do not. With `hint`,
+ * a provider on the stage makes it — and the hint names the command that
+ * does (`provisionHint`) — rather than it being yours to set.
+ */
 export class StageSecretMissing extends GkmError {
 	constructor(
 		readonly app: string,
 		readonly key: string,
 		readonly stage: string,
+		readonly hint?: string,
 	) {
 		super(
-			`'${app}' reads ${key}, and the stage '${stage}' has none. Nothing in ` +
-				`the stack can derive it; set it in the stage's secrets: ` +
-				`gkm secrets:set ${key} '…' --stage ${stage}`,
+			`'${app}' reads ${key}, and the stage '${stage}' has none. ` +
+				(hint
+					? `${hint}.`
+					: `Nothing in the stack can derive it; set it in the stage's ` +
+						`secrets: gkm secrets:set ${key} '…' --stage ${stage}`),
 		);
 		this.name = 'StageSecretMissing';
 	}
@@ -925,6 +932,8 @@ export interface DeployedInboxSources {
 	domain: string | undefined;
 	/** The stage's secrets, where the inbox's provider wrote its keys. */
 	secrets: Readonly<Record<string, string>>;
+	/** What creates a missing key, when a provider does (`provisionHint`). */
+	hint?: string;
 }
 
 /**
@@ -949,7 +958,12 @@ export function deployedInboxValue(
 	}
 	const value = sources.secrets[key];
 	if (value === undefined) {
-		throw new StageSecretMissing(sources.reader, key, sources.stage);
+		throw new StageSecretMissing(
+			sources.reader,
+			key,
+			sources.stage,
+			sources.hint,
+		);
 	}
 	return value;
 }
@@ -1164,6 +1178,14 @@ export function composeStack(input: StackInput): ComposeStack {
 		if (resource.kind === 'objects') {
 			owners.set(
 				providedKeyFor(resource.id, resource.kind, 'signedOrigin'),
+				resource,
+			);
+		}
+		// The CDN in front of a file server is the file server's, though it
+		// never declares it: only a deploy that put one there writes it.
+		if (resource.kind === 'file-server') {
+			owners.set(
+				providedKeyFor(resource.id, resource.kind, 'cdnDistributionId'),
 				resource,
 			);
 		}
@@ -1554,11 +1576,13 @@ export function composeStack(input: StackInput): ComposeStack {
 		// the stage's domain, which mail is addressed to.
 		if (owner?.kind === 'inbox') {
 			if (local) return outside[key];
+			const hint = provisionHint(workspace, 'inbox', stage, owner.id);
 			return deployedInboxValue({ id: owner.id, ...owner.inbox }, key, {
 				reader: app.name,
 				stage,
 				domain,
 				secrets: custom,
+				...(hint ? { hint } : {}),
 			});
 		}
 		// A deployed stage has no inbox: Mailpit runs only locally — not for a
@@ -1570,6 +1594,16 @@ export function composeStack(input: StackInput): ComposeStack {
 		// and otherwise the dev service it runs, which `services` has already
 		// checked it may.
 		if (owner && SERVICE_KINDS[owner.kind]) {
+			// The distribution the s3 provider put in front of a file server, as
+			// it wrote it — none for one over the stack's MinIO, or a stage
+			// serving from the bucket's own endpoint: there is no cache to clear.
+			if (
+				owner.kind === 'file-server' &&
+				key === providedKeyFor(owner.id, owner.kind, 'cdnDistributionId')
+			) {
+				const inMinio = Boolean(owner.of && services.minio.includes(owner.of));
+				return onCdn && !inMinio ? custom[key] : undefined;
+			}
 			// A file server's address is decided once, above, for every process
 			// and every site's build alike.
 			if (owner.kind === 'file-server') return fileServerUrls.get(owner.id);
@@ -1598,7 +1632,12 @@ export function composeStack(input: StackInput): ComposeStack {
 			}
 			const value = mapsValue(custom, holder);
 			if (value === undefined) {
-				throw new StageSecretMissing(app.name, storedMapsKey(holder), stage);
+				throw new StageSecretMissing(
+					app.name,
+					storedMapsKey(holder),
+					stage,
+					provisionHint(workspace, 'maps', stage, owner.id),
+				);
 			}
 			return value;
 		}

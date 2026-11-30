@@ -23,11 +23,15 @@ import {
 	vi,
 } from 'vitest';
 import type { KeyRestrictions } from '../../providers/google/maps/index';
+import { NotProvisionable } from '../../providers/index';
 import { processEnv } from '../../reconcile/apps';
 import { secretsStoreFor } from '../../secrets/store';
+import { defineTarget } from '../../target/define';
+import type { DeployPhaseContext } from '../../target/types';
 import { normalizeWorkspace } from '../../workspace/index';
 import type { WorkspaceConfig } from '../../workspace/types';
 import { storedCredentials } from '../credentials';
+import { runDeploy } from '../orchestrate';
 import { type ProvisionEvent, runProvision } from '../provision';
 import { provisionCli, provisionedLine } from '../provisionCli';
 import { createStateStore, StateLocked } from '../StateStore';
@@ -190,6 +194,7 @@ async function provision(
 		rotateKeys?: boolean;
 		retireOldKeys?: boolean;
 		project?: string;
+		only?: string[];
 	} = {},
 ) {
 	const events: ProvisionEvent[] = [];
@@ -444,6 +449,199 @@ describe('gkm provision, on a deployed stage', { timeout: 30_000 }, () => {
 	});
 });
 
+describe('gkm provision --id', { timeout: 30_000 }, () => {
+	/** Maps through Google, and the bucket on S3 — whose credentials are not here. */
+	const both = {
+		maps: { production: { provider: 'google', project: 'shop-prod' } },
+		objects: { production: { provider: 's3' } },
+	};
+	beforeEach(() => {
+		google.projects.add('shop-prod');
+	});
+
+	it('provisions the construct alone, never running the bucket’s provider', async () => {
+		const { result } = await provision(both, {
+			stage: 'production',
+			only: ['Maps'],
+		});
+
+		expect({
+			kinds: result.reports.map((r) => r.kind),
+			secrets: Object.keys(await secretsOf('production')).sort(),
+		}).toEqual({
+			kinds: ['maps'],
+			secrets: ['MAPS_API_KEY_GEOCODE', 'MAPS_BROWSER_KEY_WEB'],
+		});
+	});
+
+	it('refuses an id no provider creates on the stage, naming the ones that are', async () => {
+		await expect(
+			provision(both, { stage: 'production', only: ['Geocode'] }),
+		).rejects.toThrow(
+			expect.objectContaining({
+				constructor: NotProvisionable,
+				id: 'Geocode',
+				known: ['Maps', 'Uploads'],
+			}),
+		);
+		expect(google.keys.size).toBe(0);
+	});
+
+	it('refuses a construct whose kind the stage keeps itself', async () => {
+		await expect(
+			provision(
+				{ maps: { production: { provider: 'google', project: 'shop-prod' } } },
+				{ stage: 'production', only: ['Uploads'] },
+			),
+		).rejects.toThrow(
+			expect.objectContaining({
+				constructor: NotProvisionable,
+				known: ['Maps'],
+			}),
+		);
+	});
+
+	it('plans only the construct’s keys on a dry run', async () => {
+		const { result } = await provision(both, {
+			stage: 'production',
+			only: ['Maps'],
+			dryRun: true,
+		});
+
+		expect({
+			planned: result.reports.flatMap((r) => r.planned).sort(),
+			made: google.keys.size,
+		}).toEqual({
+			planned: ['MAPS_API_KEY_GEOCODE', 'MAPS_BROWSER_KEY_WEB'],
+			made: 0,
+		});
+	});
+
+	it('leaves the stage’s backups alone', async () => {
+		const { result } = await provision(mapsOnLocal, { only: ['Maps'] });
+
+		expect(result.reports.some((r) => r.kind === 'backups')).toBe(false);
+	});
+});
+
+describe('a build-only run', { timeout: 30_000 }, () => {
+	const both = {
+		default: 'stand-in',
+		maps: { production: { provider: 'google', project: 'shop-prod' } },
+		objects: { production: { provider: 's3' } },
+	} as WorkspaceConfig['deploy'];
+	beforeEach(() => {
+		google.projects.add('shop-prod');
+	});
+
+	/**
+	 * A build through a target that builds nothing but keeps the stage's
+	 * secrets as its build — or a dry run's plan — would read them, and what
+	 * the run printed.
+	 */
+	async function build(options: { dryRun?: boolean } = {}) {
+		const read: Record<string, string>[] = [];
+		const lines: string[] = [];
+		const target = defineTarget<undefined, undefined>({
+			name: 'stand-in',
+			runtime: 'server',
+			capabilities: { rollback: false, migrations: 'target', images: true },
+			async validate() {},
+			// What a dry run asks instead of a build.
+			async plan(ctx: DeployPhaseContext<undefined>) {
+				read.push((await ctx.secrets.read())?.custom ?? {});
+			},
+			async build(ctx: DeployPhaseContext<undefined>) {
+				read.push((await ctx.secrets.read())?.custom ?? {});
+			},
+			async release() {},
+			result: (ctx) => ({
+				apps: [],
+				projectId: '',
+				successCount: 0,
+				failedCount: 0,
+				stage: ctx.stage,
+				identity: ctx.identity.key,
+				tag: ctx.tag,
+				dryRun: ctx.dryRun,
+				environmentId: '',
+				skipped: [],
+				urls: {},
+				changes: [],
+			}),
+		});
+		await runDeploy(
+			() => Promise.resolve(workspaceOf(both)),
+			{ stage: 'production', target: 'stand-in' },
+			{
+				emit: (event) => {
+					if (event.type === 'log') lines.push(event.message);
+				},
+				credentials: storedCredentials({ home }),
+				dryRun: options.dryRun === true,
+				buildOnly: true,
+				home,
+				targets: { 'stand-in': target },
+			},
+		);
+		return { read: read[0] ?? {}, lines };
+	}
+
+	it('makes the Maps key a site is built with before it builds — and nothing else', async () => {
+		const { read, lines } = await build();
+		const stored = await secretsOf('production');
+
+		expect({
+			built: read.MAPS_BROWSER_KEY_WEB,
+			stored: Object.keys(stored).sort(),
+			said: lines.some((line) =>
+				line.startsWith('🔑 The build reads what Maps is backed by'),
+			),
+		}).toEqual({
+			built: stored.MAPS_BROWSER_KEY_WEB,
+			// Every key of the construct the build reads; the bucket, which
+			// no site reads, is the deploy's — its provider never ran.
+			stored: ['MAPS_API_KEY_GEOCODE', 'MAPS_BROWSER_KEY_WEB'],
+			said: true,
+		});
+	});
+
+	it('provisions nothing, and takes no lock, once the keys it reads exist', async () => {
+		await build();
+		const store = await createStateStore({
+			config: undefined,
+			workspaceRoot: root,
+			workspaceName: 'shop',
+		});
+		const held = await store.lock('production', { operation: 'deploy' });
+
+		const { lines } = await build();
+		await held.release();
+
+		expect(lines.filter((line) => line.startsWith('🔑'))).toEqual([]);
+	});
+
+	it('makes nothing on a dry run, and builds with what it would write', async () => {
+		// A dry run checks the whole stage, as a deploy's would: the bucket
+		// has its address (with no key of its own, so none is tried).
+		const { initStageSecrets } = await import('../../secrets/storage');
+		await (await secretsStoreFor(workspaceOf(), 'production', { home })).write(
+			'production',
+			{
+				...initStageSecrets('production'),
+				custom: { UPLOADS_CONNECTION_STRING: 's3://uploads?region=eu-west-1' },
+			},
+		);
+
+		const { read } = await build({ dryRun: true });
+
+		expect({
+			made: google.keys.size,
+			read: read.MAPS_BROWSER_KEY_WEB,
+		}).toEqual({ made: 0, read: 's3://planned-by-this-deploy' });
+	});
+});
+
 describe('provisionedLine', () => {
 	const report = (actions: number) => ({
 		kind: 'maps' as const,
@@ -533,6 +731,25 @@ describe('gkm provision, the command', { timeout: 60_000 }, () => {
 
 		expect(code).toBe(0);
 		expect(printed.at(-1)).toMatch(/^\n📋 Dry run of 'dev' \(maps: google\)/);
+	});
+
+	it('takes --id, and exits 1 naming the ids for one it cannot provision', async () => {
+		writeConfig(mapsOnLocal);
+		const errors: string[] = [];
+		const error = vi
+			.spyOn(console, 'error')
+			.mockImplementation((line) => errors.push(String(line)));
+
+		const code = await provisionCli(
+			{ cwd: root, stage: LOCAL, ids: ['Web'] },
+			{ stdout: { write: () => true }, home },
+		);
+		error.mockRestore();
+
+		expect(code).toBe(1);
+		expect(errors.join('\n')).toContain(
+			"'Web' is not a construct a provider creates on 'dev'. The ones that are: Maps.",
+		);
 	});
 
 	it('exits 1, naming the error, when the config refuses the local stage', async () => {

@@ -111,7 +111,7 @@ drift.
 |---|---|---|
 | `KyselyDatabase` | `/database/kysely` | `Kysely<DB>`, typed by your schema |
 | `ObjectStorage` | `/object-storage` | `StorageClient` — write, delete, presign |
-| `FileServer` | `/file-server` | a `StorageClient` **superset** — plus `url()` and `signedUrl()` |
+| `FileServer` | `/file-server` | a `StorageClient` **superset** — plus `url()`, `signedUrl()` and `purge()` |
 | `Cache` | `/cache` | `CacheClient` |
 | `Credential` | `/credential` | the parsed, validated value — no `await` at the call site |
 | `RandomPassword` | `/random-password` | the password, a `string` — generated once per stage |
@@ -144,6 +144,34 @@ name is refused with `FileServerHostTaken`. On a stage whose buckets the `s3`
 provider creates, the file server answers on `<fileserver>.<domain>` through
 CloudFront, with that header on the immutable
 paths — see [Providers](../guide/providers.md#objects-s3).
+
+`url()` is typed to the open patterns, and so is `purge()`, which tells the
+CDN in front of the file server to forget paths: an open file replaced or
+taken down, gone from the edge too.
+
+```typescript
+export const removePhoto = api
+  .delete('/listings/:id/photo')
+  .params(z.object({ id: z.uuid() }))
+  .dependsOn([assets])
+  .handle(async ({ params, services }) => {
+    const key = `avatars/${params.id}.png` as const;
+    await services.assets.delete(key);
+    await services.assets.purge(key); // a trailing `/*` is a prefix: 'brand/*'
+  });
+```
+
+A key no `open` pattern admits is never served by the edge, so it has nothing
+to forget, and `purge()` refuses it with `NotOpen`, as `url()` does. On a
+stage the `s3` provider serves through CloudFront, `purge()` is one
+`CreateInvalidation` of exactly those paths on the file server's own
+distribution. The deploy hands every process with an edge to the bucket that
+distribution's id (`ASSETS_CDN_DISTRIBUTION_ID`) beside its connection, and
+lets the bucket's key invalidate that distribution and nothing else. Nothing
+is set by hand. Where there is no CDN (`cdn: false`, `gkm dev`, `gkm test`,
+MinIO) there is no cache to clear: `purge()` resolves and does nothing, and a
+test needs no fake for it. The app installs `@aws-sdk/client-cloudfront`,
+which `purge()` loads only when a CDN is there to clear.
 
 A site's or a mobile app's plain `.dependsOn([assets])` is to the file
 server's public face: the bundle gets `VITE_ASSETS_URL` (`NEXT_PUBLIC_`,

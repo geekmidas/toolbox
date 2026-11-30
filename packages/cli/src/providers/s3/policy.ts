@@ -41,6 +41,12 @@ export function userPolicy(
 		 * nothing else to the topic.
 		 */
 		eventsTopicArn?: string;
+		/**
+		 * The distributions in front of its file servers: the app's
+		 * `purge()` invalidates them with this key, and may do nothing else
+		 * to them.
+		 */
+		invalidates?: readonly string[];
 	} = {},
 ): PolicyDocument {
 	return {
@@ -76,6 +82,16 @@ export function userPolicy(
 							Effect: 'Allow' as const,
 							Action: 'sns:ConfirmSubscription',
 							Resource: options.eventsTopicArn,
+						},
+					]
+				: []),
+			...(options.invalidates?.length
+				? [
+						{
+							Sid: 'GkmCdnInvalidate',
+							Effect: 'Allow' as const,
+							Action: 'cloudfront:CreateInvalidation',
+							Resource: [...new Set(options.invalidates)].sort(),
 						},
 					]
 				: []),

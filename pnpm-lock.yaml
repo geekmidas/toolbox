@@ -656,7 +656,7 @@ importers:
         version: 2.4.9
       better-auth:
         specifier: ~1.7.29
-        version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@7.0.2))
+        version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@babel/core@7.28.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@7.0.2))
       kysely:
         specifier: ~0.29.6
         version: 0.29.6
@@ -867,6 +867,9 @@ importers:
       '@aws-sdk/client-apigatewayv2':
         specifier: ~3.1136.0
         version: 3.1136.0
+      '@aws-sdk/client-cloudfront':
+        specifier: ~3.1136.0
+        version: 3.1136.0
       '@aws-sdk/client-dynamodb':
         specifier: ~3.1136.0
         version: 3.1136.0
@@ -929,7 +932,7 @@ importers:
         version: 8.18.2
       better-auth:
         specifier: ~1.7.29
-        version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@7.0.2))
+        version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@babel/core@7.28.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@7.0.2))
       electrodb:
         specifier: ~3.9.3
         version: 3.9.3(@aws-sdk/client-dynamodb@3.1136.0)
@@ -1369,7 +1372,7 @@ importers:
         version: 8.23.1
       better-auth:
         specifier: ~1.7.29
-        version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@7.0.2))
+        version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@babel/core@7.28.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@7.0.2))
 
 packages:
 

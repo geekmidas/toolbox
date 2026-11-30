@@ -45,6 +45,8 @@ export interface ProvisionCliOptions {
 	profile?: string;
 	/** `--project`: the Google Cloud project for the stage's Google providers. */
 	project?: string;
+	/** `--id`, repeatable: provision these constructs alone. */
+	ids?: readonly string[];
 }
 
 /** Where the command writes, and what it runs with. Overridden in tests. */
@@ -111,6 +113,7 @@ export async function provisionCli(
 								...(options.rotateKeys ? { rotateKeys: true } : {}),
 								...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 								...(options.project ? { project: options.project } : {}),
+								...(options.ids?.length ? { only: options.ids } : {}),
 							},
 							{
 								emit,

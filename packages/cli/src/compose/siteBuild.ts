@@ -31,9 +31,9 @@ export class SiteBuildValueUnresolved extends GkmError {
 		super(
 			`'${site}' inlines ${key} into its build, and the stage '${stage}' ` +
 				`has ${from ? `no ${from} to derive it from` : 'no value for it'} yet. ` +
-				`A provider writes it on the stage's first deploy: deploy the stage ` +
-				`first (gkm deploy --stage ${stage}), then build. Or set it: ` +
-				`gkm secrets:set ${from ?? key} '…' --stage ${stage}`,
+				`Where deploy.objects.${stage} names a provider, a build provisions ` +
+				`it first — gkm provision --stage ${stage} makes it on its own. ` +
+				`Otherwise set it: gkm secrets:set ${from ?? key} '…' --stage ${stage}`,
 		);
 		this.name = 'SiteBuildValueUnresolved';
 	}

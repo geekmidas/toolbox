@@ -1351,8 +1351,14 @@ export interface ProvidesByKind {
 	 * Keyed by the construct's name rather than the surface node's id —
 	 * `new FileServer('Assets')` provides `ASSETS_URL`, as it answers on
 	 * `assets.<domain>` (see `providedKeyFor`).
+	 *
+	 * `cdnDistributionId` is the CDN distribution in front of it, where a
+	 * deploy put one — what `FileServerClient.purge()` invalidates. Never
+	 * declared as provided: no local stage has a CDN, so nothing but a
+	 * provider that made one writes it, and each server process with an edge
+	 * to the bucket is handed it beside the bucket's settings.
 	 */
-	'file-server': { url: string };
+	'file-server': { url: string; cdnDistributionId?: string };
 	/**
 	 * An `smtp://` URL, credentials included — never shippable — and the
 	 * identity mail is sent from.

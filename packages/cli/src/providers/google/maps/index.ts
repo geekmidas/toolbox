@@ -57,11 +57,12 @@ import {
 	easApi,
 	sha1Fingerprint,
 } from '../../googlePlay/easApi.js';
-import type {
-	EnsureContext,
-	ResourceProvider,
-	StateEntry,
-	VerifyContext,
+import {
+	type EnsureContext,
+	type ResourceProvider,
+	type StateEntry,
+	selects,
+	type VerifyContext,
 } from '../../types.js';
 import { GoogleApiError, type GoogleClient, googleClient } from '../client.js';
 import { CLOUD_PLATFORM_SCOPE } from '../gcloud.js';
@@ -735,8 +736,15 @@ async function retireStaleKeys(
 	client: GoogleClient,
 	wanted: ReadonlySet<string>,
 ): Promise<void> {
+	// A run that selects retires only the selected constructs' keys: another
+	// Maps construct's are its own run's to find.
 	const stale = Object.entries(ctx.state.records())
-		.filter(([key]) => key.startsWith(KEY_ENTRY) && !wanted.has(key))
+		.filter(
+			([key]) =>
+				key.startsWith(KEY_ENTRY) &&
+				!wanted.has(key) &&
+				selects(ctx.only, recordedFor(key)?.maps ?? ''),
+		)
 		.sort(([a], [b]) => a.localeCompare(b));
 	for (const [key, record] of stale) {
 		const made = recordedFor(key);
@@ -840,9 +848,13 @@ export function createGoogleMapsProvider(
 	deps: GoogleMapsDeps,
 ): ResourceProvider<GoogleMapsConfig, GoogleCredential> {
 	async function ensure(ctx: Ctx): Promise<void> {
-		const holders = mapsHolders(ctx.manifest);
-		const stale = Object.keys(ctx.state.records()).some((key) =>
-			key.startsWith(KEY_ENTRY),
+		const holders = mapsHolders(ctx.manifest).filter((holder) =>
+			selects(ctx.only, holder.maps),
+		);
+		const stale = Object.keys(ctx.state.records()).some(
+			(key) =>
+				key.startsWith(KEY_ENTRY) &&
+				selects(ctx.only, recordedFor(key)?.maps ?? ''),
 		);
 		if (holders.length === 0 && !stale) return;
 
@@ -1002,8 +1014,10 @@ export function createGoogleMapsProvider(
 		check: checkGoogleMapsConfig,
 		provisioning: GOOGLE_MAPS_PROVISIONING,
 		credentials: (lookup) => googleProvisioningCredentials(lookup),
-		runtimeKeys(manifest) {
-			return mapsHolders(manifest).map((holder) => storedMapsKey(holder));
+		runtimeKeys(manifest, only) {
+			return mapsHolders(manifest)
+				.filter((holder) => selects(only, holder.maps))
+				.map((holder) => storedMapsKey(holder));
 		},
 		ensure,
 		verify,
