@@ -94,6 +94,14 @@ describe('the tools every image builds with', () => {
 		expect(dockerfile).not.toMatch(/dlx turbo /);
 	});
 
+	it('installs corepack before enabling it, as Node 25+ ships without it', () => {
+		const dockerfile = generateBackendDockerfile(backend);
+
+		expect(dockerfile).toContain(
+			'npm install -g corepack && corepack enable && corepack prepare pnpm@',
+		);
+	});
+
 	it('falls back to the latest pnpm, and the CLI’s turbo, when the root names neither', () => {
 		const dockerfile = generateBackendDockerfile(backend);
 

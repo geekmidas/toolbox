@@ -329,14 +329,20 @@ export function hasTurboConfig(cwd: string = process.cwd()): boolean {
 	return upFrom(cwd).some((dir) => existsSync(join(dir, 'turbo.json')));
 }
 
+/** Installs corepack and turns it on: Node 25+ ships without it. */
+const COREPACK = 'npm install -g corepack && corepack enable';
+
 /**
  * Package manager specific commands. `version` pins what corepack (or npm,
  * for bun) installs; without it, the latest.
+ *
+ * Node 25 stopped bundling corepack, so it is installed from npm first:
+ * `corepack enable` alone exits 127 on the Node 26 base image.
  */
 function getPmConfig(pm: PackageManager, version?: string) {
 	const configs = {
 		pnpm: {
-			install: `corepack enable && corepack prepare pnpm@${version ?? 'latest'} --activate`,
+			install: `${COREPACK} && corepack prepare pnpm@${version ?? 'latest'} --activate`,
 			lockfile: 'pnpm-lock.yaml',
 			// turbo prune writes a lockfile for the slice, not the repository's,
 			// so the install cannot be frozen to it.
@@ -356,7 +362,7 @@ function getPmConfig(pm: PackageManager, version?: string) {
 			dlx: 'npx --yes',
 		},
 		yarn: {
-			install: `corepack enable && corepack prepare yarn@${version ?? 'stable'} --activate`,
+			install: `${COREPACK} && corepack prepare yarn@${version ?? 'stable'} --activate`,
 			lockfile: 'yarn.lock',
 			installCmd: 'yarn install',
 			cacheTarget: '/root/.yarn/cache',
