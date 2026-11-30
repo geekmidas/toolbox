@@ -137,6 +137,14 @@ export interface ProvisionOptions {
 	 * writes. Defaults to the environment and the stored logins.
 	 */
 	credentials?: CredentialProvider;
+	/**
+	 * `--id`: provision these constructs alone (see
+	 * {@link ProvisionableConstruct}). Kinds with none of them are not run, so
+	 * their credentials are never asked for, and the stage's backups are left
+	 * as they are. An id no provider creates on the stage is refused with
+	 * {@link NotProvisionable} before anything is asked for.
+	 */
+	only?: readonly string[];
 	/** The DNS provider for a domain — `createDnsProvider` by default. */
 	dnsProviderFor?: (config: DnsProviderConfig) => Promise<DnsProvider | null>;
 	log?: (line: string) => void;
@@ -204,6 +212,86 @@ export class ProviderCredentialsMissing extends GkmError {
 }
 
 /**
+ * A construct a provider creates on a stage: one of a kind whose
+ * `deploy.<kind>.<stage>` names a provider — `--id` takes its id.
+ */
+export interface ProvisionableConstruct {
+	id: string;
+	kind: ProviderKind;
+	/** The provider that creates it. */
+	provider: string;
+}
+
+/**
+ * The constructs a provider creates on the stage, by id, sorted. A file
+ * server is one: it is made with its bucket, on the `objects` provider.
+ */
+export function provisionableConstructs(
+	workspace: NormalizedWorkspace,
+	manifest: ConstructManifest,
+	stage: string,
+): ProvisionableConstruct[] {
+	const found: ProvisionableConstruct[] = [];
+	for (const kind of PROVIDER_KINDS) {
+		const choice = stageProvider(workspace, kind, stage);
+		if (choice.mode !== 'provider') continue;
+		const ids = constructsOf(manifest, kind);
+		if (kind === 'objects') {
+			for (const [id, d] of Object.entries(manifest)) {
+				if (d.kind === 'file-server') ids.push(id);
+			}
+		}
+		for (const id of ids) found.push({ id, kind, provider: choice.name });
+	}
+	return found.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** `--id` named a construct no provider creates on the stage. */
+export class NotProvisionable extends GkmError {
+	constructor(
+		readonly stage: string,
+		readonly id: string,
+		/** The ids that can be provisioned on the stage. */
+		readonly known: readonly string[],
+	) {
+		super(
+			`'${id}' is not a construct a provider creates on '${stage}'. ` +
+				(known.length > 0
+					? `The ones that are: ${known.join(', ')}.`
+					: `No deploy.<kind>.${stage} names a provider, so nothing on ` +
+						`'${stage}' is provisioned.`),
+		);
+		this.name = 'NotProvisionable';
+	}
+}
+
+/**
+ * Of `ids`, the constructs whose provider has not written every key it
+ * writes for them into the stage's secrets — what a run must provision
+ * before anything reads them. An id no provider creates is left out.
+ */
+export function unprovisioned(
+	workspace: NormalizedWorkspace,
+	manifest: ConstructManifest,
+	stage: string,
+	ids: Iterable<string>,
+	secrets: Readonly<Record<string, string>>,
+): string[] {
+	const provisionable = new Map(
+		provisionableConstructs(workspace, manifest, stage).map((c) => [c.id, c]),
+	);
+	const missing: string[] = [];
+	for (const id of new Set(ids)) {
+		const construct = provisionable.get(id);
+		if (!construct) continue;
+		const provider = builtinProvider(construct.kind, construct.provider)!;
+		const keys = provider.runtimeKeys(manifest, new Set([id]));
+		if (keys.some((key) => secrets[key] === undefined)) missing.push(id);
+	}
+	return missing.sort();
+}
+
+/**
  * `ensure()` for every provider the stage configures — find or create, fix
  * drift, record in the stage's state, write the runtime keys into its
  * secrets. Run by the deploy, which holds the stage's lock. A provider with
@@ -218,6 +306,25 @@ export async function provisionStage(
 	const env = options.env ?? process.env;
 	const log = options.log ?? ((line: string) => console.log(line));
 
+	// `--id`: checked before anything is asked for or created.
+	const only = options.only ? new Set(options.only) : undefined;
+	const selectedKinds = new Set<ProviderKind>();
+	if (only) {
+		const provisionable = provisionableConstructs(workspace, manifest, stage);
+		const kinds = new Map(provisionable.map((c) => [c.id, c.kind]));
+		for (const id of only) {
+			const kind = kinds.get(id);
+			if (!kind) {
+				throw new NotProvisionable(
+					stage,
+					id,
+					provisionable.map((c) => c.id),
+				);
+			}
+			selectedKinds.add(kind);
+		}
+	}
+
 	const reports: KindReport[] = [];
 	const configured: {
 		kind: ProviderKind;
@@ -228,6 +335,9 @@ export async function provisionStage(
 	}[] = [];
 
 	for (const kind of PROVIDER_KINDS) {
+		// A kind with nothing selected is not run: its credentials are not
+		// asked for, and nothing of it is reported.
+		if (only && !selectedKinds.has(kind)) continue;
 		const choice = stageProvider(workspace, kind, stage);
 		if (choice.mode !== 'provider') {
 			reports.push({
@@ -286,9 +396,11 @@ export async function provisionStage(
 
 	// The stage's backups: whether there are any is the stack's to say, and
 	// a stage with none needs nothing of this run.
-	const backups = stageBackups(workspace, manifest, stage);
-	if (configured.length === 0 && backups.mode !== 'on') {
-		if (backups.mode === 'disabled') {
+	// A run that selects constructs leaves the stage's backups alone: they
+	// are no construct's.
+	const backups = only ? undefined : stageBackups(workspace, manifest, stage);
+	if (configured.length === 0 && backups?.mode !== 'on') {
+		if (backups?.mode === 'disabled') {
 			log(
 				`💾 backups: off — deploy.backups.${stage} is false. Nothing is backed up, and nothing already backed up is deleted.`,
 			);
@@ -300,7 +412,7 @@ export async function provisionStage(
 	let secrets = (await options.secrets.read())?.custom ?? {};
 	for (const entry of configured) {
 		entry.report.planned = entry.provider
-			.runtimeKeys(manifest)
+			.runtimeKeys(manifest, only)
 			.filter((key) => secrets[key] === undefined);
 	}
 
@@ -351,6 +463,7 @@ export async function provisionStage(
 			dryRun,
 			rotateKeys: options.rotateKeys === true,
 			retireOldKeys: options.retireOldKeys === true,
+			...(only ? { only } : {}),
 			async change(action, apply) {
 				if (!dryRun) await apply();
 				entry.report.actions.push(action);
@@ -391,7 +504,7 @@ export async function provisionStage(
 		}
 	}
 
-	if (backups.mode === 'on' || backups.mode === 'disabled') {
+	if (backups?.mode === 'on' || backups?.mode === 'disabled') {
 		const report: KindReport = {
 			kind: 'backups',
 			mode: backups.mode === 'on' ? 'provider' : 'none',

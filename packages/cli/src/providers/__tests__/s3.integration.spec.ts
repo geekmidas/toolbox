@@ -866,6 +866,22 @@ describe('--dry-run', { timeout: EMULATOR_TIMEOUT }, () => {
 	});
 });
 
+describe('--id', { timeout: EMULATOR_TIMEOUT }, () => {
+	it('provisions a file server’s bucket when the file server is named', async () => {
+		const all = await provision('preview', { dryRun: true });
+		const named = await provision('preview', {
+			dryRun: true,
+			only: ['Uploads'],
+		});
+
+		expect(named.map((r) => [r.kind, r.actions, r.planned])).toEqual(
+			all
+				.filter((r) => r.kind === 'objects')
+				.map((r) => [r.kind, r.actions, r.planned]),
+		);
+	});
+});
+
 describe(
 	'with no credentials to provision with',
 	{ timeout: EMULATOR_TIMEOUT },

@@ -431,6 +431,7 @@ Options:
   --project <project>    The Google Cloud project for the stage's Google
                          providers (default: deploy.<kind>.<stage>.project,
                          else <workspace>-<stage>)
+  --id <id>              Provision only this construct; repeatable
 ```
 
 It runs each provider's `ensure()`, then its `verify()`, holding the stage's
@@ -439,6 +440,20 @@ the kinds with no local stand-in — today `maps`; MinIO and Mailpit serve the
 rest, and `deploy.<kind>.<local>` for them is refused when the config loads.
 See [Providers](./providers.md#the-local-stage). Exit code 0 when the run
 finished, 1 when anything stopped it.
+
+`--id` provisions one construct, or several (`--id Maps --id PublicMedia`),
+and nothing else: only the providers of their kinds run, so only their
+credentials are asked for. A DNS token is needed only if the construct writes
+records of its own, such as a file server's certificate. Naming a file server
+provisions the bucket it serves. Nothing outside the selection is created,
+changed or retired, and the stage's backups are left alone. An id that no
+provider creates on the stage fails with `NotProvisionable`, which lists the
+ids that can be provisioned:
+
+```bash
+gkm provision --stage staging --id Maps            # every Maps key the stage reads
+gkm provision --stage staging --id Maps --dry-run  # what it would make
+```
 
 ### `gkm deploy:rollback`
 

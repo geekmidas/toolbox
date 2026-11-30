@@ -472,6 +472,9 @@ export function createGooglePlayProvider(
 		// Nothing is written into the stage's secrets: EAS holds the key.
 		runtimeKeys: () => [],
 
+		// A run that selects one mobile app sets up every one: they share the
+		// publishing account and its one key, and a key issued for some would
+		// delete the one the rest were uploaded with. `ctx.only` is not read.
 		async ensure(ctx) {
 			const identities = storeIdentities(ctx.manifest, ctx.stage);
 			if (identities.length === 0) return;

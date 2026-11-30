@@ -12,10 +12,11 @@
  * serve them.
  */
 
-import type { ConstructManifest } from '@geekmidas/manifest';
+import { type ConstructManifest, publicValues } from '@geekmidas/manifest';
 import {
 	type KindReport,
 	provisionStage,
+	unprovisioned,
 	verifyStageProviders,
 } from '../providers/index.js';
 import { type BoundSubscriber, discover } from '../reconcile/discover.js';
@@ -24,7 +25,7 @@ import { moveBucketKeys } from '../secrets/bucketKeys.js';
 import { initStageSecrets } from '../secrets/storage.js';
 import { deploySecrets, Redactor } from '../target/secrets';
 import type { DeployTargetLogger } from '../target/types';
-import { derivedApps } from '../workspace/derive.js';
+import { appKey, derivedApps } from '../workspace/derive.js';
 import { assertDeployedStage } from '../workspace/stages.js';
 import type { NormalizedWorkspace } from '../workspace/types.js';
 import { type DeployEvent, type DeployPhase, eventError } from './events';
@@ -63,6 +64,8 @@ export interface ProvisionFlags {
 	retireOldKeys?: boolean;
 	/** `--project`: the Google Cloud project for the stage's Google providers. */
 	project?: string;
+	/** `--id`: provision these constructs alone. */
+	only?: readonly string[];
 }
 
 /**
@@ -93,6 +96,7 @@ export async function provisionResources(
 		...(flags.rotateKeys ? { rotateKeys: true } : {}),
 		...(flags.retireOldKeys ? { retireOldKeys: true } : {}),
 		...(flags.project ? { project: flags.project } : {}),
+		...(flags.only ? { only: flags.only } : {}),
 		...(ctx.home ? { home: ctx.home } : {}),
 		...(ctx.profile ? { profile: ctx.profile } : {}),
 		credentials: ctx.credentials,
@@ -113,6 +117,39 @@ export async function provisionResources(
 		},
 	};
 	return reports;
+}
+
+/**
+ * The constructs a build of `apps` reads, that a provider creates on the
+ * stage and has not yet written every key of: what a build provisions
+ * before it builds, since the deploy that would make them runs after it.
+ *
+ * A site's image inlines its public values (`publicValues`) — a Maps
+ * browser key, a file server's address, a bucket's signed origin — so each
+ * has to exist when it is built. Nothing a process reads at runtime is
+ * here: that is the deploy's, before it starts them.
+ */
+export async function buildTimeConstructs(
+	target: Pick<ProvisionTarget, 'workspace' | 'stage' | 'manifest' | 'secrets'>,
+	apps: readonly string[],
+): Promise<string[]> {
+	const built = new Set(apps);
+	const read = new Set<string>();
+	for (const [id, declaration] of Object.entries(target.manifest)) {
+		if (declaration.kind !== 'site' || !built.has(appKey(id))) continue;
+		for (const value of publicValues(declaration, target.manifest)) {
+			read.add(value.id);
+		}
+	}
+	if (read.size === 0) return [];
+	const secrets = (await target.secrets.read())?.custom ?? {};
+	return unprovisioned(
+		target.workspace,
+		target.manifest,
+		target.stage,
+		read,
+		secrets,
+	);
 }
 
 /**

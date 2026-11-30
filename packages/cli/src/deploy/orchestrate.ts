@@ -35,7 +35,11 @@ import type { CredentialProvider } from './credentials';
 import { DevServicesNeedServerTarget } from './devServices';
 import { type DeployEvent, type DeployPhase, eventError } from './events';
 import { applicationName, deployIdentity } from './identity.js';
-import { PLANNED_BY_THE_DEPLOY, provisionResources } from './provision';
+import {
+	buildTimeConstructs,
+	PLANNED_BY_THE_DEPLOY,
+	provisionResources,
+} from './provision';
 import { assertStageReady } from './readiness';
 import {
 	assertStateOutlivesRun,
@@ -86,8 +90,10 @@ export interface DeployContext {
 	dryRun: boolean;
 	/**
 	 * Validate and build — the target's images built, and pushed where it
-	 * pushes them — and nothing else: no lock, nothing provisioned, released,
-	 * verified or recorded. What a CI job runs before a server pulls.
+	 * pushes them — and nothing else: nothing released, verified or recorded,
+	 * and nothing provisioned but what a site's build reads that the stage
+	 * has not made yet (under the stage's lock, only then). What a CI job
+	 * runs before a server pulls.
 	 */
 	buildOnly?: boolean;
 	/** The CLI's home, for the stage's keys. Defaults to `GKM_HOME`. */
@@ -261,9 +267,59 @@ export async function runDeploy(
 		}
 	};
 
+	// What a build reads that the stage's providers have not made yet: a
+	// site's image inlines its public values, so a Maps browser key or a file
+	// server's address must exist before it is built — and the deploy that
+	// would make it runs after the build. Only those constructs, and only
+	// when something is missing: a build that finds every key takes no lock,
+	// so it never waits on a deploy of the stage.
+	const provisionBuildReads = async () => {
+		try {
+			const ids = await buildTimeConstructs(
+				phaseCtx,
+				phaseCtx.apps.filter(
+					(app) => !phaseCtx.skipped.some((s) => s.app === app),
+				),
+			);
+			if (ids.length === 0) return;
+			emit({
+				type: 'log',
+				level: 'info',
+				message:
+					`🔑 The build reads what ${ids.join(', ')} ` +
+					`${ids.length === 1 ? 'is' : 'are'} backed by, and '${stage}' ` +
+					`has not provisioned it yet: provisioning ${ids.length === 1 ? 'it' : 'them'} first`,
+			});
+			const flags = {
+				only: ids,
+				...(request.project ? { project: request.project } : {}),
+			};
+			if (ctx.dryRun) {
+				await provisionResources(phaseCtx, flags, ctx, store);
+				return;
+			}
+			assertStateOutlivesRun(phaseCtx.workspace, stage, 'compose');
+			await assertStateRoom(store, stage);
+			const held = await store.lock(stage, { operation: 'provision' });
+			try {
+				await provisionResources(phaseCtx, flags, ctx, store);
+			} finally {
+				await held.release();
+			}
+		} catch (error) {
+			emit({
+				type: 'phase.failed',
+				phase: 'validate',
+				error: eventError(error),
+			});
+			throw error;
+		}
+	};
+
 	// A dry run takes no lock: it writes nothing a lock would protect, and it
 	// should not stop a real deploy that starts while it is looking.
 	if (ctx.dryRun) {
+		if (ctx.buildOnly) await provisionBuildReads();
 		if (resources) await provision();
 		const run = await validate(phaseCtx, emit, () =>
 			readyToDeploy(target, phaseCtx),
@@ -272,13 +328,15 @@ export async function runDeploy(
 		return target.result(phaseCtx, run);
 	}
 
-	// Building changes no stage — nothing is provisioned, released or
-	// recorded — so it takes no lock: a CI job building the next release must
-	// not fail because a server is deploying the last one. Nor is the stage
-	// asked whether it is ready to be deployed: an image carries none of its
-	// keys, and a key the deploy writes is not there until the deploy runs.
+	// Building changes no stage — nothing is released or recorded, and
+	// nothing provisioned but what the build itself reads — so it takes no
+	// lock unless it has to make one of those: a CI job building the next
+	// release must not fail because a server is deploying the last one. Nor
+	// is the stage asked whether it is ready to be deployed: an image carries
+	// none of its runtime keys, and those are the deploy's to write.
 	if (ctx.buildOnly) {
 		if (!target.build) throw new TargetBuildsNothing(resolved.name);
+		await provisionBuildReads();
 		const run = await validate(phaseCtx, emit, () => target.validate(phaseCtx));
 		await phase('build', () => target.build!(phaseCtx, run));
 		return target.result(phaseCtx, run);

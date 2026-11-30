@@ -640,6 +640,63 @@ describe('the google provider for maps', () => {
 		expect(run.actions).toEqual([]);
 	});
 
+	describe('a run that selects constructs (--id)', () => {
+		const PLACES = { ...MAPS, id: 'Places', provides: ['PLACES_API_KEY'] };
+		/** Two Maps constructs, the function calling both and the site Maps. */
+		const twoMaps = (web = true) =>
+			({
+				Maps: MAPS,
+				Places: PLACES,
+				Geocode: {
+					...everyCaller.Geocode,
+					dependencies: [edge, { target: 'Places', kind: 'maps' }],
+				},
+				...(web ? { Web: everyCaller.Web } : {}),
+			}) as unknown as ConstructManifest;
+
+		it('makes and lists the selected construct’s keys alone', async () => {
+			const run = stage({ manifest: twoMaps() });
+			run.ctx.only = new Set(['Places']);
+
+			await provider.ensure(run.ctx);
+
+			expect({
+				written: Object.keys(run.secrets).sort(),
+				listed: provider.runtimeKeys(twoMaps(), new Set(['Places'])),
+			}).toEqual({
+				written: ['PLACES_API_KEY_GEOCODE'],
+				listed: ['PLACES_API_KEY_GEOCODE'],
+			});
+		});
+
+		it.for([
+			['keeps', 'Places', true],
+			['retires', 'Maps', false],
+		] as const)('%s a key no caller holds when %s is selected', async ([
+			,
+			selected,
+			kept,
+		]) => {
+			const first = stage({ manifest: twoMaps() });
+			await provider.ensure(first.ctx);
+			// The site stops calling Maps: its key is held by no one.
+			const second = stage({
+				manifest: twoMaps(false),
+				secrets: first.secrets,
+				records: first.records,
+				retireOldKeys: true,
+			});
+			second.ctx.only = new Set([selected]);
+
+			await provider.ensure(second.ctx);
+
+			expect({
+				secret: 'MAPS_BROWSER_KEY_WEB' in second.secrets,
+				record: second.records.has('maps-key:Maps:browser:Web'),
+			}).toEqual({ secret: kept, record: kept });
+		});
+	});
+
 	it("lists the keys a deploy writes: each caller's own", () => {
 		expect(provider.runtimeKeys(everyCaller)).toEqual([
 			'MAPS_API_KEY_GEOCODE',
