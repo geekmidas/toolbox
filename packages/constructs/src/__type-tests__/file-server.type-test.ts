@@ -63,3 +63,16 @@ declare const shut: FileServerClient;
 
 // @ts-expect-error — `never` admits no key at all.
 shut.url('anything');
+
+// ---------------------------------------------------------------------------
+// Purging the CDN
+// ---------------------------------------------------------------------------
+
+// Typed as `url()` is: only what the edge serves can be at the edge.
+files.purge('brand/logo.png', `avatars/${'id' as string}.png`);
+
+// A trailing `/*` is a prefix, and one under an open pattern types.
+files.purge('brand/dark/*');
+
+// @ts-expect-error — never served unsigned, so never cached at the edge.
+files.purge('invoices/7.pdf');

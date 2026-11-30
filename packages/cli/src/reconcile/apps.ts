@@ -236,8 +236,10 @@ export function networkEnv(
  *   does.
  * - `queue`, `topic`: the caller gets the target's `provides` and
  *   `EVENT_PUBLISHER_CONNECTION_STRING`. The target gets nothing.
- * - `objects`: the target's `provides`, its file server's, and the S3 key
- *   pair (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`). A site
+ * - `objects`: the target's `provides`, its file server's, the
+ *   distribution in front of each file server where a deploy put a CDN
+ *   (`<F>_CDN_DISTRIBUTION_ID`), and the S3 key pair (`AWS_ACCESS_KEY_ID`,
+ *   `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`). A site
  *   or mobile app gets `<T>_SIGNED_ORIGIN` and nothing else on its plain
  *   edge, and all of it, signed origin included, on `.server`
  *   (`reachesServerHalf`).
@@ -422,6 +424,9 @@ export function constructKeys(manifest: ConstructManifest): Set<string> {
 		if (declaration.kind === 'worker') add(workerEnvKeys(manifest, id));
 		if (declaration.kind === 'file-server') {
 			add(processorEnvKeys(manifest, id));
+			// Never in its `provides`, and still its own: handed only to the
+			// processes that reach its bucket, never to every process.
+			add([providedKeyFor(id, 'file-server', 'cdnDistributionId')]);
 		}
 		if (
 			declaration.kind === 'rest-api' ||
@@ -690,9 +695,14 @@ function addEdgeKeys(
 			// which the edge points at, and the domain that serves it — and its
 			// client reads both: a handler signs uploads to the bucket and hands
 			// out URLs on the domain. The domain's address comes with the edge.
-			for (const other of Object.values(manifest)) {
+			// And the CDN in front of the domain, where a deploy put one: what
+			// the client's `purge()` invalidates, beside the bucket's settings.
+			for (const [serverId, other] of Object.entries(manifest)) {
 				if (other.kind === 'file-server' && other.of === id) {
 					for (const key of other.provides ?? []) keys.add(key);
+					keys.add(
+						providedKeyFor(serverId, 'file-server', 'cdnDistributionId'),
+					);
 				}
 			}
 			keys.add('AWS_ACCESS_KEY_ID');

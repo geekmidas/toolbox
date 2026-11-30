@@ -178,6 +178,24 @@ A key outside the open paths is refused to CloudFront too, so the edge answers
 it 403. A signed read is unchanged: `signedUrl()` is an S3 presign at the
 bucket's own host.
 
+**Purging it.** Each distribution's id is written into the stage's secrets as
+`<FILESERVER>_CDN_DISTRIBUTION_ID`, handed to every process with an edge to the
+bucket, and the bucket's IAM user may invalidate exactly its file servers'
+distributions, which is what `purge()` on the file server's client calls:
+
+```json
+{
+  "Sid": "GkmCdnInvalidate",
+  "Effect": "Allow",
+  "Action": "cloudfront:CreateInvalidation",
+  "Resource": ["<distribution ARN>"]
+}
+```
+
+With `cdn: false` there is no distribution: neither is written, a
+`<FILESERVER>_CDN_DISTRIBUTION_ID` left from when the stage had one is removed,
+and `purge()` does nothing.
+
 ```ts
 export const uploads = new FileServer('Uploads', {
   open: ['brand/**'],

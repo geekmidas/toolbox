@@ -517,10 +517,18 @@ export interface BucketCdnInput {
 }
 
 export interface BucketCdn {
-	/** Each distribution's ARN — what the bucket policy grants. */
+	/**
+	 * Each distribution's ARN — what the bucket policy lets read it, and what
+	 * the bucket's key may invalidate.
+	 */
 	distributionArns: string[];
 	/** Each file server's public address, by its id. */
 	urls: Record<string, string>;
+	/**
+	 * Each file server's distribution, by its id — what its client's
+	 * `purge()` invalidates. Absent for one a dry run would create.
+	 */
+	distributionIds: Record<string, string>;
 }
 
 /** Each file server over a bucket, behind its own distribution. */
@@ -533,9 +541,13 @@ export async function ensureBucketCdn(
 		throw new FileServerCdnNeedsDomain(input.servers[0]!.id, ctx.stage);
 	}
 	const clients = await makeCdnClients(ctx.credential);
-	const out: BucketCdn = { distributionArns: [], urls: {} };
+	const out: BucketCdn = {
+		distributionArns: [],
+		urls: {},
+		distributionIds: {},
+	};
 	for (const server of input.servers) {
-		const { arn, url } = await ensureServerCdn(ctx, clients, {
+		const { arn, url, id } = await ensureServerCdn(ctx, clients, {
 			...input,
 			server,
 			host: fileServerHost(server.id, domain),
@@ -543,6 +555,7 @@ export async function ensureBucketCdn(
 		});
 		out.distributionArns.push(arn);
 		out.urls[server.id] = url;
+		if (id !== undefined) out.distributionIds[server.id] = id;
 	}
 	return out;
 }
@@ -555,7 +568,7 @@ async function ensureServerCdn(
 		host: string;
 		processorHost: string;
 	},
-): Promise<{ arn: string; url: string }> {
+): Promise<{ arn: string; url: string; id?: string }> {
 	const { server, host } = input;
 	const name = cdnName(ctx.identity.scope, ctx.stage, server.id);
 	const comment = `gkm ${ctx.identity.key} ${ctx.stage} ${server.id}`.slice(
@@ -635,7 +648,11 @@ async function ensureServerCdn(
 			);
 		}
 	}
-	return { arn: distribution.arn, url: `https://${host}` };
+	return {
+		arn: distribution.arn,
+		url: `https://${host}`,
+		...(distribution.id !== undefined ? { id: distribution.id } : {}),
+	};
 }
 
 /**
@@ -973,7 +990,7 @@ async function ensureDistribution(
 	ctx: Ctx,
 	clients: CdnClients,
 	input: { id: string; comment: string; config: DistributionConfig },
-): Promise<{ arn: string; domainName: string }> {
+): Promise<{ arn: string; domainName: string; id?: string }> {
 	const { CF, cloudfront } = clients;
 	const entry: StateEntry = {
 		key: `cloudfront-distribution:${input.id}`,
@@ -1015,7 +1032,9 @@ async function ensureDistribution(
 		const current = await cloudfront.send(
 			new CF.GetDistributionConfigCommand({ Id: id }),
 		);
-		if (holds(current.DistributionConfig, input.config)) return located;
+		if (holds(current.DistributionConfig, input.config)) {
+			return { ...located, id };
+		}
 		await ctx.change(
 			{
 				construct: input.id,
@@ -1037,10 +1056,10 @@ async function ensureDistribution(
 				);
 			},
 		);
-		return located;
+		return { ...located, id };
 	}
 
-	let created = {
+	let created: { arn: string; domainName: string; id?: string } = {
 		arn: `arn:aws:cloudfront::${PLANNED}`,
 		domainName: PLANNED,
 	};
@@ -1066,11 +1085,12 @@ async function ensureDistribution(
 					},
 				}),
 			);
-			created = {
+			const located = {
 				arn: out.Distribution!.ARN!,
 				domainName: out.Distribution!.DomainName!,
 			};
-			await ctx.state.ready({ ...entry, data: created }, out.Distribution!.Id!);
+			await ctx.state.ready({ ...entry, data: located }, out.Distribution!.Id!);
+			created = { ...located, id: out.Distribution!.Id! };
 		},
 	);
 	return created;

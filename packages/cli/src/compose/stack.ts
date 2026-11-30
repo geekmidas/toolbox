@@ -1181,6 +1181,14 @@ export function composeStack(input: StackInput): ComposeStack {
 				resource,
 			);
 		}
+		// The CDN in front of a file server is the file server's, though it
+		// never declares it: only a deploy that put one there writes it.
+		if (resource.kind === 'file-server') {
+			owners.set(
+				providedKeyFor(resource.id, resource.kind, 'cdnDistributionId'),
+				resource,
+			);
+		}
 		if (resource.kind === 'external-api') {
 			owners.set(
 				providedKeyFor(resource.id, resource.kind, 'credentials'),
@@ -1586,6 +1594,16 @@ export function composeStack(input: StackInput): ComposeStack {
 		// and otherwise the dev service it runs, which `services` has already
 		// checked it may.
 		if (owner && SERVICE_KINDS[owner.kind]) {
+			// The distribution the s3 provider put in front of a file server, as
+			// it wrote it — none for one over the stack's MinIO, or a stage
+			// serving from the bucket's own endpoint: there is no cache to clear.
+			if (
+				owner.kind === 'file-server' &&
+				key === providedKeyFor(owner.id, owner.kind, 'cdnDistributionId')
+			) {
+				const inMinio = Boolean(owner.of && services.minio.includes(owner.of));
+				return onCdn && !inMinio ? custom[key] : undefined;
+			}
 			// A file server's address is decided once, above, for every process
 			// and every site's build alike.
 			if (owner.kind === 'file-server') return fileServerUrls.get(owner.id);

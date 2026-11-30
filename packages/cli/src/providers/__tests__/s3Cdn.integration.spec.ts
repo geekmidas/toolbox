@@ -14,9 +14,11 @@ import {
 	DeleteResponseHeadersPolicyCommand,
 	GetDistributionCommand,
 	GetDistributionConfigCommand,
+	GetInvalidationCommand,
 	GetOriginAccessControlCommand,
 	GetResponseHeadersPolicyConfigCommand,
 	ListDistributionsCommand,
+	ListInvalidationsCommand,
 	ListOriginAccessControlsCommand,
 	ListResponseHeadersPoliciesCommand,
 	UpdateDistributionCommand,
@@ -26,6 +28,7 @@ import {
 	DeleteAccessKeyCommand,
 	DeleteUserCommand,
 	DeleteUserPolicyCommand,
+	GetUserPolicyCommand,
 	IAMClient,
 	ListAccessKeysCommand,
 } from '@aws-sdk/client-iam';
@@ -35,6 +38,7 @@ import {
 	GetPublicAccessBlockCommand,
 	S3Client,
 } from '@aws-sdk/client-s3';
+import { FileServer } from '@geekmidas/constructs/file-server';
 import type {
 	DeleteDnsRecord,
 	DeleteResult,
@@ -43,7 +47,10 @@ import type {
 	UpsertDnsRecord,
 	UpsertResult,
 } from '@geekmidas/edge/dns';
+import { EnvironmentParser } from '@geekmidas/envkit';
 import type { ConstructManifest } from '@geekmidas/manifest';
+import { registerStorageDriver } from '@geekmidas/storage';
+import { s3Driver } from '@geekmidas/storage/aws';
 import {
 	afterAll,
 	beforeAll,
@@ -402,11 +409,16 @@ describe('a file server behind a CDN', () => {
 			`IAM user ${iamUserName({ scope: name, stage: STAGE, id: 'uploads' })}: create under /gkm/`,
 			`IAM user ${iamUserName({ scope: name, stage: STAGE, id: 'uploads' })}: policy gkm-bucket: this bucket only`,
 			`IAM user ${iamUserName({ scope: name, stage: STAGE, id: 'uploads' })}: create an access key`,
+			`UPLOADS_CDN_DISTRIBUTION_ID: set to ${await distributionId()}`,
 			`UPLOADS_URL: set to https://${host()}`,
 		]);
 
-		// The file server's address is its own name, on the stage's domain.
-		expect((await secretsOf(STAGE)).UPLOADS_URL).toBe(`https://${host()}`);
+		// The file server's address is its own name, on the stage's domain,
+		// and its distribution is in the secrets for `purge()`.
+		expect(await secretsOf(STAGE)).toMatchObject({
+			UPLOADS_URL: `https://${host()}`,
+			UPLOADS_CDN_DISTRIBUTION_ID: await distributionId(),
+		});
 
 		const resources = await resourcesOf(STAGE);
 		const certificateArn = resources['acm-certificate:UploadsServer']!.id!;
@@ -507,6 +519,55 @@ describe('a file server behind a CDN', () => {
 			BlockPublicPolicy: true,
 			RestrictPublicBuckets: true,
 		});
+	});
+
+	it("lets the bucket's key invalidate its own distribution, and nothing else", async () => {
+		const { Distribution } = await cloudfront.send(
+			new GetDistributionCommand({ Id: await distributionId() }),
+		);
+		const { PolicyDocument } = await iam.send(
+			new GetUserPolicyCommand({
+				UserName: iamUserName({ scope: name, stage: STAGE, id: 'uploads' }),
+				PolicyName: 'gkm-bucket',
+			}),
+		);
+		const policy = JSON.parse(decodeURIComponent(PolicyDocument!));
+
+		expect(
+			policy.Statement.filter((s: { Action: unknown }) =>
+				[s.Action].flat().some((a) => String(a).startsWith('cloudfront:')),
+			),
+		).toEqual([
+			{
+				Sid: 'GkmCdnInvalidate',
+				Effect: 'Allow',
+				Action: 'cloudfront:CreateInvalidation',
+				Resource: [Distribution!.ARN],
+			},
+		]);
+	});
+
+	it("purges through the client a handler gets, with the stage's own keys", async () => {
+		registerStorageDriver(s3Driver);
+		const uploads = new FileServer('Uploads', { open: ['brand/**'] });
+		const client = await uploads.service.register({
+			envParser: new EnvironmentParser(await secretsOf(STAGE)),
+		} as never);
+
+		await client.purge('brand/logo.png', 'brand/logos/*');
+
+		const id = await distributionId();
+		const { InvalidationList } = await cloudfront.send(
+			new ListInvalidationsCommand({ DistributionId: id }),
+		);
+		const latest = InvalidationList!.Items![0]!;
+		const { Invalidation } = await cloudfront.send(
+			new GetInvalidationCommand({ DistributionId: id, Id: latest.Id! }),
+		);
+		expect(Invalidation!.InvalidationBatch!.Paths!.Items).toEqual([
+			'/brand/logo.png',
+			'/brand/logos/*',
+		]);
 	});
 
 	it('changes nothing on a second run', async () => {
@@ -681,6 +742,39 @@ describe('a stage without a CDN', () => {
 		);
 		expect((await secretsOf('unserved')).UPLOADS_URL).toBe(
 			`${LOCALSTACK_URL}/${bucket}`,
+		);
+		// No distribution, so nothing for `purge()` to clear, and no grant.
+		expect(await secretsOf('unserved')).not.toHaveProperty(
+			'UPLOADS_CDN_DISTRIBUTION_ID',
+		);
+		const { PolicyDocument } = await iam.send(
+			new GetUserPolicyCommand({
+				UserName: iamUserName({
+					scope: name,
+					stage: 'unserved',
+					id: 'uploads',
+				}),
+				PolicyName: 'gkm-bucket',
+			}),
+		);
+		expect(decodeURIComponent(PolicyDocument!)).not.toContain('cloudfront:');
+	});
+
+	it('removes the distribution a stage had before it set cdn: false', async () => {
+		const store = await secretsStoreFor(workspace, 'unserved', { home });
+		const stored = (await store.read('unserved'))!;
+		await store.write('unserved', {
+			...stored,
+			custom: { ...stored.custom, UPLOADS_CDN_DISTRIBUTION_ID: 'E2FORMER' },
+		});
+
+		const [report] = await provision('unserved');
+
+		expect(report!.actions.map((a) => `${a.resource}: ${a.change}`)).toEqual([
+			'UPLOADS_CDN_DISTRIBUTION_ID: remove — no CDN serves it on this stage',
+		]);
+		expect(await secretsOf('unserved')).not.toHaveProperty(
+			'UPLOADS_CDN_DISTRIBUTION_ID',
 		);
 	});
 
