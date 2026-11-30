@@ -286,7 +286,19 @@ describe('generateGithubFiles', () => {
 				SHA: '${{ github.sha }}',
 				PROTECTED:
 					'${{ contains(fromJSON(needs.stages.outputs.protected), matrix.stage) }}',
+				// A file server a site reads is made here, with its certificate.
+				GODADDY_API_TOKEN: '${{ secrets.GODADDY_API_TOKEN }}',
+				HOSTINGER_API_TOKEN: '${{ secrets.HOSTINGER_API_TOKEN }}',
+				CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
 			});
+
+			// What a site's build reads is made before it is built — a Maps
+			// browser key in Google Cloud — so the job signs in there first.
+			const names = steps.map((s) => s.name);
+			expect(names.indexOf('Sign in to Google Cloud')).toBeGreaterThan(-1);
+			expect(names.indexOf('Sign in to Google Cloud')).toBeLessThan(
+				names.indexOf('Build, check and push'),
+			);
 
 			const upload = steps.find((s) =>
 				s.uses?.startsWith('actions/upload-artifact'),

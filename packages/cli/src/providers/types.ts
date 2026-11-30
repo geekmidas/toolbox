@@ -157,6 +157,15 @@ export interface EnsureContext<C extends ProviderConfig, K> {
 	/** `--retire-old-keys`: delete a rotated-out key without waiting for a deploy. */
 	retireOldKeys: boolean;
 	/**
+	 * `--id`: the constructs this run provisions — by id, a file server's
+	 * standing for its bucket — when it is not every one of the kind.
+	 * Everything else is left as it is: nothing outside the selection is
+	 * created, changed or retired, so a run that selects never deletes what
+	 * a construct it did not select still uses. Absent, every construct.
+	 * See {@link selects}.
+	 */
+	only?: ReadonlySet<string>;
+	/**
 	 * Runs `apply` and records `action` — or, in a dry run, only records it.
 	 * Every write to the provider's account goes through here.
 	 */
@@ -268,8 +277,14 @@ export interface ResourceProvider<
 	};
 	/** Its provisioning credentials, or `undefined` when there are none. */
 	credentials(lookup: CredentialLookup): Promise<K | undefined>;
-	/** The keys it writes into the stage's secrets for these constructs. */
-	runtimeKeys(manifest: ConstructManifest): string[];
+	/**
+	 * The keys it writes into the stage's secrets for these constructs — for
+	 * those in `only` alone, when given (see {@link EnsureContext.only}).
+	 */
+	runtimeKeys(
+		manifest: ConstructManifest,
+		only?: ReadonlySet<string>,
+	): string[];
 	ensure(ctx: EnsureContext<C, K>): Promise<void>;
 	verify(ctx: VerifyContext<C>): Promise<void>;
 	/**
@@ -301,4 +316,15 @@ export interface GoogleCiGrant {
 	 * project — what lets CI read one account's keys and no other's.
 	 */
 	serviceAccount?: string;
+}
+
+/**
+ * Whether a run provisions a construct: every one when nothing was selected,
+ * else one whose id — or any of `ids`, a bucket's file servers — is.
+ */
+export function selects(
+	only: ReadonlySet<string> | undefined,
+	...ids: readonly string[]
+): boolean {
+	return only === undefined || ids.some((id) => only.has(id));
 }

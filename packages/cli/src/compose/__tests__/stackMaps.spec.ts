@@ -175,6 +175,50 @@ describe('a deployed stage', () => {
 	});
 });
 
+describe('a deployed stage whose Maps keys a provider makes', () => {
+	const provided = () => ({
+		...workspace,
+		deploy: {
+			...workspace.deploy,
+			maps: { production: { provider: 'google', project: 'acme-maps' } },
+		},
+	});
+
+	it('names the command that makes a missing key, not a secret to set', () => {
+		expect(() =>
+			stack(
+				'production',
+				{ MAPS_API_KEY_API: 'api-own', MAPS_API_KEY_JOBS: 'jobs-own' },
+				{ workspace: provided() as NormalizedWorkspace },
+			),
+		).toThrow(
+			expect.objectContaining({
+				constructor: StageSecretMissing,
+				key: 'MAPS_BROWSER_KEY_WEB',
+				message: expect.stringContaining(
+					'deploy.maps.production is google: gkm provision --stage production --id Maps creates it',
+				),
+			}),
+		);
+	});
+
+	it('tells you to set a key no provider makes', () => {
+		expect(() =>
+			stack('production', {
+				MAPS_API_KEY_API: 'api-own',
+				MAPS_API_KEY_JOBS: 'jobs-own',
+			}),
+		).toThrow(
+			expect.objectContaining({
+				key: 'MAPS_BROWSER_KEY_WEB',
+				message: expect.stringContaining(
+					"gkm secrets:set MAPS_BROWSER_KEY_WEB '…' --stage production",
+				),
+			}),
+		);
+	});
+});
+
 describe('the local stage', () => {
 	it("hands every caller the role's key set by hand", () => {
 		const s = stack('development', {

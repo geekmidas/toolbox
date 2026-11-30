@@ -1350,12 +1350,12 @@ describe('mail and storage on a deployed stage', () => {
 			// the signed origin still needs the bucket's connection.
 			expect(() => built({})).toThrow(SiteBuildValueUnresolved);
 			expect(() => built({})).toThrow(
-				/UPLOADS_SIGNED_ORIGIN[\s\S]*no UPLOADS_CONNECTION_STRING[\s\S]*gkm deploy --stage production/,
+				/UPLOADS_SIGNED_ORIGIN[\s\S]*no UPLOADS_CONNECTION_STRING[\s\S]*gkm provision --stage production/,
 			);
 			// On the bucket's own endpoint, only the deploy knows the address.
 			const { UPLOADS_URL, ...connectionOnly } = STORED;
 			expect(() => built(connectionOnly, { cdn: false })).toThrow(
-				/'Web' inlines UPLOADS_URL[\s\S]*gkm deploy --stage production/,
+				/'Web' inlines UPLOADS_URL[\s\S]*gkm provision --stage production/,
 			);
 		});
 

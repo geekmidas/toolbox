@@ -45,12 +45,13 @@ import {
 	TAG_PROJECT,
 	whileKeyIsNew,
 } from '../iam.js';
-import type {
-	EnsureContext,
-	ProviderConfig,
-	ResourceProvider,
-	StateEntry,
-	VerifyContext,
+import {
+	type EnsureContext,
+	type ProviderConfig,
+	type ResourceProvider,
+	type StateEntry,
+	selects,
+	type VerifyContext,
 } from '../types.js';
 import { type BucketCdn, ensureBucketCdn } from './cdn.js';
 import {
@@ -115,6 +116,17 @@ export interface BucketConstruct {
 		/** Its processors' prefixes, each the CDN sends to the processor unit. */
 		processors?: readonly string[];
 	}[];
+}
+
+/**
+ * Whether a run provisions a bucket: named itself, or by any file server
+ * over it — a file server is served from its bucket, so it is made with it.
+ */
+function selected(
+	only: ReadonlySet<string> | undefined,
+	bucket: BucketConstruct,
+): boolean {
+	return selects(only, bucket.id, ...bucket.servers.map((s) => s.id));
 }
 
 export function bucketConstructs(
@@ -369,6 +381,7 @@ async function ensureS3(ctx: Ctx): Promise<void> {
 	const clients = await makeClients(ctx.credential, region);
 	const watched = bucketWatchers(ctx.manifest);
 	for (const construct of bucketConstructs(ctx.manifest)) {
+		if (!selected(ctx.only, construct)) continue;
 		await ensureBucket(ctx, clients, construct, watched.get(construct.id));
 	}
 }
@@ -1128,15 +1141,17 @@ export const s3Provider: ResourceProvider<S3ObjectsConfig, AwsProvisioning> = {
 	check: checkS3Config,
 	provisioning: S3_PROVISIONING,
 	credentials: awsProvisioningCredentials,
-	runtimeKeys(manifest) {
+	runtimeKeys(manifest, only) {
 		const watched = bucketWatchers(manifest);
-		return bucketConstructs(manifest).flatMap((b) => [
-			providedKeyFor(b.id, 'objects', 'connectionString'),
-			...(watched.has(b.id)
-				? [providedKeyFor(b.id, 'objects', 'eventsConnectionString')]
-				: []),
-			...b.servers.map((s) => providedKeyFor(s.id, 'file-server', 'url')),
-		]);
+		return bucketConstructs(manifest)
+			.filter((b) => selected(only, b))
+			.flatMap((b) => [
+				providedKeyFor(b.id, 'objects', 'connectionString'),
+				...(watched.has(b.id)
+					? [providedKeyFor(b.id, 'objects', 'eventsConnectionString')]
+					: []),
+				...b.servers.map((s) => providedKeyFor(s.id, 'file-server', 'url')),
+			]);
 	},
 	ensure: ensureS3,
 	verify: verifyS3,

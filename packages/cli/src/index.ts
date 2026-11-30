@@ -1192,6 +1192,11 @@ program
 		'--project <project>',
 		"Google Cloud project for the stage's Google providers (default: deploy.<kind>.<stage>.project, else <workspace>-<stage>)",
 	)
+	.option(
+		'--id <id>',
+		'Provision only this construct (repeatable): only its credentials are asked for, and nothing else is created, changed or retired',
+		(id: string, ids: string[] = []) => [...ids, id],
+	)
 	.action(
 		async (options: {
 			stage: string;
@@ -1201,6 +1206,7 @@ program
 			retireOldKeys?: boolean;
 			profile?: string;
 			project?: string;
+			id?: string[];
 		}) => {
 			const { provisionCli } = await import('./deploy/provisionCli');
 			const globalOptions = program.opts();
@@ -1213,6 +1219,7 @@ program
 				...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 				...(options.profile ? { profile: options.profile } : {}),
 				...(options.project ? { project: options.project } : {}),
+				...(options.id?.length ? { ids: options.id } : {}),
 			});
 			if (code !== 0) process.exit(code);
 		},

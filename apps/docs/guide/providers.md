@@ -344,8 +344,19 @@ that runs the deploy. To set the keys by hand instead, set
 `deploy.objects.<stage>: 'external'`.
 
 The providers run first, then the deploy's one readiness check, so
-`ExternalServicesNotConfigured` never reports a key the deploy creates. A
-build (`gkm compose --build --push`) runs neither: it needs none of the keys.
+`ExternalServicesNotConfigured` never reports a key the deploy creates.
+
+A build (`gkm compose --build --push`) runs no readiness check, and provisions
+only what a site's image is built with: its public values, such as a Maps
+browser key, a file server's address or a bucket's signed origin. A site that
+starts using Maps therefore builds on the release that adds it, even though
+the deploy that would make its key runs after the build. Only the constructs
+missing a key are provisioned, as `gkm provision --id` would, under the
+stage's lock. A build that finds every key provisions nothing and takes no
+lock, so it never waits on a running deploy. The compose workflow's build job
+signs in to the stage's AWS role and Google Workload Identity for this. A key
+still missing at runtime fails with `StageSecretMissing`, which names the
+command that makes it (`gkm provision --stage staging --id Maps`).
 
 In the [compose workflow](./compose.md#deploying-from-ci) the whole deploy
 runs on the runner, with the stage's role, and drives the server's Docker over
