@@ -41,10 +41,11 @@ import { ensureAccessKey, ensureIamUser, type IamClients } from '../iam.js';
 import { callerAccountId } from '../projectBucket.js';
 import { s3Region } from '../s3/index.js';
 import type { PolicyDocument } from '../s3/policy.js';
-import type {
-	EnsureContext,
-	ResourceProvider,
-	VerifyContext,
+import {
+	type EnsureContext,
+	type ResourceProvider,
+	selects,
+	type VerifyContext,
 } from '../types.js';
 import {
 	checkSesEmailConfig,
@@ -182,7 +183,9 @@ async function iamClients(
 }
 
 async function ensureSesEmail(ctx: Ctx): Promise<void> {
-	const emails = emailConstructs(ctx.manifest);
+	const emails = emailConstructs(ctx.manifest).filter((email) =>
+		selects(ctx.only, email.id),
+	);
 	const owned = emails.filter((email) => {
 		if (!urlSetElsewhere(ctx, email.id)) return true;
 		ctx.log(
@@ -348,11 +351,13 @@ export const sesEmailProvider: ResourceProvider<
 	check: checkSesEmailConfig,
 	provisioning: SES_PROVISIONING,
 	credentials: awsProvisioningCredentials,
-	runtimeKeys(manifest) {
-		return emailConstructs(manifest).flatMap((email) => [
-			providedKeyFor(email.id, 'email', 'url'),
-			providedKeyFor(email.id, 'email', 'from'),
-		]);
+	runtimeKeys(manifest, only) {
+		return emailConstructs(manifest)
+			.filter((email) => selects(only, email.id))
+			.flatMap((email) => [
+				providedKeyFor(email.id, 'email', 'url'),
+				providedKeyFor(email.id, 'email', 'from'),
+			]);
 	},
 	ensure: ensureSesEmail,
 	verify: verifySesEmail,

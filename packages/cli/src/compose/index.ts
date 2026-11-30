@@ -129,7 +129,8 @@ export interface ComposeOptions {
 	pull?: boolean;
 	/**
 	 * With `--build`: push every image built to `deploy.registry`, and start
-	 * nothing — no provisioning, no `up`, nothing recorded. What CI runs.
+	 * nothing — no `up`, nothing recorded, and nothing provisioned but what a
+	 * site's build reads and the stage has not made yet. What CI runs.
 	 */
 	push?: boolean;
 	/**
@@ -348,7 +349,8 @@ export async function composeCommand(
 		},
 		...(tag ? { tag } : {}),
 		...(options.dryRun ? { dryRun: true } : {}),
-		// A check, too, changes no stage: no lock, nothing provisioned.
+		// A check, too, releases nothing: only what the build reads is
+		// provisioned, and only when the stage has not made it yet.
 		...(options.push || options.check ? { buildOnly: true } : {}),
 		...(options.allowDevServices ? { allowDevServices: true } : {}),
 		...(options.skipDns ? { skipDns: true } : {}),

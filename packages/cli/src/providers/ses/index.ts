@@ -49,10 +49,11 @@ import {
 import { ensureEventsKey, ensureTopic, eventsClients } from '../s3/events.js';
 import { ensureOwnedBucket, s3Region } from '../s3/index.js';
 import type { PolicyDocument } from '../s3/policy.js';
-import type {
-	EnsureContext,
-	ResourceProvider,
-	VerifyContext,
+import {
+	type EnsureContext,
+	type ResourceProvider,
+	selects,
+	type VerifyContext,
 } from '../types.js';
 import {
 	checkSesConfig,
@@ -204,7 +205,9 @@ async function ensureSes(ctx: Ctx): Promise<void> {
 	if (!SES_RECEIVING_REGIONS.includes(region)) {
 		throw new SesReceivingUnsupported(ctx.stage, region, SES_RECEIVING_REGIONS);
 	}
-	const inboxes = inboxConstructs(ctx.manifest);
+	const inboxes = inboxConstructs(ctx.manifest).filter((inbox) =>
+		selects(ctx.only, inbox.id),
+	);
 	const { SES, ses } = await makeSesClients(ctx.credential, region);
 	try {
 		const ruleSet = await activeRuleSet(ctx, { SES, ses }, inboxes.length > 0);
@@ -232,7 +235,11 @@ async function ensureSes(ctx: Ctx): Promise<void> {
 			}
 			await ensureMx(ctx, inboxes, domain, region);
 		}
-		if (ruleSet) await retireRules(ctx, { SES, ses }, ruleSet, inboxes);
+		// A run that selects retires nothing: an inbox it did not select is
+		// still declared, and its rule still receives.
+		if (ruleSet && ctx.only === undefined) {
+			await retireRules(ctx, { SES, ses }, ruleSet, inboxes);
+		}
 	} finally {
 		ses.destroy();
 	}
@@ -550,11 +557,13 @@ export const sesProvider: ResourceProvider<SesInboxConfig, AwsProvisioning> = {
 	check: checkSesConfig,
 	provisioning: SES_PROVISIONING,
 	credentials: awsProvisioningCredentials,
-	runtimeKeys(manifest) {
-		return inboxConstructs(manifest).flatMap((inbox) => [
-			providedKeyFor(inbox.id, inbox.kind, 'url'),
-			providedKeyFor(inbox.topic, 'topic', 'publisherConnectionString'),
-		]);
+	runtimeKeys(manifest, only) {
+		return inboxConstructs(manifest)
+			.filter((inbox) => selects(only, inbox.id))
+			.flatMap((inbox) => [
+				providedKeyFor(inbox.id, inbox.kind, 'url'),
+				providedKeyFor(inbox.topic, 'topic', 'publisherConnectionString'),
+			]);
 	},
 	ensure: ensureSes,
 	verify: verifySes,

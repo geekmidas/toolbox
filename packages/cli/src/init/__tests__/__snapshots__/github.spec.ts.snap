@@ -118,10 +118,13 @@ jobs:
           username: \${{ needs.stages.outputs.registry == 'ghcr.io' && github.actor || vars.REGISTRY_USERNAME }}
           password: \${{ needs.stages.outputs.registry == 'ghcr.io' && secrets.GITHUB_TOKEN || secrets.REGISTRY_PASSWORD }}
 
-      # A site's public URLs are built into it, so the build reads the stage's
-      # secrets store. With secrets.store on S3, SSM or Secrets Manager the job
-      # assumes the stage's role (AWS_ROLE_ARN, set by gkm deploy:github);
-      # with the default 'file' store there is no role to assume.
+      # A site's public values are built into it — its URLs, a Maps browser
+      # key, a file server's address — so the build reads the stage's secrets
+      # store, and makes what a provider backs and the stage has not made yet
+      # (a site that starts using Maps builds on its first deploy). With
+      # secrets.store on S3, SSM or Secrets Manager the job assumes the
+      # stage's role (AWS_ROLE_ARN, set by gkm deploy:github); with the
+      # default 'file' store there is no role to assume.
       - name: Assume the stage's AWS role
         if: needs.stages.outputs.aws-region != ''
         uses: aws-actions/configure-aws-credentials@v4
@@ -129,11 +132,23 @@ jobs:
           role-to-assume: \${{ vars.AWS_ROLE_ARN }}
           aws-region: \${{ needs.stages.outputs.aws-region }}
 
+      # A stage whose deploy works in Google Cloud signs in as its deploy
+      # account, through the Workload Identity provider gkm deploy:github set
+      # up (GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT on the
+      # environment). The credentials file it writes is what gkm reads.
+      - name: Sign in to Google Cloud
+        if: contains(fromJSON(needs.stages.outputs.google), matrix.stage)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: \${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: \${{ vars.GCP_SERVICE_ACCOUNT }}
+
       # Builds and pushes every image the stage runs, tagged with the commit
       # and the stage (<sha>-<stage>). A stage that is not protected starts
       # each image here first, with its secrets and backing services, and
       # pushes nothing unless every one turns healthy (--check). A protected
-      # stage's secrets are never handed to a check.
+      # stage's secrets are never handed to a check. The DNS token is for a
+      # file server a site reads that is made here, with its certificate.
       - name: Build, check and push
         run: |
           check=()
@@ -143,6 +158,9 @@ jobs:
           STAGE: \${{ matrix.stage }}
           SHA: \${{ github.sha }}
           PROTECTED: \${{ contains(fromJSON(needs.stages.outputs.protected), matrix.stage) }}
+          GODADDY_API_TOKEN: \${{ secrets.GODADDY_API_TOKEN }}
+          HOSTINGER_API_TOKEN: \${{ secrets.HOSTINGER_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       # What each tag pointed at when it was pushed. A deploy runs these
       # digests, so a tag moved since cannot change what is released.

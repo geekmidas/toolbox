@@ -44,28 +44,34 @@ export class StageProviderDisabled extends GkmError {
 	}
 }
 
-/** The command a stage's providers are run with: every deploy runs them. */
-export function provisionCommand(stage: string): string {
-	return `gkm deploy --stage ${stage}`;
+/**
+ * The command that runs a stage's providers, on their own — every deploy
+ * runs them first too. With `id`, the one that provisions that construct
+ * alone.
+ */
+export function provisionCommand(stage: string, id?: string): string {
+	return `gkm provision --stage ${stage}${id ? ` --id ${id}` : ''}`;
 }
 
 /**
  * The line a stage missing a key a provider would write is given: what
  * creates it, and with which credentials. Undefined when no provider backs
- * the kind on the stage.
+ * the kind on the stage. With `id`, the construct the key is for — so the
+ * command named provisions it alone.
  */
 export function provisionHint(
 	workspace: Pick<NormalizedWorkspace, 'deploy' | 'stages'>,
 	kind: ProviderKind,
 	stage: string,
+	id?: string,
 ): string | undefined {
 	const choice = stageProvider(workspace as never, kind, stage);
 	if (choice.mode !== 'provider') return undefined;
 	const provisioning = provisioningOf(kind, choice.name);
 	if (!provisioning) return undefined;
 	return (
-		`deploy.${kind}.${stage} is ${choice.name}: the deploy ` +
-		`(${provisionCommand(stage)}) creates it and writes this key, with ` +
+		`deploy.${kind}.${stage} is ${choice.name}: ` +
+		`${provisionCommand(stage, id)} creates it and writes this key, with ` +
 		`${provisioning.describe}` +
 		(provisioning.login
 			? `, or gkm login --provider ${provisioning.login}`
