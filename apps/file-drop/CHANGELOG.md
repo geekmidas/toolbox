@@ -1,5 +1,18 @@
 # @file-drop/workspace
 
+## 0.0.1-alpha.44
+
+### Patch Changes
+
+- Updated dependencies [[`d034428`](https://github.com/geekmidas/toolbox/commit/d0344282b3225c10df1a4b9295c490ae61d98ae4)]:
+  - @geekmidas/cli@10.0.0-alpha.204
+  - @geekmidas/constructs@10.0.0-alpha.204
+  - @geekmidas/envkit@10.0.0-alpha.204
+  - @geekmidas/logger@10.0.0-alpha.204
+  - @geekmidas/services@10.0.0-alpha.204
+  - @geekmidas/storage@10.0.0-alpha.204
+  - @geekmidas/telescope@10.0.0-alpha.204
+
 ## 0.0.1-alpha.43
 
 ### Patch Changes
