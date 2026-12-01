@@ -33,6 +33,8 @@ export interface TestOptions {
 	profile?: string;
 	/** Run tests once without watch mode */
 	run?: boolean;
+	/** Vitest file shard, as index/total */
+	shard?: string;
 	/** Enable watch mode */
 	watch?: boolean;
 	/** Generate coverage report */
@@ -278,7 +280,7 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 	// Build vitest args
 	const args: string[] = [];
 
-	if (options.run) {
+	if (options.run || options.shard) {
 		args.push('run');
 	} else if (options.watch) {
 		args.push('--watch');
@@ -286,6 +288,10 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 
 	if (options.coverage) {
 		args.push('--coverage');
+	}
+
+	if (options.shard !== undefined) {
+		args.push('--shard', options.shard);
 	}
 
 	if (options.ui) {
