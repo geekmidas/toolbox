@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -92,10 +92,10 @@ export const unused = () => Prism;`,
 		await cleanupDir(dir);
 	});
 
-	async function bundle() {
+	async function bundle(entry = 'worker.ts') {
 		const outputDir = join(dir, '.gkm', 'server', 'dist');
 		await bundleServer({
-			entryPoint: join(dir, '.gkm', 'server', 'worker.ts'),
+			entryPoint: join(dir, '.gkm', 'server', entry),
 			outputDir,
 			outfile: 'worker-jobs.mjs',
 			minify: true,
@@ -144,6 +144,59 @@ export const unused = () => Prism;`,
 				encoding: 'utf-8',
 			}),
 		).toBe('rendered\n');
+	});
+
+	describe('run with another NODE_ENV', () => {
+		// Every way an app reads it — the define replaces only the first. Read in
+		// a chunk, as a construct's optional peer would.
+		async function run() {
+			await write(
+				'node_modules/reader/package.json',
+				JSON.stringify({
+					name: 'reader',
+					type: 'module',
+					exports: './index.js',
+				}),
+			);
+			await write(
+				'node_modules/reader/index.js',
+				`const key = 'NODE_ENV';
+const { NODE_ENV } = process.env;
+export const read = () => JSON.stringify({
+  written: process.env.NODE_ENV,
+  byKey: process.env[key],
+  destructured: NODE_ENV,
+});`,
+			);
+			await write(
+				'.gkm/server/env.ts',
+				`const { read } = await import('reader');\nconsole.log(read());\n`,
+			);
+			const outputDir = await bundle('env.ts');
+			return spawnSync(process.execPath, [join(outputDir, 'worker-jobs.mjs')], {
+				encoding: 'utf-8',
+				env: { PATH: process.env.PATH, NODE_ENV: 'development' },
+			});
+		}
+
+		it('runs as production, however the app reads it', async () => {
+			const { stdout } = await run();
+
+			expect(JSON.parse(stdout)).toEqual({
+				written: 'production',
+				byKey: 'production',
+				destructured: 'production',
+			});
+		});
+
+		it('says so, naming STAGE as where a deployed stage is', async () => {
+			const { stderr } = await run();
+
+			expect(stderr).toContain(
+				'ProductionBundle: NODE_ENV is "development", but this is a production bundle',
+			);
+			expect(stderr).toContain('A deployed stage is STAGE, not NODE_ENV.');
+		});
 	});
 
 	it('clears the chunks of a previous build', async () => {

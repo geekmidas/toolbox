@@ -23,6 +23,26 @@ import {
 export const ESM_CJS_COMPAT_BANNER =
 	'import { createRequire as __gkmCreateRequire } from "node:module"; const require = __gkmCreateRequire(import.meta.url);';
 
+/**
+ * Banner that makes a production bundle production when it runs, not only
+ * when it was built.
+ *
+ * The bundle defines `process.env.NODE_ENV` as `"production"`, which replaces
+ * the expression where it is written: `process.env[key]`, a destructured
+ * `NODE_ENV` and envkit's `get('NODE_ENV')` still read the process's own
+ * value. Run with `NODE_ENV=development`, half the app would think it was in
+ * development. Setting it here makes every reader agree.
+ *
+ * `NODE_ENV` is how the code runs, not where: a deployed `dev` stage is a
+ * production build, and the stage is `STAGE`. Hence the warning.
+ *
+ * In every chunk, because a module's imports run before its body: whichever
+ * runs first sets it, and the rest find it set. A block, so its name cannot
+ * meet one esbuild chose — the banner is text esbuild does not see.
+ */
+export const PRODUCTION_ENV_BANNER =
+	'{ const __gkmNodeEnv = process.env.NODE_ENV; if (__gkmNodeEnv !== "production") { if (__gkmNodeEnv !== undefined) process.emitWarning(`NODE_ENV is "${__gkmNodeEnv}", but this is a production bundle, so it runs as "production". A deployed stage is STAGE, not NODE_ENV.`, "ProductionBundle"); process.env.NODE_ENV = "production"; } }';
+
 export interface BundleOptions {
 	/** Entry point file (e.g., .gkm/server/server.ts) */
 	entryPoint: string;
@@ -189,12 +209,14 @@ export async function bundleServer(
 		`--chunk-names=${chunks}/[name]-[hash]`,
 		'--out-extension:.js=.mjs',
 		'--packages=bundle', // Bundle all dependencies for standalone output
-		`--banner:js=${ESM_CJS_COMPAT_BANNER}`, // CJS compatibility for packages like pino, in every chunk
+		// CJS compatibility for packages like pino, and NODE_ENV made to agree
+		// with the define below — in every chunk.
+		`--banner:js=${ESM_CJS_COMPAT_BANNER} ${PRODUCTION_ENV_BANNER}`,
 		`--metafile=${metafile}`,
-		// A bundle is only ever built for production, and every image, compose
-		// service and function that runs one sets NODE_ENV=production. Constant,
-		// it lets esbuild drop the development builds packages like react-dom
-		// choose between at run time.
+		// A bundle is only ever built for production (`gkm build --production`).
+		// Constant, NODE_ENV lets esbuild drop the development builds packages
+		// like react-dom choose between at run time; PRODUCTION_ENV_BANNER makes
+		// the process agree.
 		'--define:process.env.NODE_ENV="production"',
 	];
 

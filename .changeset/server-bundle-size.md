@@ -20,10 +20,15 @@ since nothing told esbuild the bundle was for production.
   runs is a chunk of its own, tree-shaken like everything else. The generated
   Dockerfiles copy the chunks with the entry; a stale build's chunks are
   cleared first.
-- **`process.env.NODE_ENV` is `"production"` in a bundle.** A bundle is only
-  built for production, and every image, compose service and function that
-  runs one already sets it, so nothing changes at run time — esbuild just sees
-  a constant and drops the development branches.
+- **A bundle is production, built and run.** `process.env.NODE_ENV` is
+  defined as `"production"`, so esbuild drops the development branches. A
+  define only replaces the expression where it is written, so the bundle also
+  sets `NODE_ENV=production` before anything else runs: `process.env[key]`,
+  a destructured `NODE_ENV` and envkit's `get('NODE_ENV')` agree with it.
+  Every deploy already sets it; a bundle started with another value warns
+  (`ProductionBundle`) and runs as production. `NODE_ENV` is how the code
+  runs, not where — a deployed `dev` stage is still a production build, and
+  its stage is `STAGE`.
 - **emailkit renders with `@react-email/render`** and peers on it instead of
   `@react-email/components`, which it never used beyond `render`. Templates
   still import components from wherever they like. Install the new peer beside
