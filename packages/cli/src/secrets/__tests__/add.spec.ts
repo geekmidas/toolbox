@@ -739,23 +739,55 @@ describe("a compose stage's server address", () => {
 });
 
 describe('secrets:pull', () => {
-	it('copies only credentials used locally and leaves the source intact', async () => {
+	it('copies app credentials while keeping deployed infrastructure values out of local', async () => {
 		const credentials = '{"apiKey":"sk_source","accountId":"a"}';
-		const custom = {
-			SHIPPING_CREDENTIALS: credentials,
-			PAYMENTS_CREDENTIALS: '{"secretKey":"unused"}',
-			MAIL_URL: 'smtp://deployed',
-			AUTH_SECRET: 'deployed-secret',
+		const source = {
+			...initStageSecrets(STAGE),
+			seed: 'deployed-seed',
+			services: {
+				postgres: {
+					host: 'deployed-db',
+					port: 5432,
+					username: 'deployed-user',
+					password: 'deployed-password',
+					database: 'app',
+				},
+			},
+			urls: {
+				DATABASE_URL: 'postgres://deployed-db/app',
+				REDIS_URL: 'redis://deployed-cache:6379',
+			},
+			custom: {
+				SHIPPING_CREDENTIALS: credentials,
+				PAYMENTS_CREDENTIALS: '{"secretKey":"unused"}',
+				DATABASE_URL: 'postgres://external-db/app',
+				UPLOADS_CONNECTION_STRING: 's3://key:secret@deployed-uploads',
+				UPLOADS_URL: 'https://files.example.com',
+				AWS_ACCESS_KEY_ID: 'deployed-access-key',
+				AWS_SECRET_ACCESS_KEY: 'deployed-secret-key',
+				MAIL_URL: 'smtp://deployed',
+				MAIL_FROM: 'mail@example.com',
+				AUTH_SECRET: 'deployed-secret',
+				GKM_SERVER_IPV4: '203.0.113.10',
+			},
 		};
-		await seed(custom);
+		const sourceStore = await store();
+		await sourceStore.write(STAGE, source);
 
 		await secretsPullCommand({ stage: STAGE, cwd: dir }, io().log);
 
-		expect(await stored('development')).toEqual({
-			SHIPPING_CREDENTIALS: credentials,
+		expect(await (await store('development')).read('development')).toEqual({
+			stage: 'development',
+			createdAt: expect.any(String),
+			updatedAt: expect.any(String),
+			services: {},
+			urls: {},
+			custom: { SHIPPING_CREDENTIALS: credentials },
 		});
-		expect(await stored()).toEqual(custom);
-		expect(lines.join(' ')).not.toContain(credentials);
+		expect(await sourceStore.read(STAGE)).toEqual(source);
+		expect(lines).toEqual([
+			"Copied from 'production' to 'development': SHIPPING_CREDENTIALS",
+		]);
 	});
 
 	it('preserves existing local credentials unless overwrite is requested', async () => {
