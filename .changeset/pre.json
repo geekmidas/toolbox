@@ -208,6 +208,7 @@
     "install-check",
     "kysely-standards",
     "local-ca-and-hosts",
+    "local-dev-ca-startup",
     "local-generated-credentials",
     "logger-error-serializer",
     "logger-is-an-interface",

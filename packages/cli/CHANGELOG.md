@@ -1,5 +1,25 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.206
+
+### Patch Changes
+
+- 🐛 [#595](https://github.com/geekmidas/toolbox/pull/595) [`1beee08`](https://github.com/geekmidas/toolbox/commit/1beee0811081ea2f4b68a1cef13f6f47aecd4dce) Thanks [@geekmidas](https://github.com/geekmidas)! - Pass the resolved local CA to Node backend dev servers at process startup so server-side requests to local HTTPS surfaces can verify their certificates.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.206
+  - @geekmidas/constructs@10.0.0-alpha.206
+  - @geekmidas/db@10.0.0-alpha.206
+  - @geekmidas/edge@10.0.0-alpha.206
+  - @geekmidas/envkit@10.0.0-alpha.206
+  - @geekmidas/errors@10.0.0-alpha.206
+  - @geekmidas/logger@10.0.0-alpha.206
+  - @geekmidas/manifest@10.0.0-alpha.206
+  - @geekmidas/schema@10.0.0-alpha.206
+  - @geekmidas/services@10.0.0-alpha.206
+  - @geekmidas/storage@10.0.0-alpha.206
+  - @geekmidas/telescope@10.0.0-alpha.206
+
 ## 10.0.0-alpha.205
 
 ### Minor Changes
