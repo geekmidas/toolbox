@@ -10,7 +10,7 @@ ARG NODE_IMAGE=node:26-alpine
 # Stage 1: Prune the monorepo to the app's slice
 FROM \${NODE_IMAGE} AS pruner
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN (command -v corepack > /dev/null || npm install --global --force corepack@0.36.0) && corepack enable && corepack prepare pnpm@latest --activate
 COPY . .
 RUN pnpm dlx turbo@2.5.4 prune @myapp/api --docker
 
@@ -26,7 +26,7 @@ RUN find . -maxdepth 1 -type f ! -name 'pnpm-lock.yaml' ! -name package.json \\
 # Stage 2: Install dependencies
 FROM \${NODE_IMAGE} AS deps
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN (command -v corepack > /dev/null || npm install --global --force corepack@0.36.0) && corepack enable && corepack prepare pnpm@latest --activate
 COPY --from=pruner /app/out/pnpm-lock.yaml ./
 COPY --from=pruner /app/out/json/ ./
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \\
@@ -66,7 +66,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN apk add --no-cache tini
+RUN apk upgrade --no-cache && apk add --no-cache tini
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
@@ -100,7 +100,7 @@ ARG NODE_IMAGE=node:26-alpine
 # Stage 1: Prune the monorepo to the app's slice
 FROM \${NODE_IMAGE} AS pruner
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN (command -v corepack > /dev/null || npm install --global --force corepack@0.36.0) && corepack enable && corepack prepare pnpm@latest --activate
 COPY . .
 RUN pnpm dlx turbo@2.5.4 prune @myapp/auth --docker
 
@@ -116,7 +116,7 @@ RUN find . -maxdepth 1 -type f ! -name 'pnpm-lock.yaml' ! -name package.json \\
 # Stage 2: Install dependencies
 FROM \${NODE_IMAGE} AS deps
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN (command -v corepack > /dev/null || npm install --global --force corepack@0.36.0) && corepack enable && corepack prepare pnpm@latest --activate
 COPY --from=pruner /app/out/pnpm-lock.yaml ./
 COPY --from=pruner /app/out/json/ ./
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \\
@@ -155,7 +155,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN apk add --no-cache tini
+RUN apk upgrade --no-cache && apk add --no-cache tini
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app

@@ -647,6 +647,7 @@ program
 	.command('docker')
 	.description('Generate Docker deployment files')
 	.option('--build', 'Build Docker image after generating files')
+	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option('--push', 'Push image to registry after building')
 	.option('--tag <tag>', 'Image tag', 'latest')
 	.option('--registry <registry>', 'Container registry URL')
@@ -676,6 +677,7 @@ program
 		'Run the images CI pushed at this tag (sites: <tag>-<stage>); nothing is built',
 	)
 	.option('--build', 'Build images from this checkout, tagged with the commit')
+	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option('--pull', 'Pull images (at --tag, or latest) rather than build them')
 	.option(
 		'--push',
@@ -736,12 +738,14 @@ program
 	.command('prepack')
 	.description('Generate Docker files for production deployment')
 	.option('--build', 'Build Docker image after generating files')
+	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option('--push', 'Push image to registry after building')
 	.option('--tag <tag>', 'Image tag', 'latest')
 	.option('--registry <registry>', 'Container registry URL')
 	.action(
 		async (options: {
 			build?: boolean;
+			skipImageScan?: boolean;
 			push?: boolean;
 			tag?: string;
 			registry?: string;
@@ -754,6 +758,7 @@ program
 
 				await dockerCommand({
 					build: options.build,
+					skipImageScan: options.skipImageScan,
 					push: options.push,
 					tag: options.tag,
 					registry: options.registry,
@@ -1110,6 +1115,7 @@ program
 	)
 	.option('--skip-push', 'Skip pushing image to registry')
 	.option('--skip-build', 'Skip build step (use existing build)')
+	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option(
 		'--json',
 		'Write events as JSON lines instead of progress; never prompts',
@@ -1154,6 +1160,7 @@ program
 			atomic?: boolean;
 			allowDevServices?: boolean;
 			skipDns?: boolean;
+			skipImageScan?: boolean;
 			rotateKeys?: boolean;
 			retireOldKeys?: boolean;
 			profile?: string;
@@ -1174,6 +1181,7 @@ program
 				...(options.atomic ? { atomic: true } : {}),
 				...(options.allowDevServices ? { allowDevServices: true } : {}),
 				...(options.skipDns ? { skipDns: true } : {}),
+				...(options.skipImageScan ? { skipImageScan: true } : {}),
 				...(options.rotateKeys ? { rotateKeys: true } : {}),
 				...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 				...(options.profile ? { profile: options.profile } : {}),

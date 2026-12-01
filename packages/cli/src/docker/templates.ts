@@ -23,19 +23,21 @@ export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun';
  */
 export const TURBO_VERSION = '2.5.4';
 
-/**
- * Caddy, which serves a static site's files. A 2.x tag, so a rebuild picks
- * up patch releases and never a major.
- */
-export const STATIC_SITE_IMAGE = 'caddy:2.10-alpine';
+// Alpine supplies the static runner's NGINX package and security updates.
+export const STATIC_SITE_IMAGE = 'alpine:3.24.4';
 
 /**
  * The image generated Dockerfiles build on unless one is configured. Pinned to
- * a Node security release, not the floating `node:26-alpine` tag, so a cached
+ * a specific Node release, not the floating `node:26-alpine` tag, so a cached
  * or older image can't put a build below the patched version — and the
  * Dockerfile says which version it runs.
  */
-export const DEFAULT_BASE_IMAGE = 'node:26.13.1-alpine';
+export const DEFAULT_BASE_IMAGE = 'node:26.14.0-alpine';
+
+// Runtime images keep the base release pinned and pick up Alpine security
+// updates available when the image is built.
+const NODE_RUNNER_PACKAGES =
+	'apk upgrade --no-cache && apk add --no-cache tini';
 
 /**
  * How an image is built: every template prunes the build root to the app's
@@ -329,14 +331,16 @@ export function hasTurboConfig(cwd: string = process.cwd()): boolean {
 	return upFrom(cwd).some((dir) => existsSync(join(dir, 'turbo.json')));
 }
 
-/**
- * Package manager specific commands. `version` pins what corepack (or npm,
- * for bun) installs; without it, the latest.
- */
+// Node 25 and newer no longer ship Corepack. Keep custom images that
+// already have it working and install a pinned release on the default image.
+const ENABLE_COREPACK =
+	'(command -v corepack > /dev/null || npm install --global --force corepack@0.36.0) && corepack enable';
+
+/** Package manager commands, using the version declared by the project. */
 function getPmConfig(pm: PackageManager, version?: string) {
 	const configs = {
 		pnpm: {
-			install: `corepack enable && corepack prepare pnpm@${version ?? 'latest'} --activate`,
+			install: `${ENABLE_COREPACK} && corepack prepare pnpm@${version ?? 'latest'} --activate`,
 			lockfile: 'pnpm-lock.yaml',
 			// turbo prune writes a lockfile for the slice, not the repository's,
 			// so the install cannot be frozen to it.
@@ -356,7 +360,7 @@ function getPmConfig(pm: PackageManager, version?: string) {
 			dlx: 'npx --yes',
 		},
 		yarn: {
-			install: `corepack enable && corepack prepare yarn@${version ?? 'stable'} --activate`,
+			install: `${ENABLE_COREPACK} && corepack prepare yarn@${version ?? 'stable'} --activate`,
 			lockfile: 'yarn.lock',
 			installCmd: 'yarn install',
 			cacheTarget: '/root/.yarn/cache',
@@ -810,7 +814,7 @@ FROM \${NODE_IMAGE} AS runner
 WORKDIR /app
 
 # Install tini for proper signal handling
-RUN apk add --no-cache tini
+RUN ${NODE_RUNNER_PACKAGES}
 
 # Create non-root user
 RUN addgroup --system --gid 1001 nodejs && \\
@@ -959,7 +963,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN apk add --no-cache tini
+RUN ${NODE_RUNNER_PACKAGES}
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
@@ -1037,7 +1041,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN apk add --no-cache tini
+RUN ${NODE_RUNNER_PACKAGES}
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app
@@ -1089,7 +1093,7 @@ ${siteBuild(options)}
 
 FROM \${NODE_IMAGE} AS runner
 WORKDIR /app
-RUN apk add --no-cache tini
+RUN ${NODE_RUNNER_PACKAGES}
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app
 
@@ -1114,7 +1118,7 @@ CMD ["sh", "-c", "cd ${appPath} && npm start"]
 
 /**
  * Generate a Dockerfile for Vite SPA apps. Builds the static bundle with
- * turbo, then serves it with Caddy: Vite's hashed `/assets/*` cached for a
+ * turbo, then serves it with NGINX: Vite's hashed `/assets/*` cached for a
  * year, everything else — `index.html`, and every deep link that falls back
  * to it — revalidated on each request.
  * @internal Exported for testing
@@ -1125,7 +1129,7 @@ export function generateViteStaticDockerfile(
 	const { port, appPath } = options;
 
 	return `# syntax=docker/dockerfile:1
-# Vite SPA Dockerfile — a turbo-pruned slice built to static files, served by Caddy
+# Vite SPA Dockerfile — a turbo-pruned slice built to static files, served by NGINX
 
 ${prunerStage(options)}
 
@@ -1139,38 +1143,50 @@ ${siteBuild(options)}
 
 FROM ${STATIC_SITE_IMAGE} AS runner
 
-COPY <<'EOF' /etc/caddy/Caddyfile
-{
-	admin off
-	auto_https off
-	persist_config off
-}
+RUN apk upgrade --no-cache && apk add --no-cache nginx nginx-mod-http-zstd && \\
+    addgroup -S -g 1001 site && adduser -S -u 1001 -G site site && \\
+    chown -R site:site /var/lib/nginx
 
-:${port} {
-	root * /srv
-	encode zstd gzip
+COPY <<'EOF' /etc/nginx/nginx.conf
+include /etc/nginx/modules/10_http_zstd.conf;
+worker_processes auto;
+pid /tmp/nginx.pid;
+error_log stderr;
 
-	# Vite names every built asset by its content hash: a changed file is a
-	# new URL, so the old one can be cached for good.
-	handle /assets/* {
-		header Cache-Control "public, max-age=31536000, immutable"
-		file_server
-	}
+events {}
 
-	# index.html, and every client-side route that falls back to it, is
-	# asked for again each time so a deploy is seen at once.
-	handle {
-		header Cache-Control "no-cache"
-		try_files {path} /index.html
-		file_server
-	}
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    access_log /dev/stdout;
+
+    gzip on;
+    gzip_vary on;
+    gzip_types text/css application/javascript application/json image/svg+xml application/wasm;
+    zstd on;
+    zstd_types text/css application/javascript application/json image/svg+xml application/wasm;
+
+    server {
+        listen ${port};
+        listen [::]:${port};
+        root /srv;
+
+        # Vite hashes /assets/ filenames. A missing asset is a 404.
+        location /assets/ {
+            add_header Cache-Control "public, max-age=31536000, immutable";
+            try_files $uri =404;
+        }
+
+        # Revalidate both the entry page and client-side routes.
+        location / {
+            add_header Cache-Control "no-cache";
+            try_files $uri /index.html;
+        }
+    }
 }
 EOF
 
 COPY --from=builder /app/${appPath}/dist /srv
-
-RUN addgroup -S -g 1001 site && adduser -S -u 1001 -G site site && \\
-    chown -R site:site /data /config
 
 USER site
 
@@ -1178,6 +1194,6 @@ EXPOSE ${port}
 
 ${siteHealthcheck(port)}
 
-CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+CMD ["nginx", "-e", "stderr", "-g", "daemon off;"]
 `;
 }

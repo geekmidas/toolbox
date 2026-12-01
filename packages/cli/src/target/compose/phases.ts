@@ -81,6 +81,7 @@ import {
 } from '../../compose/dns';
 import {
 	type ComposeDocker,
+	ComposePreStartBuildFailed,
 	dockerCompose,
 	type StackRef,
 } from '../../compose/docker';
@@ -724,6 +725,7 @@ export async function validateCompose(
 			cwd: root,
 			...(server ? { host: dockerHost(server) } : {}),
 			output: ctx.childOutput,
+			...(ctx.skipImageScan ? { skipImageScan: true } : {}),
 			signal: ctx.signal,
 		},
 		secrets,
@@ -1996,6 +1998,7 @@ async function unhealthyAfterUp(
 	/** Services not started, so not asked. */
 	except: ReadonlySet<string> = new Set(),
 ): Promise<{ app: string; url: string; last: string }[]> {
+	if (error instanceof ComposePreStartBuildFailed) throw error;
 	const services = imageServices(run.stack).filter(
 		(service) => !except.has(service),
 	);
@@ -2092,6 +2095,7 @@ async function startupCheck(
 		const down = await deps.docker.up(ref, services).then(
 			() => [],
 			async (error: unknown) => {
+				if (error instanceof ComposePreStartBuildFailed) throw error;
 				const found = await notHealthy(ctx, run, deps, services);
 				if (found.length === 0) throw error;
 				return found;

@@ -5,6 +5,7 @@ import { join, relative } from 'node:path';
 import { OFFLINE_BUILD_ADDRESS } from '../compose/siteBuild.js';
 import { DockerBuildFailed, DockerPushFailed, dockerCommand } from '../docker';
 import { validateImageRef } from '../docker/imageRef';
+import { scanImage } from '../docker/imageScan';
 import { output } from '../output';
 import { dockerfileOf } from '../reconcile/apps.js';
 import { type RunOptions, run, runOutput } from '../run';
@@ -35,6 +36,8 @@ export interface DockerDeployOptions {
 	tag: string;
 	/** Skip pushing to registry */
 	skipPush?: boolean;
+	/** Skip scanning the newly built image. */
+	skipImageScan?: boolean;
 	/** Master key from build */
 	masterKey?: string;
 	/** Docker config from gkm.config */
@@ -358,6 +361,7 @@ export async function deployDocker(
 	};
 
 	await buildImage(imageRef, buildArgs, credentials, docker);
+	await scanImage(imageRef, docker, options.skipImageScan);
 
 	// Push to registry if not skipped
 	let digest: string | undefined;

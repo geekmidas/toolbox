@@ -149,7 +149,7 @@ describe('docker templates', () => {
 			const result = resolveDockerConfig(config);
 
 			expect(result.imageName).toBe('api');
-			expect(result.baseImage).toBe('node:26.13.1-alpine');
+			expect(result.baseImage).toBe('node:26.14.0-alpine');
 			expect(result.port).toBe(3000);
 		});
 
@@ -188,7 +188,7 @@ describe('docker templates', () => {
 			const result = resolveDockerConfig(config);
 
 			expect(result.imageName).toBe('partial-app');
-			expect(result.baseImage).toBe('node:26.13.1-alpine'); // default
+			expect(result.baseImage).toBe('node:26.14.0-alpine'); // default
 			expect(result.port).toBe(3000); // default
 		});
 	});

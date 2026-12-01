@@ -171,6 +171,8 @@ export interface ComposeOptions {
 	 * that they point at the stage's server (`GKM_SERVER_IPV4`).
 	 */
 	skipDns?: boolean;
+	/** Skip scanning newly built Docker images. */
+	skipImageScan?: boolean;
 	/** Each provider issues its runtime keys a successor. */
 	rotateKeys?: boolean;
 	/** Delete a rotated-out key now, not after the next deploy. */
@@ -354,6 +356,7 @@ export async function composeCommand(
 		...(options.push || options.check ? { buildOnly: true } : {}),
 		...(options.allowDevServices ? { allowDevServices: true } : {}),
 		...(options.skipDns ? { skipDns: true } : {}),
+		...(options.skipImageScan ? { skipImageScan: true } : {}),
 		...(options.rotateKeys ? { rotateKeys: true } : {}),
 		...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 		...(options.profile ? { profile: options.profile } : {}),

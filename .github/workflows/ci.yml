@@ -56,6 +56,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Audit workspace dependencies
+        if: github.event_name == 'pull_request'
+        run: pnpm audit --audit-level high
+
       - name: Sync CLI versions
         run: pnpm --filter @geekmidas/cli sync-versions
 
@@ -156,6 +160,26 @@ jobs:
           pnpm exec gkm setup --yes
           pnpm migrate
           pnpm --dir ../.. run check:dev
+
+      - name: Install Trivy for the Docker build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          archive=trivy_0.76.2_Linux-64bit.tar.gz
+          install_dir="$(mktemp -d)"
+          cd "$install_dir"
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.76.2/$archive"
+          echo "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  $archive" | sha256sum --check
+          tar -xzf "$archive" trivy
+          echo "$install_dir" >> "$GITHUB_PATH"
+
+      # These are the generated backend, worker and site images. This step
+      # gates every publication step below it on the default scan passing.
+      - name: Build and scan kitchen-sink Docker images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        timeout-minutes: 30
+        working-directory: apps/kitchen-sink
+        run: pnpm exec gkm docker --build
 
       - name: Commit synced versions
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

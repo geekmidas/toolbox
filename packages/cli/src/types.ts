@@ -187,7 +187,7 @@ export interface DockerConfig {
 	registry?: string;
 	/** Docker image name (default: derived from package.json name) */
 	imageName?: string;
-	/** Base Docker image (default: 'node:26.13.1-alpine', a Node security release) */
+	/** Base Docker image (default: 'node:26.14.0-alpine', a specific Node release) */
 	baseImage?: string;
 	/** Container port (default: 3000) */
 	port?: number;

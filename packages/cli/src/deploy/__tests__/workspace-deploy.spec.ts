@@ -1,3 +1,4 @@
+import { TRIVY_VERSION } from '../../docker/imageScan';
 /**
  * `gkm deploy` of a whole workspace, against a stand-in Dokploy.
  *
@@ -141,7 +142,8 @@ describe('workspaceDeployCommand', () => {
 		vi.mocked(run).mockResolvedValue();
 		// What `docker image inspect` says a pushed image's digests are.
 		vi.mocked(runOutput).mockReset();
-		vi.mocked(runOutput).mockImplementation(async (_, args) => {
+		vi.mocked(runOutput).mockImplementation(async (command, args) => {
+			if (command === 'trivy') return `Version: ${TRIVY_VERSION}\n`;
 			const ref = args.at(-1)!;
 			const repository = ref.replace(/:[\w][\w.-]*$/, '');
 			return JSON.stringify([`${repository}@${digestOf(ref)}`]);
@@ -173,18 +175,44 @@ describe('workspaceDeployCommand', () => {
 				'build',
 				'--tag=ghcr.io/acme/shop/shop-api:v1-production',
 			]),
+			[
+				'docker',
+				'image',
+				'save',
+				expect.stringMatching(/^--output=/),
+				'ghcr.io/acme/shop/shop-api:v1-production',
+			],
+			expect.arrayContaining([
+				'trivy',
+				'image',
+				'--severity=HIGH,CRITICAL',
+				'--exit-code=42',
+			]),
 			['docker', 'push', 'ghcr.io/acme/shop/shop-api:v1-production'],
 			expect.arrayContaining([
 				'docker',
 				'build',
 				'--tag=ghcr.io/acme/shop/shop-web:v1-production',
 			]),
+			[
+				'docker',
+				'image',
+				'save',
+				expect.stringMatching(/^--output=/),
+				'ghcr.io/acme/shop/shop-web:v1-production',
+			],
+			expect.arrayContaining([
+				'trivy',
+				'image',
+				'--severity=HIGH,CRITICAL',
+				'--exit-code=42',
+			]),
 			['docker', 'push', 'ghcr.io/acme/shop/shop-web:v1-production'],
 		]);
 		expect(docker()[0]).toContain('--platform=linux/amd64');
 
 		// The site's build knows where the API answers, before it is built.
-		expect(docker()[2]).toContain(
+		expect(docker()[4]).toContain(
 			'--build-arg=NEXT_PUBLIC_API_URL=https://api.shop.example.com',
 		);
 

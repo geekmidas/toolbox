@@ -26,7 +26,7 @@ export const DEPENDENCY_VERSIONS = {
 	sst: '~4.17.1',
 
 	// Frontend
-	next: '~16.3.6',
+	next: '~16.4.6',
 	react: '~19.3.0',
 	'react-dom': '~19.3.0',
 	// What `ObjectStorage` talks to S3 and MinIO with: `@geekmidas/storage`'s
