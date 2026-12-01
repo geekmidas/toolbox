@@ -10,7 +10,7 @@ import {
 	it,
 	vi,
 } from 'vitest';
-import { createTestDatabase } from '../../test/helpers';
+import { createTestDatabase, testDatabaseName } from '../../test/helpers';
 import { POSTGRES_PORT } from '../../test/ports';
 import { PostgresKyselyMigrator } from '../PostgresKyselyMigrator';
 import { PostgresMigrator } from '../PostgresMigrator';
@@ -67,7 +67,7 @@ describe('PostgresKyselyMigrator', () => {
 
 	beforeAll(async () => {
 		// Create a unique test database for each test run
-		testDbName = `test_kysely_migrator_${Date.now()}`;
+		testDbName = testDatabaseName('test_kysely_migrator');
 		cleanupDb = await createTestDatabase(testDbName);
 	});
 
@@ -113,7 +113,7 @@ describe('PostgresKyselyMigrator', () => {
 
 	describe('migrate method', () => {
 		it('should apply migrations successfully', async () => {
-			const newDbName = `test_migrate_${Date.now()}`;
+			const newDbName = testDatabaseName('test_kysely_migrate');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -213,7 +213,7 @@ describe('PostgresKyselyMigrator', () => {
 		});
 
 		it('should handle migration errors', async () => {
-			const errorDbName = `test_migrate_error_${Date.now()}`;
+			const errorDbName = testDatabaseName('test_kysely_migrate_error');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${errorDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -280,7 +280,7 @@ describe('PostgresKyselyMigrator', () => {
 		});
 
 		it('should destroy database connection after migrations', async () => {
-			const destroyDbName = `test_destroy_${Date.now()}`;
+			const destroyDbName = testDatabaseName('test_kysely_destroy');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${destroyDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -325,7 +325,7 @@ describe('PostgresKyselyMigrator', () => {
 
 	describe('integration with PostgresMigrator', () => {
 		it('should work with complete workflow', async () => {
-			const integrationDbName = `test_integration_${Date.now()}`;
+			const integrationDbName = testDatabaseName('test_kysely_integration');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${integrationDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -453,7 +453,7 @@ describe('PostgresKyselyMigrator', () => {
 		});
 
 		it('should handle empty migrations', async () => {
-			const emptyDbName = `test_empty_${Date.now()}`;
+			const emptyDbName = testDatabaseName('test_kysely_empty');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${emptyDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -487,7 +487,7 @@ describe('PostgresKyselyMigrator', () => {
 		});
 
 		it('should work with FileMigrationProvider pattern', async () => {
-			const fileProviderDbName = `test_file_provider_${Date.now()}`;
+			const fileProviderDbName = testDatabaseName('test_kysely_file_provider');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${fileProviderDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -580,7 +580,7 @@ describe('PostgresKyselyMigrator', () => {
 
 	describe('afterCreate hook', () => {
 		it('should call afterCreate before migrations run', async () => {
-			const hookDbName = `test_kysely_hook_${Date.now()}`;
+			const hookDbName = testDatabaseName('test_kysely_hook');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${hookDbName}`;
 			const callOrder: string[] = [];
 
@@ -625,7 +625,7 @@ describe('PostgresKyselyMigrator', () => {
 		});
 
 		it('should allow creating users and schemas before migrations', async () => {
-			const schemaDbName = `test_kysely_schema_hook_${Date.now()}`;
+			const schemaDbName = testDatabaseName('test_kysely_schema_hook');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${schemaDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -684,7 +684,9 @@ describe('PostgresKyselyMigrator', () => {
 
 	describe('error scenarios', () => {
 		it('should handle provider errors', async () => {
-			const providerErrorDbName = `test_provider_error_${Date.now()}`;
+			const providerErrorDbName = testDatabaseName(
+				'test_kysely_provider_error',
+			);
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${providerErrorDbName}`;
 
 			const db = new Kysely<TestSchema>({
@@ -734,7 +736,7 @@ describe('PostgresKyselyMigrator', () => {
 		}, 10000);
 
 		it('should handle invalid SQL in migrations', async () => {
-			const invalidSqlDbName = `test_invalid_sql_${Date.now()}`;
+			const invalidSqlDbName = testDatabaseName('test_kysely_invalid_sql');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${invalidSqlDbName}`;
 
 			const db = new Kysely<TestSchema>({

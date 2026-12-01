@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { Knex } from 'knex';
 import knex from 'knex';
 import {
@@ -11,6 +12,11 @@ import {
 import type { Migrator } from 'kysely/migration';
 import pg from 'pg';
 import { TEST_DATABASE_CONFIG } from './globalSetup';
+
+// Parallel Vitest workers can start a case in the same millisecond.
+export function testDatabaseName(prefix: string): string {
+	return `${prefix}_${randomBytes(8).toString('hex')}`;
+}
 
 export interface TestDatabase {
 	users: {
