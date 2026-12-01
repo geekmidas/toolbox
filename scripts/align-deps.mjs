@@ -151,10 +151,13 @@ function drift(manifests, list) {
 		}
 	}
 
-	for (const { selector, target, range, security } of workspaceOverrides().entries) {
+	for (const { selector, target, range, security } of workspaceOverrides()
+		.entries) {
 		if (security) {
 			if (!/^\d+\.\d+\.\d+$/.test(range)) {
-				problems.push(`pnpm-workspace.yaml: security override ${selector} must pin an exact release`);
+				problems.push(
+					`pnpm-workspace.yaml: security override ${selector} must pin an exact release`,
+				);
 			}
 			continue;
 		}
