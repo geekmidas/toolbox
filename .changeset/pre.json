@@ -272,6 +272,7 @@
     "secrets-add-checkpoints",
     "secrets-in-project-bucket",
     "secrets-manager-store",
+    "secrets-pull-local",
     "secrets-store-adaptors",
     "seed-custom-secrets",
     "seed-drivers",

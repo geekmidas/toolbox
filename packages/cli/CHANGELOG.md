@@ -1,5 +1,27 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.207
+
+### Minor Changes
+
+- ✨ [#599](https://github.com/geekmidas/toolbox/pull/599) [`a3b8b7c`](https://github.com/geekmidas/toolbox/commit/a3b8b7cbefdfa3cec2a3b789a9b64584f9fa3f92) Thanks [@geekmidas](https://github.com/geekmidas)! - Add `gkm secrets:pull --stage <stage>` to copy credentials used by local apps and workers from a deployed stage into the encrypted local store. Use `--overwrite` to replace credentials already set locally.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.207
+  - @geekmidas/constructs@10.0.0-alpha.207
+  - @geekmidas/db@10.0.0-alpha.207
+  - @geekmidas/edge@10.0.0-alpha.207
+  - @geekmidas/envkit@10.0.0-alpha.207
+  - @geekmidas/errors@10.0.0-alpha.207
+  - @geekmidas/logger@10.0.0-alpha.207
+  - @geekmidas/manifest@10.0.0-alpha.207
+  - @geekmidas/schema@10.0.0-alpha.207
+  - @geekmidas/services@10.0.0-alpha.207
+  - @geekmidas/storage@10.0.0-alpha.207
+  - @geekmidas/telescope@10.0.0-alpha.207
+
 ## 10.0.0-alpha.206
 
 ### Patch Changes
