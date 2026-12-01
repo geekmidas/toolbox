@@ -32,7 +32,10 @@ export async function secretsPullCommand(
 	});
 	const supplied = source.custom ?? {};
 	const keys = workspaceStageKeys({ manifest, local: true, supplied })
-		.filter(({ set }) => set)
+		.filter(
+			({ kind, set }) =>
+				set && (kind === 'credential' || kind === 'external-api'),
+		)
 		.map(({ key }) => key);
 
 	if (keys.length === 0) {
