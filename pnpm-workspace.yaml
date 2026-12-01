@@ -15,3 +15,46 @@ packages:
 # workspace's range in scripts/dependency-versions.json.
 overrides:
   "@docsearch/react>@types/react": "~19.3.0"
+  # Security overrides
+  # Pin vulnerable transitive ranges until their parents resolve patched
+  # releases. Keep the supported major where a patched release exists.
+  "@grpc/grpc-js@1.14": "1.14.7"
+  "@xmldom/xmldom@0.8": "0.8.15"
+  "axios@1": "1.16.0"
+  "brace-expansion@1": "1.1.20"
+  "brace-expansion@2": "2.1.6"
+  "browserslist@4": "4.28.7"
+  "compression@1": "1.8.2"
+  "cross-spawn@7": "7.1.0"
+  "fast-uri@3": "3.1.7"
+  "form-data@4": "4.0.6"
+  "glob@10": "10.5.0"
+  "metro>image-size": "2.0.3"
+  "js-yaml@3": "3.15.2"
+  "js-yaml@4": "4.3.2"
+  "lodash@4": "4.18.1"
+  "minimatch@3": "3.1.4"
+  "minimatch@9": "9.0.7"
+  "nanoid@3": "3.3.19"
+  "picomatch@2": "2.3.2"
+  "picomatch@3": "3.0.2"
+  "postcss@8": "8.5.28"
+  "preact@10": "10.26.10"
+  "protobufjs@7": "7.6.1"
+  "rollup@4": "4.59.0"
+  "shell-quote@1": "1.9.0"
+  "source-map-js@1": "1.3.0"
+  "systeminformation@5": "5.33.16"
+  "tar@7": "8.0.4"
+  "external-editor>tmp": "0.2.6"
+  "undici@6": "6.29.1"
+  "undici@8": "8.12.2"
+  "vitepress>vite": "6.4.4"
+  "ws@6": "6.2.7"
+  "ws@7": "7.5.14"
+  "ws@8": "8.23.0"
+
+# Metro 0.83 still calls image-size as a default export and accepts paths.
+# Adapt those calls to the patched image-size 2 API.
+patchedDependencies:
+  metro@0.83.1: patches/metro@0.83.1.patch

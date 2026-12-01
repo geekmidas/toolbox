@@ -10,6 +10,6 @@
 	},
 	"devDependencies": {
 		"@geekmidas/envkit": "workspace:*",
-		"vite": "~8.3.1"
+		"vite": "~8.3.3"
 	}
 }

@@ -83,7 +83,7 @@ export const TOOLCHAIN_VERSIONS = {
 	esbuild: '~0.28.2',
 	// `@geekmidas/testkit` and `@geekmidas/db` declare this as their peer.
 	vitest: '~5.1.2',
-	vite: '~8.3.1',
+	vite: '~8.3.3',
 	'@vitejs/plugin-react': '^6.1.1',
 } as const;
 
