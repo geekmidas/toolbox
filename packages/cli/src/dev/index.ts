@@ -46,7 +46,7 @@ import {
 	describeServices,
 	type ServiceAddress,
 } from '../reconcile/containers.js';
-import { stageEnv } from '../reconcile/env.js';
+import { LOCAL_CA_KEY, stageEnv } from '../reconcile/env.js';
 import { TELEMETRY_CONTAINER } from '../reconcile/plan.js';
 import { describeLogins } from '../reconcile/serviceLogins.js';
 import { FAKE_ENV, reconcileWorkspace } from '../reconcile/workspace.js';
@@ -524,6 +524,7 @@ export async function devCommand(options: DevOptions): Promise<void> {
 		initial.selfServing !== undefined,
 		// Where the build above wrote its entry.
 		initial.serverDir,
+		appSecrets[LOCAL_CA_KEY],
 	);
 
 	devServer.label = workspaceAppName ?? 'server';
@@ -1814,6 +1815,7 @@ class DevServer {
 		public selfServing = false,
 		/** The build's server output, which the entry is written into. */
 		private serverDir: string = join(appRoot, '.gkm', 'server'),
+		private localCa?: string,
 	) {
 		this.actualPort = requestedPort;
 	}
@@ -1880,6 +1882,8 @@ class DevServer {
 				stdio: 'inherit',
 				env: {
 					...process.env,
+					// Node loads its extra CA before the entry injects credentials.
+					[LOCAL_CA_KEY]: this.localCa ?? process.env[LOCAL_CA_KEY],
 					NODE_ENV: 'development',
 					// So the server can exit with this process — see the entry.
 					GKM_DEV_PID: String(process.pid),

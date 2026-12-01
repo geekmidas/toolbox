@@ -20,6 +20,7 @@ import {
 	vi,
 } from 'vitest';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
+import { LOCAL_CA_KEY } from '../../reconcile/env';
 import { FileSecretsStore } from '../../secrets/file';
 import { keystoreProject } from '../../secrets/keystore';
 import { APP_TAG_ENV, appTag } from '../appPorts';
@@ -695,7 +696,9 @@ ${apps}
 				].join('\n'),
 				'api',
 			);
-			await secrets(dir, { STRIPE_KEY: 'sk_dev' });
+			const caPath = join(dir, 'root.pem');
+			vi.stubEnv(LOCAL_CA_KEY, undefined);
+			await secrets(dir, { STRIPE_KEY: 'sk_dev', [LOCAL_CA_KEY]: caPath });
 			process.chdir(api);
 
 			await devCommand({});
@@ -706,6 +709,7 @@ ${apps}
 				readFileSync(join(dir, '.gkm', 'dev-secrets-api.json'), 'utf-8'),
 			);
 			expect(written.STRIPE_KEY).toBe('sk_dev');
+			expect(fakes.spawned[0]!.options.env?.[LOCAL_CA_KEY]).toBe(caPath);
 			expect(output(log)).toMatch(
 				/api ready in [\d.]+s {2}http:\/\/localhost:3321/,
 			);
