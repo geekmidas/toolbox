@@ -27,6 +27,7 @@ import {
 } from '../add';
 import { CredentialsInvalid } from '../credentialSchemas';
 import { secretsSetCommand } from '../index';
+import { secretsPullCommand } from '../pull';
 import { workspaceStageKeys } from '../stageKeys';
 import { initStageSecrets } from '../storage';
 import { secretsStoreFor } from '../store';
@@ -734,5 +735,53 @@ describe("a compose stage's server address", () => {
 		});
 		expect(lines.join('\n')).toContain('An IPv4 address is required');
 		expect(lines.join('\n')).toContain('An IPv6 address');
+	});
+});
+
+describe('secrets:pull', () => {
+	it('copies only credentials used locally and leaves the source intact', async () => {
+		const credentials = '{"apiKey":"sk_source","accountId":"a"}';
+		const custom = {
+			SHIPPING_CREDENTIALS: credentials,
+			PAYMENTS_CREDENTIALS: '{"secretKey":"unused"}',
+			MAIL_URL: 'smtp://deployed',
+			AUTH_SECRET: 'deployed-secret',
+		};
+		await seed(custom);
+
+		await secretsPullCommand({ stage: STAGE, cwd: dir }, io().log);
+
+		expect(await stored('development')).toEqual({
+			SHIPPING_CREDENTIALS: credentials,
+		});
+		expect(await stored()).toEqual(custom);
+		expect(lines.join(' ')).not.toContain(credentials);
+	});
+
+	it('preserves existing local credentials unless overwrite is requested', async () => {
+		const key = 'SHIPPING_CREDENTIALS';
+		const local = 'development';
+		await seed({ [key]: 'source-value' });
+		const localStore = await store(local);
+		await localStore.write(local, {
+			...initStageSecrets(local),
+			seed: 'local-seed',
+			urls: { DATABASE_URL: 'postgres://localhost/local' },
+			custom: { [key]: 'local-value', UNRELATED: 'keep' },
+		});
+		const before = await localStore.read(local);
+
+		await secretsPullCommand({ stage: STAGE, cwd: dir }, io().log);
+		expect(await localStore.read(local)).toEqual(before);
+
+		await secretsPullCommand(
+			{ stage: STAGE, cwd: dir, overwrite: true },
+			io().log,
+		);
+		expect(await localStore.read(local)).toEqual({
+			...before,
+			updatedAt: expect.any(String),
+			custom: { [key]: 'source-value', UNRELATED: 'keep' },
+		});
 	});
 });

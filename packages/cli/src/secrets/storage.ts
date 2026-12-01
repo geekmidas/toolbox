@@ -81,10 +81,18 @@ export function withCustomSecret(
 	key: string,
 	value: string,
 ): StageSecrets {
+	return withCustomSecrets(secrets, { [key]: value });
+}
+
+/** Merge custom values and advance the update timestamp. */
+export function withCustomSecrets(
+	secrets: StageSecrets,
+	values: Record<string, string>,
+): StageSecrets {
 	return {
 		...secrets,
 		updatedAt: new Date().toISOString(),
-		custom: { ...secrets.custom, [key]: value },
+		custom: { ...secrets.custom, ...values },
 	};
 }
 
