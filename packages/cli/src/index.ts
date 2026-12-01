@@ -858,6 +858,23 @@ program
 	);
 
 program
+	.command('secrets:pull')
+	.description('Copy credentials from a deployed stage to the local stage')
+	.requiredOption('--stage <stage>', 'Source deployed stage')
+	.option('--overwrite', 'Replace existing local credential values')
+	.action(async (options: { stage: string; overwrite?: boolean }) => {
+		try {
+			const { secretsPullCommand } = await import('./secrets/pull');
+			await secretsPullCommand({
+				...options,
+				cwd: program.opts().cwd ?? process.cwd(),
+			});
+		} catch (error) {
+			exitWithError(error);
+		}
+	});
+
+program
 	.command('encryption:rotate')
 	.description(
 		"Add a new current key to an Encryption construct's keyring on a server stage",

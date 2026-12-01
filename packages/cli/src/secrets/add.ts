@@ -45,7 +45,7 @@ import {
 	loadCredentialSchemas,
 } from './credentialSchemas';
 import { type WorkspaceStageKey, workspaceStageKeys } from './stageKeys';
-import { initStageSecrets } from './storage';
+import { initStageSecrets, withCustomSecrets } from './storage';
 import { secretsStoreFor } from './store';
 
 export interface SecretsAddOptions {
@@ -220,11 +220,7 @@ export async function secretsAddCommand(
 
 	// Each key is saved as soon as it is built: what is set survives a stop.
 	const save = async (values: Record<string, string>) => {
-		current = {
-			...current,
-			updatedAt: new Date().toISOString(),
-			custom: { ...current.custom, ...values },
-		};
+		current = withCustomSecrets(current, values);
 		await store.write(stage, current);
 		saved.push(...Object.keys(values));
 		io.log(`  ✓ Saved ${Object.keys(values).join(', ')}.`);

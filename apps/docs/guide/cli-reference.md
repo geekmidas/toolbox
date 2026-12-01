@@ -929,6 +929,19 @@ deployed stage kept in S3, SSM or Secrets Manager, `secrets:set` writes there an
 (`AWS_PROFILE`, or a deploy job's role). See
 [the secrets store](./dev-server.md#deployed-stages-the-secrets-store).
 
+#### Copy credentials to local
+
+```bash
+gkm secrets:pull --stage staging
+gkm secrets:pull --stage staging --overwrite
+```
+
+`secrets:pull` reads the source stage's configured secrets store and copies
+stored credentials for the `Credential` and `ExternalApi` constructs used by
+the workspace's apps and workers. It writes to the encrypted store for
+`stages.local` and prints only credential names. Existing local values take
+precedence unless you pass `--overwrite`.
+
 ### State Management
 
 ```bash

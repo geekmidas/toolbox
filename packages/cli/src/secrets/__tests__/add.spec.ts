@@ -27,6 +27,7 @@ import {
 } from '../add';
 import { CredentialsInvalid } from '../credentialSchemas';
 import { secretsSetCommand } from '../index';
+import { secretsPullCommand } from '../pull';
 import { workspaceStageKeys } from '../stageKeys';
 import { initStageSecrets } from '../storage';
 import { secretsStoreFor } from '../store';
@@ -734,5 +735,85 @@ describe("a compose stage's server address", () => {
 		});
 		expect(lines.join('\n')).toContain('An IPv4 address is required');
 		expect(lines.join('\n')).toContain('An IPv6 address');
+	});
+});
+
+describe('secrets:pull', () => {
+	it('copies app credentials while keeping deployed infrastructure values out of local', async () => {
+		const credentials = '{"apiKey":"sk_source","accountId":"a"}';
+		const source = {
+			...initStageSecrets(STAGE),
+			seed: 'deployed-seed',
+			services: {
+				postgres: {
+					host: 'deployed-db',
+					port: 5432,
+					username: 'deployed-user',
+					password: 'deployed-password',
+					database: 'app',
+				},
+			},
+			urls: {
+				DATABASE_URL: 'postgres://deployed-db/app',
+				REDIS_URL: 'redis://deployed-cache:6379',
+			},
+			custom: {
+				SHIPPING_CREDENTIALS: credentials,
+				PAYMENTS_CREDENTIALS: '{"secretKey":"unused"}',
+				DATABASE_URL: 'postgres://external-db/app',
+				UPLOADS_CONNECTION_STRING: 's3://key:secret@deployed-uploads',
+				UPLOADS_URL: 'https://files.example.com',
+				AWS_ACCESS_KEY_ID: 'deployed-access-key',
+				AWS_SECRET_ACCESS_KEY: 'deployed-secret-key',
+				MAIL_URL: 'smtp://deployed',
+				MAIL_FROM: 'mail@example.com',
+				AUTH_SECRET: 'deployed-secret',
+				GKM_SERVER_IPV4: '203.0.113.10',
+			},
+		};
+		const sourceStore = await store();
+		await sourceStore.write(STAGE, source);
+
+		await secretsPullCommand({ stage: STAGE, cwd: dir }, io().log);
+
+		expect(await (await store('development')).read('development')).toEqual({
+			stage: 'development',
+			createdAt: expect.any(String),
+			updatedAt: expect.any(String),
+			services: {},
+			urls: {},
+			custom: { SHIPPING_CREDENTIALS: credentials },
+		});
+		expect(await sourceStore.read(STAGE)).toEqual(source);
+		expect(lines).toEqual([
+			"Copied from 'production' to 'development': SHIPPING_CREDENTIALS",
+		]);
+	});
+
+	it('preserves existing local credentials unless overwrite is requested', async () => {
+		const key = 'SHIPPING_CREDENTIALS';
+		const local = 'development';
+		await seed({ [key]: 'source-value' });
+		const localStore = await store(local);
+		await localStore.write(local, {
+			...initStageSecrets(local),
+			seed: 'local-seed',
+			urls: { DATABASE_URL: 'postgres://localhost/local' },
+			custom: { [key]: 'local-value', UNRELATED: 'keep' },
+		});
+		const before = await localStore.read(local);
+
+		await secretsPullCommand({ stage: STAGE, cwd: dir }, io().log);
+		expect(await localStore.read(local)).toEqual(before);
+
+		await secretsPullCommand(
+			{ stage: STAGE, cwd: dir, overwrite: true },
+			io().log,
+		);
+		expect(await localStore.read(local)).toEqual({
+			...before,
+			updatedAt: expect.any(String),
+			custom: { [key]: 'source-value', UNRELATED: 'keep' },
+		});
 	});
 });
