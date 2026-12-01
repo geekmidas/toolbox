@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Construct } from '@geekmidas/constructs';
 import {
+	bundleChunksDir,
 	bundleExternals,
 	externalsManifestName,
 	importedPackages,
@@ -164,6 +165,16 @@ export async function bundleServer(
 	const candidates = bundleExternals(appRootOf(entryPoint), external);
 	const metafile = join(outputDir, `.${outfile}.meta.json`);
 
+	// Split, so what the constructs load with `import()` — their optional
+	// peers — is a chunk of its own. In one file esbuild wraps what a dynamic
+	// import reaches in lazy initialisers, and keeps modules it would otherwise
+	// drop: one re-exported with `export *` that sets up a CommonJS package
+	// at its top. `@geekmidas/emailkit`'s one `render` carried all of React
+	// Email that way, Prism and Tailwind included — a fifth of a server.
+	// The previous build's chunks go first; their names are hashes.
+	const chunks = bundleChunksDir(outfile);
+	await rm(join(outputDir, chunks), { recursive: true, force: true });
+
 	// Build command-line arguments for esbuild
 	const args = [
 		esbuildBinary(),
@@ -172,10 +183,19 @@ export async function bundleServer(
 		'--platform=node',
 		'--target=node26',
 		'--format=esm',
-		`--outfile=${mjsOutput}`,
+		'--splitting',
+		`--outdir=${outputDir}`,
+		`--entry-names=${outfile.replace(/\.mjs$/, '')}`,
+		`--chunk-names=${chunks}/[name]-[hash]`,
+		'--out-extension:.js=.mjs',
 		'--packages=bundle', // Bundle all dependencies for standalone output
-		`--banner:js=${ESM_CJS_COMPAT_BANNER}`, // CJS compatibility for packages like pino
+		`--banner:js=${ESM_CJS_COMPAT_BANNER}`, // CJS compatibility for packages like pino, in every chunk
 		`--metafile=${metafile}`,
+		// A bundle is only ever built for production, and every image, compose
+		// service and function that runs one sets NODE_ENV=production. Constant,
+		// it lets esbuild drop the development builds packages like react-dom
+		// choose between at run time.
+		'--define:process.env.NODE_ENV="production"',
 	];
 
 	if (minify) {
@@ -327,6 +347,8 @@ export async function bundleServer(
 		if (!content.startsWith('#!')) {
 			await writeFile(mjsOutput, `#!/usr/bin/env node\n${content}`);
 		}
+		// An image copies the chunks with the entry, chunks or none.
+		await mkdir(join(outputDir, chunks), { recursive: true });
 	} catch (error) {
 		throw new Error(
 			`Failed to bundle server: ${error instanceof Error ? error.message : 'Unknown error'}`,

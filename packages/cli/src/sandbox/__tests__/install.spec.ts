@@ -49,7 +49,16 @@ function pack(vendor: string, name: string): string {
 		);`,
 	);
 	const tarball = join(vendor, `${name}-1.0.0.tgz`);
-	execFileSync('tar', ['-czf', tarball, '-C', join(vendor, name), 'package']);
+	// ustar: macOS's tar otherwise writes PAX headers carrying its extended
+	// attributes, which pnpm rejects as not UTF-8. GNU tar on CI writes none.
+	execFileSync('tar', [
+		'--format=ustar',
+		'-czf',
+		tarball,
+		'-C',
+		join(vendor, name),
+		'package',
+	]);
 	return tarball;
 }
 

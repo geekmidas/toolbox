@@ -237,6 +237,9 @@ importers:
       '@react-email/components':
         specifier: ~1.0.12
         version: 1.0.12(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@react-email/render':
+        specifier: ~2.0.6
+        version: 2.0.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       better-auth:
         specifier: ~1.7.29
         version: 1.7.29(@opentelemetry/api@1.10.0)(next@16.3.6(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.2)(vue@3.5.18(typescript@6.0.3))
@@ -1010,21 +1013,12 @@ importers:
       '@opentelemetry/api':
         specifier: ~1.10.0
         version: 1.10.0
-      '@react-email/components':
-        specifier: '>=1.0.12'
-        version: 1.0.12(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
       nodemailer:
         specifier: ~10.6.1
         version: 10.6.1
       postal-mime:
         specifier: ~4.1.4
         version: 4.1.4
-      react:
-        specifier: '>=18.0.0'
-        version: 19.1.0
-      react-dom:
-        specifier: '>=18.0.0'
-        version: 19.1.0(react@19.1.0)
     devDependencies:
       '@opentelemetry/context-async-hooks':
         specifier: ~3.1.1
@@ -1035,6 +1029,9 @@ importers:
       '@opentelemetry/sdk-trace':
         specifier: ~3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
+      '@react-email/render':
+        specifier: ~2.0.6
+        version: 2.0.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@types/nodemailer':
         specifier: ~8.0.2
         version: 8.0.2
@@ -1044,6 +1041,12 @@ importers:
       '@types/react-dom':
         specifier: ~19.3.0
         version: 19.3.0(@types/react@19.3.0)
+      react:
+        specifier: ^19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.3.0
+        version: 19.3.0(react@19.3.0)
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -13168,73 +13171,26 @@ snapshots:
     dependencies:
       quansync: 1.0.0
 
-  '@react-email/body@0.3.0(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/body@0.3.0(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/button@0.2.1(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/button@0.2.1(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/code-block@0.2.1(react@19.1.0)':
-    dependencies:
-      prismjs: 1.30.0
-      react: 19.1.0
 
   '@react-email/code-block@0.2.1(react@19.3.0)':
     dependencies:
       prismjs: 1.30.0
       react: 19.3.0
 
-  '@react-email/code-inline@0.0.6(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/code-inline@0.0.6(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/column@0.0.14(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/column@0.0.14(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/components@1.0.12(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
-    dependencies:
-      '@react-email/body': 0.3.0(react@19.1.0)
-      '@react-email/button': 0.2.1(react@19.1.0)
-      '@react-email/code-block': 0.2.1(react@19.1.0)
-      '@react-email/code-inline': 0.0.6(react@19.1.0)
-      '@react-email/column': 0.0.14(react@19.1.0)
-      '@react-email/container': 0.0.16(react@19.1.0)
-      '@react-email/font': 0.0.10(react@19.1.0)
-      '@react-email/head': 0.0.13(react@19.1.0)
-      '@react-email/heading': 0.0.16(react@19.1.0)
-      '@react-email/hr': 0.0.12(react@19.1.0)
-      '@react-email/html': 0.0.12(react@19.1.0)
-      '@react-email/img': 0.0.12(react@19.1.0)
-      '@react-email/link': 0.0.13(react@19.1.0)
-      '@react-email/markdown': 0.0.18(react@19.1.0)
-      '@react-email/preview': 0.0.14(react@19.1.0)
-      '@react-email/render': 2.0.6(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
-      '@react-email/row': 0.0.13(react@19.1.0)
-      '@react-email/section': 0.0.17(react@19.1.0)
-      '@react-email/tailwind': 2.0.7(@react-email/body@0.3.0(react@19.1.0))(@react-email/button@0.2.1(react@19.1.0))(@react-email/code-block@0.2.1(react@19.1.0))(@react-email/code-inline@0.0.6(react@19.1.0))(@react-email/container@0.0.16(react@19.1.0))(@react-email/heading@0.0.16(react@19.1.0))(@react-email/hr@0.0.12(react@19.1.0))(@react-email/img@0.0.12(react@19.1.0))(@react-email/link@0.0.13(react@19.1.0))(@react-email/preview@0.0.14(react@19.1.0))(@react-email/text@0.1.6(react@19.1.0))(react@19.1.0)
-      '@react-email/text': 0.1.6(react@19.1.0)
-      react: 19.1.0
-    transitivePeerDependencies:
-      - react-dom
 
   '@react-email/components@1.0.12(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -13262,94 +13218,46 @@ snapshots:
     transitivePeerDependencies:
       - react-dom
 
-  '@react-email/container@0.0.16(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/container@0.0.16(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/font@0.0.10(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
 
   '@react-email/font@0.0.10(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/head@0.0.13(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/head@0.0.13(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/heading@0.0.16(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
 
   '@react-email/heading@0.0.16(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/hr@0.0.12(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/hr@0.0.12(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/html@0.0.12(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
 
   '@react-email/html@0.0.12(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/img@0.0.12(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/img@0.0.12(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/link@0.0.13(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/link@0.0.13(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/markdown@0.0.18(react@19.1.0)':
-    dependencies:
-      marked: 15.0.12
-      react: 19.1.0
 
   '@react-email/markdown@0.0.18(react@19.3.0)':
     dependencies:
       marked: 15.0.12
       react: 19.3.0
 
-  '@react-email/preview@0.0.14(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/preview@0.0.14(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/render@2.0.6(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
-    dependencies:
-      html-to-text: 9.0.5
-      prettier: 3.6.2
-      react: 19.1.0
-      react-dom: 19.1.0(react@19.1.0)
 
   '@react-email/render@2.0.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -13358,38 +13266,13 @@ snapshots:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
-  '@react-email/row@0.0.13(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/row@0.0.13(react@19.3.0)':
     dependencies:
       react: 19.3.0
 
-  '@react-email/section@0.0.17(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
-
   '@react-email/section@0.0.17(react@19.3.0)':
     dependencies:
       react: 19.3.0
-
-  '@react-email/tailwind@2.0.7(@react-email/body@0.3.0(react@19.1.0))(@react-email/button@0.2.1(react@19.1.0))(@react-email/code-block@0.2.1(react@19.1.0))(@react-email/code-inline@0.0.6(react@19.1.0))(@react-email/container@0.0.16(react@19.1.0))(@react-email/heading@0.0.16(react@19.1.0))(@react-email/hr@0.0.12(react@19.1.0))(@react-email/img@0.0.12(react@19.1.0))(@react-email/link@0.0.13(react@19.1.0))(@react-email/preview@0.0.14(react@19.1.0))(@react-email/text@0.1.6(react@19.1.0))(react@19.1.0)':
-    dependencies:
-      '@react-email/text': 0.1.6(react@19.1.0)
-      react: 19.1.0
-      tailwindcss: 4.3.3
-    optionalDependencies:
-      '@react-email/body': 0.3.0(react@19.1.0)
-      '@react-email/button': 0.2.1(react@19.1.0)
-      '@react-email/code-block': 0.2.1(react@19.1.0)
-      '@react-email/code-inline': 0.0.6(react@19.1.0)
-      '@react-email/container': 0.0.16(react@19.1.0)
-      '@react-email/heading': 0.0.16(react@19.1.0)
-      '@react-email/hr': 0.0.12(react@19.1.0)
-      '@react-email/img': 0.0.12(react@19.1.0)
-      '@react-email/link': 0.0.13(react@19.1.0)
-      '@react-email/preview': 0.0.14(react@19.1.0)
 
   '@react-email/tailwind@2.0.7(@react-email/body@0.3.0(react@19.3.0))(@react-email/button@0.2.1(react@19.3.0))(@react-email/code-block@0.2.1(react@19.3.0))(@react-email/code-inline@0.0.6(react@19.3.0))(@react-email/container@0.0.16(react@19.3.0))(@react-email/heading@0.0.16(react@19.3.0))(@react-email/hr@0.0.12(react@19.3.0))(@react-email/img@0.0.12(react@19.3.0))(@react-email/link@0.0.13(react@19.3.0))(@react-email/preview@0.0.14(react@19.3.0))(@react-email/text@0.1.6(react@19.3.0))(react@19.3.0)':
     dependencies:
@@ -13407,10 +13290,6 @@ snapshots:
       '@react-email/img': 0.0.12(react@19.3.0)
       '@react-email/link': 0.0.13(react@19.3.0)
       '@react-email/preview': 0.0.14(react@19.3.0)
-
-  '@react-email/text@0.1.6(react@19.1.0)':
-    dependencies:
-      react: 19.1.0
 
   '@react-email/text@0.1.6(react@19.3.0)':
     dependencies:

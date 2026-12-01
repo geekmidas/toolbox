@@ -36,13 +36,13 @@ pnpm add @geekmidas/emailkit
 **Peer dependencies:**
 
 ```bash
-pnpm add react react-dom @react-email/components
+pnpm add react react-dom @react-email/render @react-email/components
 ```
 
 ## Features
 
 - Type-safe template names and props inference
-- React email template rendering via `@react-email/components`
+- React email template rendering via `@react-email/render`
 - SMTP client with connection pooling and rate limiting
 - Plain text and HTML email sending
 - Multiple recipients (to, cc, bcc)
@@ -199,7 +199,7 @@ export function WelcomeEmail({ name, confirmationUrl }: WelcomeEmailProps) {
 }
 ```
 
-Templates are rendered to HTML via `@react-email/components`'s `render()` function before sending.
+Templates are rendered to HTML via `@react-email/render`'s `render()` before sending. emailkit imports nothing else from React Email, so a production bundle carries only the components your templates use.
 
 ## Tracing
 

@@ -375,7 +375,22 @@ describe('a backend’s externals', () => {
 		const runner = dockerfile.slice(dockerfile.indexOf('AS runner'));
 		expect(runner.match(/^COPY .*$/gm)).toEqual([
 			'COPY --from=builder --chown=hono:nodejs /app/apps/api/.gkm/server/dist/server.mjs ./',
+			'COPY --from=builder --chown=hono:nodejs /app/apps/api/.gkm/server/dist/server.chunks ./server.chunks',
 			'COPY --from=externals --chown=hono:nodejs /externals/node_modules ./node_modules',
+		]);
+	});
+
+	it('copies a worker’s chunks under its bundle’s name, which its entry imports', () => {
+		const dockerfile = generateWorkerDockerfile({
+			...backend,
+			worker: 'Jobs',
+			bundle: 'worker-jobs.mjs',
+		});
+
+		const runner = dockerfile.slice(dockerfile.indexOf('AS runner'));
+		expect(runner.match(/^COPY --from=builder .*$/gm)).toEqual([
+			'COPY --from=builder --chown=hono:nodejs /app/apps/api/.gkm/server/dist/worker-jobs.mjs ./worker.mjs',
+			'COPY --from=builder --chown=hono:nodejs /app/apps/api/.gkm/server/dist/worker-jobs.chunks ./worker-jobs.chunks',
 		]);
 	});
 

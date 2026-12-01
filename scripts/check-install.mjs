@@ -250,11 +250,24 @@ for (const [name, { tarball, manifest }] of packed) {
 	);
 
 	try {
-		run(
-			'npm',
-			['install', '--no-audit', '--no-fund', '--prefer-offline'],
-			project,
-		);
+		try {
+			run(
+				'npm',
+				['install', '--no-audit', '--no-fund', '--prefer-offline'],
+				project,
+			);
+		} catch (error) {
+			// `--prefer-offline` trusts a cached packument, and one cached before
+			// a release lacks it: `nodemailer@~10.6.1` reads as no such version.
+			// The registry is asked once more before that counts as a failure.
+			const text = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+			if (!text.includes('ETARGET')) throw error;
+			run(
+				'npm',
+				['install', '--no-audit', '--no-fund', '--prefer-online'],
+				project,
+			);
+		}
 	} catch (error) {
 		const text = `${error.stdout ?? ''}${error.stderr ?? ''}`;
 		failures.push({
