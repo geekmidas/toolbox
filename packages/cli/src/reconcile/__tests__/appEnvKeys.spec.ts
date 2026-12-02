@@ -1,17 +1,30 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
-import { providedKeyFor } from '@geekmidas/manifest';
+import { environmentReads, providedKeyFor } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
-import { appEnvKeys, processEnvKeys } from '../apps';
+import { appEnvKeys, processServerEnvironment } from '../apps';
 
 /**
  * An API that calls an auth server and signs uploads to a file server's
  * bucket — the edges whose keys an API's environment is built from.
  */
+const server = (...keys: string[]) => environmentReads(keys, keys);
+const uploadsClient = environmentReads(['UPLOADS_URL'], [], true);
+const docsClient = environmentReads(['DOCUMENTS_SIGNED_ORIGIN'], [], true);
+const storage = ['AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'];
 const manifest = {
 	Api: {
 		kind: 'rest-api',
 		id: 'Api',
 		path: 'apps/api',
+		environment: {
+			server: server(
+				'AUTH_URL',
+				'UPLOADS_CONNECTION_STRING',
+				'UPLOADS_URL',
+				'UPLOADS_CDN_DISTRIBUTION_ID',
+				...storage,
+			),
+		},
 		auth: { target: 'Auth', kind: 'rest-api' },
 		endpoints: [
 			{
@@ -31,6 +44,17 @@ const manifest = {
 		kind: 'rest-api',
 		id: 'Auth',
 		path: 'apps/auth',
+		environment: {
+			server: server(
+				'AUTH_URL',
+				'AUTH_TRUSTED_ORIGINS',
+				'AUTH_COOKIE_DOMAIN',
+				'AUTH_DB_URL',
+				'MAIL_URL',
+				'MAIL_FROM',
+				'AUTH_SECRET',
+			),
+		},
 		provides: ['AUTH_URL', 'AUTH_TRUSTED_ORIGINS', 'AUTH_COOKIE_DOMAIN'],
 		endpoints: [
 			{
@@ -63,6 +87,7 @@ const manifest = {
 		id: 'Web',
 		variant: 'next',
 		app: { path: 'apps/web' },
+		environment: { client: uploadsClient },
 		dependencies: [{ target: 'UploadsServer', kind: 'file-server' }],
 		provides: ['WEB_URL'],
 	},
@@ -72,6 +97,10 @@ const manifest = {
 		id: 'Shop',
 		variant: 'next',
 		app: { path: 'apps/shop' },
+		environment: {
+			server: server('UPLOADS_CONNECTION_STRING', 'UPLOADS_URL', ...storage),
+			client: uploadsClient,
+		},
 		dependencies: [{ target: 'Uploads', kind: 'objects', server: true }],
 		provides: ['SHOP_URL'],
 	},
@@ -129,7 +158,9 @@ describe('appEnvKeys', () => {
 			'cdnDistributionId',
 		);
 
-		expect(processEnvKeys(manifest, { app: 'web' }, [key])).not.toContain(key);
+		expect(
+			Object.keys(processServerEnvironment(manifest, { app: 'web' })),
+		).not.toContain(key);
 	});
 
 	it("gives a site's plain edge the served address, and nothing that writes", () => {
@@ -162,6 +193,9 @@ describe('an edge to an ObjectStorage', () => {
 			kind: 'rest-api',
 			id: 'Api',
 			path: 'apps/api',
+			environment: {
+				server: server('DOCUMENTS_CONNECTION_STRING', ...storage),
+			},
 			endpoints: [
 				{
 					id: 'ApiGET/documents',
@@ -179,6 +213,7 @@ describe('an edge to an ObjectStorage', () => {
 			id: 'Web',
 			variant: 'next',
 			app: { path: 'apps/web' },
+			environment: { client: docsClient },
 			dependencies: [{ target: 'Documents', kind: 'objects' }],
 			provides: ['WEB_URL'],
 		},
@@ -187,6 +222,7 @@ describe('an edge to an ObjectStorage', () => {
 			id: 'App',
 			variant: 'expo',
 			app: { path: 'apps/app' },
+			environment: { client: docsClient },
 			dependencies: [{ target: 'Documents', kind: 'objects' }],
 			provides: ['APP_SCHEME'],
 		},
@@ -196,6 +232,10 @@ describe('an edge to an ObjectStorage', () => {
 			id: 'Admin',
 			variant: 'next',
 			app: { path: 'apps/admin' },
+			environment: {
+				client: docsClient,
+				server: server('DOCUMENTS_CONNECTION_STRING', ...storage),
+			},
 			dependencies: [{ target: 'Documents', kind: 'objects', server: true }],
 			provides: ['ADMIN_URL'],
 		},
@@ -244,6 +284,14 @@ describe('an edge to a WebSocket surface', () => {
 		Realtime: {
 			kind: 'websocket-api',
 			id: 'Realtime',
+			environment: {
+				server: server(
+					'REALTIME_URL',
+					'REALTIME_TRUSTED_ORIGINS',
+					'REALTIME_PUBLISHER_CONNECTION_STRING',
+					'WEB_URL',
+				),
+			},
 			path: 'apps/realtime',
 			provides: [
 				'REALTIME_URL',
@@ -254,6 +302,9 @@ describe('an edge to a WebSocket surface', () => {
 		Api: {
 			kind: 'rest-api',
 			id: 'Api',
+			environment: {
+				server: server('REALTIME_URL', 'REALTIME_PUBLISHER_CONNECTION_STRING'),
+			},
 			path: 'apps/api',
 			endpoints: [
 				{
@@ -269,7 +320,8 @@ describe('an edge to a WebSocket surface', () => {
 		Web: {
 			kind: 'site',
 			id: 'Web',
-			variant: 'vite',
+			variant: 'static',
+			environment: { client: environmentReads(['REALTIME_URL'], [], true) },
 			app: { path: 'apps/web' },
 			dependencies: [{ target: 'Realtime', kind: 'websocket-api' }],
 			provides: ['WEB_URL'],
@@ -312,6 +364,9 @@ describe("the caller's identity, along the edge", () => {
 		Api: {
 			kind: 'rest-api',
 			id: 'Api',
+			environment: {
+				server: server('APP_SCHEME', 'ADMIN_APP_SCHEME', 'WEB_URL', 'AUTH_URL'),
+			},
 			path: 'apps/api',
 			auth: { target: 'Auth', kind: 'rest-api' },
 			endpoints: [],
@@ -320,6 +375,7 @@ describe("the caller's identity, along the edge", () => {
 		Auth: {
 			kind: 'rest-api',
 			id: 'Auth',
+			environment: { server: server('APP_SCHEME') },
 			path: 'apps/auth',
 			endpoints: [],
 			provides: ['AUTH_URL', 'AUTH_TRUSTED_ORIGINS', 'AUTH_COOKIE_DOMAIN'],
@@ -327,6 +383,9 @@ describe("the caller's identity, along the edge", () => {
 		App: {
 			kind: 'mobile-app',
 			id: 'App',
+			environment: {
+				client: environmentReads(['API_URL', 'AUTH_URL'], [], true),
+			},
 			variant: 'expo',
 			app: { path: 'apps/app' },
 			dependencies: [

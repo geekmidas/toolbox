@@ -2,10 +2,8 @@ import {
 	type ConstructManifest,
 	imageOrigins,
 	imageOriginsFor,
-	PUBLIC_PREFIX,
 	type PublicDeclaration,
 	providedKeyFor,
-	publicEnvFor,
 	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
@@ -69,7 +67,7 @@ export interface PublicBuildOptions {
  *   address: its own value is its scheme (`APP_SCHEME`), which its
  *   `app.config.ts` reads when EAS builds it.
  * - **Declared bundle values** are looked up under the names their providers
- *   give them. Earlier manifests can also carry stage values named for a bundle.
+ *   give them.
  * - **The stage it is built for**, under the prefix (`NEXT_PUBLIC_STAGE`):
  *   what a bundle gates production-only code on, as a process reads `STAGE`.
  *   A stage secret of that name wins, unlike every other derived value.
@@ -83,7 +81,6 @@ export function publicBuildValues(
 	site: PublicDeclaration,
 	manifest: ConstructManifest,
 	resolve: (key: string) => string | undefined,
-	secrets: Readonly<Record<string, string>>,
 	options: PublicBuildOptions,
 ): Record<string, string> {
 	const args: Record<string, string> = {};
@@ -102,7 +99,7 @@ export function publicBuildValues(
 		Object.keys(manifest).filter((id) => manifest[id]?.kind === 'objects'),
 		resolve,
 	);
-	const reads = publicEnvironmentReads(site, manifest);
+	const reads = publicEnvironmentReads(site);
 	if (options.deferRequiredValues) {
 		for (const [name, read] of Object.entries(reads)) {
 			reads[name] = { ...read, required: false };
@@ -118,7 +115,6 @@ export function publicBuildValues(
 		),
 	);
 
-	const prefix = PUBLIC_PREFIX[site.variant];
 	if (options.requireFileOrigins) {
 		for (const value of publicValues(site, manifest)) {
 			if (value.kind === 'file-server' && value.role === 'url') {
@@ -154,14 +150,6 @@ export function publicBuildValues(
 		);
 	if (images && origins) args[images.key] = origins;
 
-	// Older manifests have no explicit answers for their bundles.
-	if (!site.environment?.client) {
-		for (const [key, value] of Object.entries(secrets)) {
-			if (key.startsWith(prefix) && args[key] === undefined && value) {
-				args[key] = value;
-			}
-		}
-	}
 	args[publicStageKey(site)] ??= options.stage;
 
 	return args;
@@ -200,7 +188,7 @@ export function offlineBuildHosts(
 	if (site.prerender === 'stage') return [];
 	const sources = [
 		providedKeyFor(site.id, site.kind, 'url'),
-		...Object.values(publicEnvFor(site, manifest)),
+		...publicValues(site, manifest).map(({ key }) => key),
 	];
 	const hosts = new Set<string>();
 	for (const source of sources) {

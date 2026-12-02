@@ -80,7 +80,6 @@ import {
 	externalServices,
 	type ServiceDeclaration,
 	stageServiceDeclarations,
-	suppliedOnly,
 } from '../deploy/devServices.js';
 import { isMainFrontendApp, resolveHost } from '../deploy/domain.js';
 import { type DeployIdentity, imageRef, stageTag } from '../deploy/identity.js';
@@ -1639,23 +1638,13 @@ export function composeStack(input: StackInput): ComposeStack {
 				holder.caller,
 				custom,
 			);
-			if (value === undefined && !manifest[app.id]?.environment) {
+			if (value === undefined) {
 				throw new StageSecretMissing(
 					app.name,
 					mapsKeyOf(holder.maps, holder.role, holder.caller),
 					stage,
 					provisionHint(workspace, 'maps', stage, owner.id),
 				);
-			}
-			return value;
-		}
-
-		// Supplied by somebody: a third party's credentials, and — deployed —
-		// the secrets the stage generated.
-		if (owner && suppliedOnly(owner.kind, owner.id, key, local)) {
-			const value = custom[key];
-			if (value === undefined && !manifest[app.id]?.environment) {
-				throw new StageSecretMissing(app.name, key, stage);
 			}
 			return value;
 		}
@@ -1697,11 +1686,12 @@ export function composeStack(input: StackInput): ComposeStack {
 		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
 		units: ProcessUnits,
 	): Record<string, string> => {
-		const server = processServerEnvironment(manifest, units, stageKeys) ?? {};
+		const server = processServerEnvironment(manifest, units);
 		return environmentOf(
 			manifest,
 			{ construct: app.id, side: 'server', relation: 'self' },
-			({ name }) => {
+			({ name, source }) => {
+				if (source === 'drawn' && !local) return custom[name];
 				if ((STORAGE_KEYS as readonly string[]).includes(name)) {
 					return custom[name] ?? storageValue(name, storage);
 				}
@@ -1717,8 +1707,6 @@ export function composeStack(input: StackInput): ComposeStack {
 		);
 	};
 
-	const stageKeys = Object.keys(custom);
-
 	for (const app of apps) {
 		const site = manifest[app.id];
 		if (site?.kind === 'site') {
@@ -1726,7 +1714,6 @@ export function composeStack(input: StackInput): ComposeStack {
 				site,
 				manifest,
 				(key) => valueFor(app, key, owners.get(key)) ?? plannedOrigins.get(key),
-				custom,
 				// Built here for a deployed stage, an image that cannot say where
 				// its pages load files from is refused — not shipped without it.
 				{ stage, requireFileOrigins: !local && app.build !== undefined },
@@ -1795,7 +1782,6 @@ export function composeStack(input: StackInput): ComposeStack {
 				declaration,
 				manifest,
 				(key) => valueFor(app, key, owners.get(key)) ?? plannedOrigins.get(key),
-				custom,
 				{ stage },
 			),
 		});

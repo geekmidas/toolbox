@@ -536,27 +536,6 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 }
 
 /**
- * Whether only the stage's secrets can supply `key` to a construct of `kind`
- * — what nothing on the stage derives.
- *
- * A third party's credentials, always. Deployed, also each generated secret
- * and keyring: the stage generated each one once, and every run reads the
- * same value back.
- */
-export function suppliedOnly(
-	kind: string,
-	id: string,
-	key: string,
-	local: boolean,
-): boolean {
-	if (kind === 'credential' || kind === 'maps') return true;
-	if (kind === 'external-api')
-		return key === providedKeyFor(id, 'external-api', 'credentials');
-	if (local) return false;
-	return kind === 'secret' || kind === 'encryption';
-}
-
-/**
  * Where a deployed stage's mail and storage come from, and what it lacks.
  *
  * - Mail is external once its URL is set, and then needs its sending

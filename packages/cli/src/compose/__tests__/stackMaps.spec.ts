@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs';
 import type { ConstructManifest, Declaration } from '@geekmidas/manifest';
+import { mapsEnvironment } from '@geekmidas/manifest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
 import { deployIdentity } from '../../deploy/identity';
@@ -28,9 +29,20 @@ const edge = { target: 'Maps', kind: 'maps' } as const;
 
 /** The compose app's API, worker and site, each with an edge to Maps. */
 function withMaps(base: ConstructManifest): ConstructManifest {
-	const calls = (declaration: Declaration | undefined) =>
+	const calls = (declaration: Declaration, side: 'client' | 'server') =>
 		({
 			...declaration,
+			environment: {
+				...declaration.environment,
+				[side]: {
+					...declaration.environment?.[side],
+					...mapsEnvironment('Maps', {
+						construct: declaration.id,
+						side,
+						relation: 'caller',
+					}),
+				},
+			},
 			dependencies: [
 				...((declaration as { dependencies?: unknown[] })?.dependencies ?? []),
 				edge,
@@ -49,9 +61,9 @@ function withMaps(base: ConstructManifest): ConstructManifest {
 				'MAPS_IOS_KEY',
 			],
 		} as unknown as Declaration,
-		Api: calls(base.Api),
-		Jobs: calls(base.Jobs),
-		Web: calls(base.Web),
+		Api: calls(base.Api!, 'server'),
+		Jobs: calls(base.Jobs!, 'server'),
+		Web: calls(base.Web!, 'client'),
 	};
 }
 

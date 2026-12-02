@@ -523,7 +523,7 @@ export function siteEnvironment(
 			}
 			return provided[role];
 		},
-		publicEnvironmentReads(declaration, context.manifest),
+		publicEnvironmentReads(declaration),
 	);
 	if (stack?.stage) environment[publicStageKey(declaration)] = stack.stage;
 

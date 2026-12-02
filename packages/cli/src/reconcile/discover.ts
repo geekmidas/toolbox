@@ -67,7 +67,7 @@ const logger = output;
 interface Declarable {
 	id: string;
 	declare(): Declaration[];
-	environment?(reader: Reader): Environment;
+	environment(reader: Reader): Environment;
 }
 
 /**
@@ -77,7 +77,9 @@ interface Declarable {
  * `service` is still a construct, and requiring one would exclude the kinds that
  * own no address.
  */
-export function isDeclarable(value: unknown): value is Declarable {
+export function isDeclarable(
+	value: unknown,
+): value is Pick<Declarable, 'id' | 'declare'> & Partial<Declarable> {
 	if (typeof value !== 'object' || value === null) return false;
 
 	const candidate = value as Partial<Declarable>;
@@ -370,7 +372,7 @@ export async function discover(
 	const manifest: Record<string, Declaration> = {};
 	/** Which file declared each id, for the error when two of them do. */
 	const sources: Record<string, string> = {};
-	const providers = new Map<string, Declarable>();
+	const providers = new Map<string, Declarable['environment']>();
 	/**
 	 * Constructs already seen, by identity.
 	 *
@@ -424,6 +426,11 @@ export async function discover(
 				}
 			}
 			if (!isDeclarable(exported)) continue;
+			if (typeof exported.environment !== 'function') {
+				throw new TypeError(
+					`Construct '${exported.id}' must implement environment(reader).`,
+				);
+			}
 
 			// The same construct, reached again through a re-export. Skipped
 			// rather than re-declared: it has already claimed its id, from the
@@ -444,7 +451,7 @@ export async function discover(
 
 				manifest[id] = { ...declaration, id };
 				sources[id] = source;
-				providers.set(id, exported);
+				providers.set(id, exported.environment.bind(exported));
 				if (out) out[id] = { file, exportName, construct: exported };
 			}
 		}
@@ -473,10 +480,10 @@ export async function discover(
 
 function recordEnvironmentAnswers(
 	manifest: Record<string, Declaration>,
-	providers: ReadonlyMap<string, Declarable>,
+	providers: ReadonlyMap<string, Declarable['environment']>,
 ): void {
 	const answer = (provider: string, reader: Reader) =>
-		providers.get(provider)?.environment?.(reader);
+		providers.get(provider)?.(reader);
 
 	for (const [id, declaration] of Object.entries(manifest)) {
 		if (
@@ -537,16 +544,14 @@ function recordEnvironmentAnswers(
 				offer(answer(provider, reader));
 			}
 		}
-		if (client || Object.keys(server).length > 0) {
-			manifest[id] = {
-				...declaration,
-				environment: {
-					...declaration.environment,
-					...(client ? { client } : {}),
-					...(Object.keys(server).length ? { server } : {}),
-				},
-			};
-		}
+		manifest[id] = {
+			...declaration,
+			environment: {
+				...declaration.environment,
+				server,
+				...(client ? { client } : {}),
+			},
+		};
 	}
 }
 

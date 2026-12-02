@@ -15,6 +15,13 @@ const site = {
 	id: 'Web',
 	variant: 'next',
 	app: { path: 'apps/web' },
+	environment: {
+		client: mapsEnvironment('Maps', {
+			construct: 'Web',
+			side: 'client',
+			relation: 'caller',
+		}),
+	},
 	dependencies: [edge],
 } as unknown as PublicDeclaration;
 const app = {
@@ -24,6 +31,14 @@ const app = {
 	android: { package: 'com.shop.app' },
 	ios: { bundleIdentifier: 'com.shop.app' },
 	app: { path: 'apps/app' },
+	environment: {
+		client: mapsEnvironment('Maps', {
+			construct: 'App',
+			side: 'client',
+			relation: 'caller',
+			mobile: ['android', 'ios'],
+		}),
+	},
 	dependencies: [edge],
 } as unknown as PublicDeclaration;
 

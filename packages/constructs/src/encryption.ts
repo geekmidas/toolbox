@@ -132,7 +132,9 @@ export class Encryption<TName extends string = string>
 
 	environment(reader: Reader): Environment {
 		if (!serverCaller(reader)) return {};
-		return environmentValues(this.id, 'encryption', ['url']);
+		return environmentValues(this.id, 'encryption', ['url'], {
+			source: 'drawn',
+		});
 	}
 
 	declare(): Declaration[] {

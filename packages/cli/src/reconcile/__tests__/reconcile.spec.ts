@@ -417,6 +417,24 @@ describe('reconcile', () => {
 					kind: 'site',
 					id: 'Web',
 					variant: 'next',
+					environment: {
+						client: {
+							ASSETS_URL: {
+								name: 'ASSETS_URL',
+								required: false,
+								public: true,
+								source: 'derived',
+								from: { construct: 'AssetsServer', role: 'url' },
+							},
+							ASSETS_SIGNED_ORIGIN: {
+								name: 'ASSETS_SIGNED_ORIGIN',
+								required: false,
+								public: true,
+								source: 'derived',
+								from: { construct: 'Assets', role: 'signedOrigin' },
+							},
+						},
+					},
 					app: { path: 'apps/web' },
 					dependencies: [
 						{ target: 'Api', kind: 'rest-api' },
@@ -437,7 +455,7 @@ describe('reconcile', () => {
 
 			expect(env.NODE_EXTRA_CA_CERTS).toBe(authority().certFile);
 			expect(env.NEXT_PUBLIC_GKM_IMAGE_ORIGINS?.split(',')).toContain(
-				new URL(env.ASSETS_URL!).origin,
+				new URL(env.NEXT_PUBLIC_ASSETS_URL!).origin,
 			);
 		});
 

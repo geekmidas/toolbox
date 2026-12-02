@@ -4,8 +4,7 @@
  *
  * A holder is a process: a surface, a site, a mobile app, a worker, a file
  * server's processors, a function or cron no worker runs. It holds a key
- * because something it runs depends on the construct — read off the env keys
- * it is handed (`appEnvKeys`, `workerEnvKeys`, `processorEnvKeys`), so a key
+ * because something it runs depends on the construct — recorded in its environment answers, so a key
  * is made for exactly the processes that read one.
  *
  * Every holder reads its key under the role's name (`MAPS_API_KEY`). The
@@ -20,16 +19,12 @@
 
 import {
 	type ConstructManifest,
-	dependenciesOf,
 	isMapsCallerKey,
 	MAPS_ROLES,
 	type MapsRole,
 	mapsCredentialValue,
 	mapsRoleOf,
-	providedKeyFor,
 } from '@geekmidas/manifest';
-import { appKey } from '../workspace/derive.js';
-import { appEnvKeys, processorEnvKeys, workerEnvKeys } from './apps.js';
 
 export { appCaller } from './apps.js';
 
@@ -42,70 +37,6 @@ export interface MapsHolder {
 	caller: string;
 	/** The name it reads the key by: `MAPS_BROWSER_KEY`. */
 	key: string;
-}
-
-/** The env keys each process reads, by the construct that is the process. */
-function processKeys(
-	manifest: ConstructManifest,
-): Map<string, ReadonlySet<string>> {
-	const processes = new Map<string, ReadonlySet<string>>();
-	for (const [id, declaration] of Object.entries(manifest)) {
-		if (declaration.environment) continue;
-		switch (declaration.kind) {
-			case 'rest-api':
-			case 'websocket-api':
-			case 'site':
-			case 'mobile-app': {
-				const keys = appEnvKeys(manifest, appKey(id));
-				if (keys) processes.set(id, keys);
-				break;
-			}
-			case 'worker': {
-				const keys = workerEnvKeys(manifest, id);
-				if (keys) processes.set(id, keys);
-				break;
-			}
-			case 'file-server': {
-				const keys = processorEnvKeys(manifest, id);
-				if (keys) processes.set(id, keys);
-				break;
-			}
-			// A function or cron no worker runs is a process of its own.
-			case 'function':
-			case 'cron': {
-				if (declaration.owner) break;
-				const keys = new Set<string>();
-				for (const edge of dependenciesOf(declaration)) {
-					if (manifest[edge.target]?.kind === 'maps') {
-						keys.add(providedKeyFor(edge.target, 'maps', 'apiKey'));
-					}
-				}
-				processes.set(id, keys);
-				break;
-			}
-		}
-	}
-	return processes;
-}
-
-/**
- * Whether `caller` can hold a key of `role`: a mobile app holds a phone's
- * key only for a platform its `MobileApp` declares — there is nothing to
- * restrict one to otherwise, so none is made, and it reads none.
- */
-function platformDeclared(
-	manifest: ConstructManifest,
-	caller: string,
-	role: MapsRole,
-): boolean {
-	const app = manifest[caller];
-	if (role === 'androidKey') {
-		return app?.kind === 'mobile-app' && app.android !== undefined;
-	}
-	if (role === 'iosKey') {
-		return app?.kind === 'mobile-app' && app.ios !== undefined;
-	}
-	return true;
 }
 
 /**
@@ -136,18 +67,6 @@ export function mapsHolders(
 					caller: value.holder.construct,
 					key: value.name,
 				});
-			}
-		}
-	}
-	for (const [caller, keys] of processKeys(manifest)) {
-		for (const [id, declaration] of Object.entries(manifest)) {
-			if (declaration.kind !== 'maps' || (maps !== undefined && id !== maps))
-				continue;
-			for (const role of MAPS_ROLES) {
-				const key = providedKeyFor(id, 'maps', role);
-				if (keys.has(key) && platformDeclared(manifest, caller, role)) {
-					holders.push({ maps: id, role, caller, key });
-				}
 			}
 		}
 	}

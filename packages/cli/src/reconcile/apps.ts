@@ -20,29 +20,21 @@
 
 import {
 	type ConstructManifest,
-	dependenciesOf,
-	dependentsOf,
 	EDGE_TOKEN_KEY,
 	type Environment,
 	type EnvironmentVariable,
 	environmentReads,
 	imageOrigins,
 	imageOriginsFor,
-	isMapsCallerKey,
 	isPublicDeclaration,
 	mapsCredentialValue,
-	mapsKeyOf,
 	mapsRoleOf,
 	mergeEnvironmentReads,
 	PUBLIC_PREFIX,
-	providedKeyFor,
 	provisionOrder,
 	publicEnvFor,
 	publicEnvironmentReads,
 	publicStageKey,
-	publicValues,
-	reachesServerHalf,
-	TELEMETRY_KEYS,
 } from '@geekmidas/manifest';
 import {
 	ProcessorsHaveNoApp,
@@ -55,15 +47,12 @@ import { publicBuildValues } from '../compose/siteBuild.js';
 import { composeBuildPaths } from '../docker/layout.js';
 import { findBuildRoot } from '../docker/templates.js';
 import { environmentOf } from '../environment/index.js';
-import { isStackKey } from '../secrets/stackKeys.js';
 import { appTelemetry, scopeTelemetryEnv } from '../telemetry/edges.js';
 import { appKey } from '../workspace/derive.js';
 import type { NormalizedWorkspace } from '../workspace/types.js';
 import type { ComposeService } from './compose.js';
 import { portKeys, portsOf } from './containers.js';
-import { eventsEdgeBucket, workerEdges } from './edges.js';
 import { type EnvOptions, envFor, LOCAL_CA_KEY, stageEnv } from './env.js';
-import { INBOX_RELAY_TOKEN_KEY } from './inboxRelay.js';
 import type { LocalCredentials } from './localCredentials.js';
 import { type Plan, type PlanOptions, planFor } from './plan.js';
 import { backendsOf, surfaceAddresses } from './workspace.js';
@@ -163,13 +152,10 @@ export function sitePublicArgs(
 	if (declaration?.kind !== 'site') return {};
 
 	// This file is generated during setup, before any build or secret lookup.
-	return publicBuildValues(
-		declaration,
-		manifest,
-		(key) => env[key],
-		{},
-		{ stage, deferRequiredValues: true },
-	);
+	return publicBuildValues(declaration, manifest, (key) => env[key], {
+		stage,
+		deferRequiredValues: true,
+	});
 }
 
 /**
@@ -219,73 +205,16 @@ export function networkEnv(
 	);
 }
 
-/**
- * The keys one app's environment may hold: what its own declaration provides
- * and requires, what each construct it has an edge to provides, and — for a
- * surface — the identity of each client with an edge to it.
- *
- * The one rule for every command and stage: `gkm dev`, `gkm exec` and `gkm
- * test` hand an app these keys (through `processEnvKeys`), `gkm compose`
- * writes them to its env file, and `gkm docker`'s apps profile to its
- * service. A key missing here is missing everywhere, so an app that reads it
- * fails on its first local request rather than in production.
- *
- * What an edge `caller.dependsOn([target])` hands each side, `<C>` and `<T>`
- * being the caller's and the target's ids (`providedKeyFor`) — keep this list and
- * `apps/docs/guide/edges.md` in step with the code below:
- *
- * - `rest-api`: the caller gets `<T>_URL`. The target gets `<C>_URL` from a
- *   site caller and `<C>_SCHEME` from a mobile app caller (`callerKeys`).
- * - `websocket-api`: the caller gets `<T>_URL`, and a server process also
- *   `<T>_PUBLISHER_CONNECTION_STRING`. The target gets what a `rest-api`
- *   does.
- * - `queue`, `topic`: the caller gets the target's `provides` and
- *   `EVENT_PUBLISHER_CONNECTION_STRING`. The target gets nothing.
- * - `objects`: the target's `provides`, its file server's, the
- *   distribution in front of each file server where a deploy put a CDN
- *   (`<F>_CDN_DISTRIBUTION_ID`), and the S3 key pair (`AWS_ACCESS_KEY_ID`,
- *   `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`). A site
- *   or mobile app gets `<T>_SIGNED_ORIGIN` and nothing else on its plain
- *   edge, and all of it, signed origin included, on `.server`
- *   (`reachesServerHalf`).
- * - `inbox`: the target's `provides`, and the local relay token.
- * - anything else (a database, cache, secret, credential, external API…):
- *   the target's `provides`. The target gets nothing.
- *
- * Beside the keys, a surface's `<T>_TRUSTED_ORIGINS` lists every caller's
- * origin (a mobile app's as its scheme) and `<T>_COOKIE_DOMAIN` the parent
- * they share — values of the surface's own keys, derived from the same
- * inbound edges (`surfaceEnv`).
- *
- * A site or mobile app is a bundle: it also gets the public-prefixed name of
- * each of those its bundler inlines (`publicEnvFor`: `VITE_API_URL`,
- * `EXPO_PUBLIC_API_URL`), and never a `Telemetry` node's keys.
- *
- * The edges, not the manifest. Every app used to be handed every key the
- * workspace resolved — a web app got the database's owner URL and the auth
- * server's signing secret, and the API got the auth server's database — which
- * is exactly what a declared edge exists to rule out. A deploy composes an
- * app's environment from its edges; so does this.
- *
- * One hop: a surface an app calls is reached over HTTP, so its URL is the
- * app's business and its database is not.
- *
- * A surface's process runs its own endpoints and nothing else. A Worker's
- * crons, queue consumers and subscribers run in the worker's own process
- * (`workerEnvKeys`), so no surface is handed a worker's edges — however its
- * endpoints were found.
- *
- * `undefined` for an app no declaration describes, which gets nothing but its
- * port.
- */
-function recordedAppKeys(
+/** The stored server and client keys advertised by a surface. */
+export function appEnvKeys(
 	manifest: ConstructManifest,
-	declaration: ConstructManifest[string],
+	appName: string,
 ): Set<string> | undefined {
-	const { environment } = declaration;
-	if (!environment) return undefined;
+	const id = appCaller(manifest, appName);
+	const declaration = id === undefined ? undefined : manifest[id];
+	if (!declaration) return undefined;
 
-	const keys = new Set(Object.keys(environment.server ?? {}));
+	const keys = new Set(Object.keys(declaration.environment?.server ?? {}));
 	if (isPublicDeclaration(declaration)) {
 		for (const [alias, name] of Object.entries(
 			publicEnvFor(declaration, manifest),
@@ -300,135 +229,23 @@ function recordedAppKeys(
 	return keys;
 }
 
-export function appEnvKeys(
-	manifest: ConstructManifest,
-	appName: string,
-): Set<string> | undefined {
-	const entry = Object.entries(manifest).find(
-		([id, d]) =>
-			(d.kind === 'rest-api' ||
-				d.kind === 'websocket-api' ||
-				d.kind === 'site' ||
-				d.kind === 'mobile-app') &&
-			appKey(id) === appName,
-	);
-	if (!entry) return undefined;
-	const [id, declaration] = entry;
-	const recorded = recordedAppKeys(manifest, declaration);
-	if (recorded) return recorded;
-
-	const keys = new Set<string>([
-		...(declaration.provides ?? []),
-		...(declaration.requires ?? []),
-		// A handler the surface declares itself — an auth server's wildcard —
-		// states what it needs on the handler.
-		...(declaration.kind === 'rest-api'
-			? declaration.endpoints.flatMap((endpoint) => endpoint.requires ?? [])
-			: []),
-	]);
-
-	// A surface's own edges and its endpoints' — every route it serves.
-	const client = isPublicDeclaration(declaration);
-	// A frontend's plain edge to a bucket is to where the bucket's links are
-	// signed — one of its public values, below — and to nothing that writes
-	// to it. `.server` asks for the rest.
-	const edges = dependenciesOf(declaration)
-		.filter(
-			(edge) =>
-				manifest[edge.target]?.kind !== 'objects' ||
-				reachesServerHalf(declaration, edge),
-		)
-		.map((edge) => edge.target);
-	addEdgeKeys(manifest, edges, keys, client);
-	if (client) {
-		for (const edge of dependenciesOf(declaration)) {
-			if (edge.server && manifest[edge.target]?.kind === 'maps') {
-				keys.add(providedKeyFor(edge.target, 'maps', 'apiKey'));
-			}
-		}
-	}
-
-	// The other direction: who calls this surface, by the identity it links
-	// and redirects back to (`APP_SCHEME`, `WEB_URL`).
-	if (declaration.kind === 'rest-api' || declaration.kind === 'websocket-api') {
-		for (const key of callerKeys(manifest, id)) keys.add(key);
-	}
-
-	if (client) {
-		// A site's edge to a `Telemetry` node hands it none of the node's keys:
-		// an exporter's endpoint and headers are a server's, and a site's
-		// environment is a bundle's.
-		for (const key of TELEMETRY_KEYS) keys.delete(key);
-		for (const key of Object.keys(publicEnvFor(declaration, manifest))) {
-			keys.add(key);
-		}
-		// And each unprefixed, for its server half: `<T>_SIGNED_ORIGIN` on
-		// either edge to a bucket, a file server's address.
-		for (const { key } of publicValues(declaration, manifest)) keys.add(key);
-		// The origins its pages load files from, for `next/image` and the like
-		// (`imageRemotePatterns`) — what its image build is given too.
-		const images = imageOriginsFor(declaration, manifest);
-		if (images) keys.add(images.key);
-		// And the stage it is built for (`NEXT_PUBLIC_STAGE`).
-		keys.add(publicStageKey(declaration));
-	}
-
-	return keys;
-}
-
-/**
- * The keys a Worker's own process reads: what the worker and everything built
- * from it declared an edge to — the queues its consumers drain and the topics
- * its subscribers are bound to among them (see `workerEdges`) — and the
- * broker its crons schedule through.
- *
- * `undefined` when no worker has that id.
- */
 export function workerEnvKeys(
 	manifest: ConstructManifest,
-	workerId: string,
+	id: string,
 ): Set<string> | undefined {
-	const declaration = manifest[workerId];
+	const declaration = manifest[id];
 	if (declaration?.kind !== 'worker') return undefined;
-	if (declaration.environment?.server)
-		return new Set(Object.keys(declaration.environment.server));
-
-	const keys = new Set<string>([
-		...(declaration.provides ?? []),
-		...(declaration.requires ?? []),
-		// A server schedules its crons through the broker.
-		'EVENT_PUBLISHER_CONNECTION_STRING',
-	]);
-	addEdgeKeys(manifest, workerEdges(manifest, workerId), keys);
-	return keys;
+	return new Set(Object.keys(declaration.environment?.server ?? {}));
 }
 
-/**
- * The keys a file server's processor unit reads: its bucket's, and what each
- * of its processors depends on. `undefined` for a file server with none.
- */
 export function processorEnvKeys(
 	manifest: ConstructManifest,
-	fileServerId: string,
+	id: string,
 ): Set<string> | undefined {
-	const server = manifest[fileServerId];
-	if (server?.kind !== 'file-server' || !server.processors?.length) {
+	const declaration = manifest[id];
+	if (declaration?.kind !== 'file-server' || !declaration.processors?.length)
 		return undefined;
-	}
-	if (server.environment?.server) {
-		return new Set(Object.keys(server.environment.server));
-	}
-
-	const keys = new Set<string>();
-	addEdgeKeys(
-		manifest,
-		[
-			server.of,
-			...server.processors.flatMap((p) => p.dependencies.map((d) => d.target)),
-		],
-		keys,
-	);
-	return keys;
+	return new Set(Object.keys(declaration.environment?.server ?? {}));
 }
 
 /**
@@ -449,128 +266,21 @@ export interface ProcessUnits {
 	processors?: readonly string[];
 }
 
-/**
- * The keys the declared constructs hand to some process — each scoped to the
- * processes with an edge to it. A stage key outside this set is the stage's
- * own: one set by hand, which nothing declares a reader of.
- */
-export function constructKeys(manifest: ConstructManifest): Set<string> {
-	const keys = new Set<string>();
-	const add = (more: Iterable<string> | undefined) => {
-		for (const key of more ?? []) keys.add(key);
-	};
-	for (const [id, declaration] of Object.entries(manifest)) {
-		add(declaration.provides);
-		add(declaration.requires);
-		if (declaration.kind === 'worker') add(workerEnvKeys(manifest, id));
-		if (declaration.kind === 'file-server') {
-			add(processorEnvKeys(manifest, id));
-			// Never in its `provides`, and still its own: handed only to the
-			// processes that reach its bucket, never to every process.
-			add([providedKeyFor(id, 'file-server', 'cdnDistributionId')]);
-		}
-		if (
-			declaration.kind === 'rest-api' ||
-			declaration.kind === 'websocket-api' ||
-			declaration.kind === 'site' ||
-			declaration.kind === 'mobile-app'
-		) {
-			add(appEnvKeys(manifest, appKey(id)));
-		}
-	}
-	return keys;
-}
-
-/**
- * The keys one process is handed — the one rule `gkm dev`, `gkm exec` and
- * `gkm compose` all apply, so an app gets the same keys whichever runs it:
- *
- * - **What its constructs reach**, by their edges: `appEnvKeys` for its app,
- *   `workerEnvKeys` for each worker it runs, `processorEnvKeys` for each
- *   file server's processors. A key a construct provides reaches only a
- *   process with an edge to it, a stored one included — an auth server's
- *   signing secret stays with the auth server.
- * - **The stack's edge token** (`EDGE_TOKEN_KEY`), which a call to a
- *   sibling through the edge carries beside the client's address.
- * - **The local CA** (`NODE_EXTRA_CA_CERTS`), where the stage's certificates
- *   come from gkm's: without it Node cannot verify a sibling's https address.
- * - **Stage-owned keys on earlier manifests** that predate recorded environment
- *   answers. Discovered processes take their keys from their own constructs.
-
- *
- * `undefined` for an app no declaration describes, which nothing narrows.
- */
-export function processEnvKeys(
-	manifest: ConstructManifest,
-	units: ProcessUnits,
-	stageKeys: Iterable<string>,
-): Set<string> | undefined {
-	const keys = new Set<string>();
-	if (units.app !== undefined) {
-		const own = appEnvKeys(manifest, units.app);
-		if (!own && !units.workers?.length && !units.processors?.length) {
-			return undefined;
-		}
-		for (const key of own ?? []) keys.add(key);
-	}
-	for (const id of units.workers ?? []) {
-		for (const key of workerEnvKeys(manifest, id) ?? []) keys.add(key);
-	}
-	for (const id of units.processors ?? []) {
-		for (const key of processorEnvKeys(manifest, id) ?? []) keys.add(key);
-	}
-
-	// Every process may call a sibling through the edge, with the stack's
-	// token beside the client's address.
-	keys.add(EDGE_TOKEN_KEY);
-	// And trust the certificate it answers with, where gkm's CA issued it.
-	keys.add(LOCAL_CA_KEY);
-
-	const callers = processCallers(manifest, units);
-	if (
-		callers.length > 0 &&
-		callers.every((caller) => manifest[caller]?.environment)
-	) {
-		return keys;
-	}
-
-	const owned = constructKeys(manifest);
-	for (const key of stageKeys) {
-		// A caller's own Maps key is that caller's, handed to it under the
-		// role's name — never a stage key every process reads.
-		if (isMapsCallerKey(manifest, key)) continue;
-		if (!owned.has(key) && !isStackKey(key)) keys.add(key);
-	}
-	return keys;
-}
-
-/** The server-side requirements for the units hosted by one process. */
+/** The server requirements for the units hosted by one process. */
 export function processServerEnvironment(
 	manifest: ConstructManifest,
 	units: ProcessUnits,
-	stageKeys: Iterable<string>,
-): Environment | undefined {
-	const callers = processCallers(manifest, units);
-	if (
-		callers.length > 0 &&
-		callers.every((caller) => manifest[caller]?.environment)
-	) {
-		return mergeEnvironmentReads(
-			...callers.map((caller) => manifest[caller]?.environment?.server ?? {}),
-			environmentReads(
-				[EDGE_TOKEN_KEY, LOCAL_CA_KEY],
-				[EDGE_TOKEN_KEY, LOCAL_CA_KEY],
-			),
-		);
-	}
-	const keys = processEnvKeys(manifest, units, stageKeys);
-	return keys ? environmentReads(keys, keys) : undefined;
+): Environment {
+	const shared = [EDGE_TOKEN_KEY, LOCAL_CA_KEY];
+	return mergeEnvironmentReads(
+		...processCallers(manifest, units).map(
+			(caller) => manifest[caller]?.environment?.server ?? {},
+		),
+		environmentReads(shared, shared),
+	);
 }
 
-/**
- * One process's environment, from the stage's stored keys and every value
- * it resolved (`stageEnv`'s merge): exactly {@link processEnvKeys}.
- */
+/** Resolve the server and any frontend build sharing this local process. */
 export function processEnv(
 	manifest: ConstructManifest,
 	units: ProcessUnits,
@@ -578,8 +288,7 @@ export function processEnv(
 	resolved: Readonly<Record<string, string>>,
 ): Record<string, string> {
 	const env = stageEnv(stored, resolved);
-	const server = processServerEnvironment(manifest, units, Object.keys(stored));
-	if (!server) return env;
+	const server = processServerEnvironment(manifest, units);
 	const callers = processCallers(manifest, units);
 	const app =
 		units.app === undefined ? undefined : appCaller(manifest, units.app);
@@ -597,22 +306,9 @@ export function processEnv(
 	const own = environmentOf(
 		manifest,
 		{ construct: app ?? callers[0] ?? '', side: 'server', relation: 'self' },
-		(variable) => {
-			const { name } = variable;
-			const value = credential(variable);
-			if (value !== undefined) return value;
-			// A Maps credential is stored per process, with a role-wide fallback.
-			for (const [maps, declaration] of Object.entries(manifest)) {
-				if (declaration.kind !== 'maps') continue;
-				const role = mapsRoleOf(maps, name);
-				if (!role) continue;
-				for (const caller of callers) {
-					const value = stored[mapsKeyOf(maps, role, caller)];
-					if (value !== undefined) return value;
-				}
-			}
-			return Object.hasOwn(env, name) ? env[name] : undefined;
-		},
+		(variable) =>
+			credential(variable) ??
+			(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined),
 		server,
 	);
 	if (declaration && isPublicDeclaration(declaration)) {
@@ -627,7 +323,7 @@ export function processEnv(
 					credential(variable) ??
 					resolved[`${prefix}${variable.name}`] ??
 					(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined),
-				publicEnvironmentReads(declaration, manifest),
+				publicEnvironmentReads(declaration),
 			),
 		);
 		const images = imageOriginsFor(declaration, manifest);
@@ -706,120 +402,6 @@ export function appProcess(
 		workers: hosted(() => workerUnits(workspace, manifest, background)),
 		processors: hosted(() => processorUnits(workspace, manifest)),
 	};
-}
-
-/**
- * What a surface is told about the clients that call it: the identity it
- * links and redirects back to.
- *
- * An API that finishes an OAuth callback by sending a phone back into the app
- * builds `<scheme>://…`; one that mails a link to the site builds it on the
- * site's address. Both are the caller's own key, named by the caller's id —
- * `APP_SCHEME` for `MobileApp('App')`, `WEB_URL` for `StaticSite('Web')` — so
- * two apps calling one API arrive as `APP_SCHEME` and `ADMIN_APP_SCHEME`.
- *
- * Clients only. A surface or a worker that calls this one is something it
- * answers, never somewhere it sends a user, so nothing of theirs comes back
- * along the edge. Their origins still reach the surface, folded into its
- * `<ID>_TRUSTED_ORIGINS`.
- */
-export function callerKeys(
-	manifest: ConstructManifest,
-	surfaceId: string,
-): string[] {
-	const keys: string[] = [];
-	for (const caller of dependentsOf(manifest, surfaceId)) {
-		const declaration = manifest[caller];
-		if (declaration?.kind === 'mobile-app') {
-			keys.push(providedKeyFor(caller, declaration.kind, 'scheme'));
-		} else if (declaration?.kind === 'site') {
-			keys.push(providedKeyFor(caller, declaration.kind, 'url'));
-		}
-	}
-	return keys;
-}
-
-/**
- * What a caller gets for each construct it has an edge to — the left half of
- * the table on {@link appEnvKeys}.
- */
-function addEdgeKeys(
-	manifest: ConstructManifest,
-	edges: readonly string[],
-	keys: Set<string>,
-	/** The process is a bundle a browser or a phone runs. */
-	client = false,
-): void {
-	for (const id of edges) {
-		// A bucket's events: its subscribers' process reads where they are
-		// delivered from, and nothing else of the bucket.
-		const bucket = eventsEdgeBucket(id);
-		if (bucket) {
-			if (manifest[bucket]?.kind === 'objects') {
-				keys.add(providedKeyFor(bucket, 'objects', 'eventsConnectionString'));
-				keys.add(providedKeyFor(bucket, 'objects', 'eventsToken'));
-			}
-			continue;
-		}
-
-		const target = manifest[id];
-		if (!target) continue;
-		// A surface is reached over HTTP, so its caller is given its address
-		// and nothing else it provides: who it trusts and the domain its
-		// cookies are scoped to are the surface's own settings, read by its own
-		// process. For an auth server that is the whole point — the API gets
-		// AUTH_URL, and the auth app alone holds its secret, tenant and mailer.
-		if (target.kind === 'rest-api') {
-			keys.add(providedKeyFor(id, target.kind, 'url'));
-			continue;
-		}
-		// A WebSocket surface is opened at its address, and sent to through its
-		// publisher — which writes to every socket, so a client is handed the
-		// address alone.
-		if (target.kind === 'websocket-api') {
-			keys.add(providedKeyFor(id, target.kind, 'url'));
-			if (!client)
-				keys.add(providedKeyFor(id, target.kind, 'publisherConnectionString'));
-			continue;
-		}
-		// A Maps key is its caller's own: a server process holds the server
-		// key, and a site or a phone only what `publicValues` hands its bundle.
-		if (target.kind === 'maps') {
-			if (!client) keys.add(providedKeyFor(id, 'maps', 'apiKey'));
-			continue;
-		}
-		for (const key of target.provides ?? []) keys.add(key);
-
-		// Locally Mailpit posts what an inbox receives to the worker that
-		// runs its subscriber, with this token.
-		if (target.kind === 'inbox') keys.add(INBOX_RELAY_TOKEN_KEY);
-
-		if (target.kind === 'queue' || target.kind === 'topic') {
-			keys.add('EVENT_PUBLISHER_CONNECTION_STRING');
-		}
-		// The S3 client's shared key pair, for a bucket whose URL carries no key
-		// of its own — handed over only where the stage has one. A file server
-		// is reached by its URL alone.
-		if (target.kind === 'objects') {
-			// A FileServer is one construct declaring two nodes — the bucket,
-			// which the edge points at, and the domain that serves it — and its
-			// client reads both: a handler signs uploads to the bucket and hands
-			// out URLs on the domain. The domain's address comes with the edge.
-			// And the CDN in front of the domain, where a deploy put one: what
-			// the client's `purge()` invalidates, beside the bucket's settings.
-			for (const [serverId, other] of Object.entries(manifest)) {
-				if (other.kind === 'file-server' && other.of === id) {
-					for (const key of other.provides ?? []) keys.add(key);
-					keys.add(
-						providedKeyFor(serverId, 'file-server', 'cdnDistributionId'),
-					);
-				}
-			}
-			keys.add('AWS_ACCESS_KEY_ID');
-			keys.add('AWS_SECRET_ACCESS_KEY');
-			keys.add('AWS_REGION');
-		}
-	}
 }
 
 /** One compose service per app the workspace runs, behind the apps profile. */

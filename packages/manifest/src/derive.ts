@@ -20,16 +20,9 @@ import type {
 	Fn,
 	PublicDeclaration,
 } from './declaration';
-import {
-	DERIVES_FROM,
-	isPublicDeclaration,
-	isWildcardSite,
-	PUBLIC,
-} from './declaration';
+import { DERIVES_FROM } from './declaration';
 import type { Environment, Reader } from './environment';
 import { IllegalDerivation, UnknownParent } from './errors';
-import { mapsEnvironment } from './maps';
-import { providedKeyFor } from './naming';
 
 /** Whether a declaration names a parent. */
 export function isDerived(
@@ -275,94 +268,25 @@ export function publicValues(
 	declaration: PublicDeclaration,
 	manifest: ConstructManifest,
 ): PublicValue[] {
-	const answers = declaration.environment?.client;
-	if (answers) {
-		return Object.values(answers).flatMap(
-			({ from, name, public: shippable }) => {
-				if (!shippable || !from || from.construct === declaration.id) return [];
-				const target = manifest[from.construct];
-				return target
-					? [{ id: target.id, kind: target.kind, role: from.role, key: name }]
-					: [];
-			},
-		);
-	}
-	const values = new Map<string, PublicValue>();
-	const reach = (id: string) => {
-		const target = manifest[id];
-		if (!target) return;
-		if (target.kind === 'maps') {
-			for (const value of Object.values(
-				mapsEnvironment(id, frontendReader(declaration)),
-			)) {
-				if (value.from) {
-					values.set(value.name, {
-						id,
-						kind: target.kind,
-						role: value.from.role,
-						key: value.name,
-					});
-				}
-			}
-			return;
-		}
-		for (const role of PUBLIC[target.kind] ?? []) {
-			const key = providedKeyFor(id, target.kind, role as string);
-			values.set(key, { id, kind: target.kind, role: role as string, key });
-		}
-	};
-
-	for (const provider of frontendProvidersOf(declaration, manifest))
-		reach(provider);
-
-	return [...values.values()];
+	return Object.values(declaration.environment?.client ?? {}).flatMap(
+		({ from, name, public: shippable }) => {
+			if (!shippable || !from || from.construct === declaration.id) return [];
+			const target = manifest[from.construct];
+			return target
+				? [{ id: target.id, kind: target.kind, role: from.role, key: name }]
+				: [];
+		},
+	);
 }
 
-/**
- * Whether an edge hands its caller what a server holds of the target — a
- * bucket's connection and the key pair that signs for it — or only the
- * target's public values.
- *
- * A server process's edge always does: it presigns and writes. A site's or a
- * mobile app's does only when it named the server half
- * (`.dependsOn([documents.server])`), for a server half that uploads or
- * presigns. Its plain edge to a bucket is to where the bucket's links are
- * signed (`<T>_SIGNED_ORIGIN`): a page that shows presigned links needs to
- * allow their host, and nothing that writes to the bucket.
- */
-export function reachesServerHalf(
-	caller: Declaration,
-	edge: Dependency,
-): boolean {
-	return !isPublicDeclaration(caller) || edge.server === true;
-}
-
-/**
- * The keys a site's bundle needs, mapped to the key each value comes from —
- * `{ VITE_API_URL: 'API_URL' }` — its edges' public values, and a site's own
- * address (`{ VITE_WEB_URL: 'WEB_URL' }`).
- *
- * A rename, not a second derivation: `API_URL` is resolved once, by whatever
- * resolved it for the server, and the site reads the same value under the name
- * its bundler will inline. That is what keeps a site and its API from coming to
- * disagree about where the API is.
- *
- * Filtered by `PUBLIC` rather than by what the site asked for. A site may
- * legitimately depend on anything — its server half, where it has one, reads env
- * exactly as a function does — so this is not a restriction on edges. It decides
- * one thing: which values may be prefixed into a bundle, which is what keeps
- * `ORDERS_URL` and its password out of a JavaScript file served to the public.
- *
- * Shared by every target for the same reason `providedKeyFor` is: a site built
- * locally and the same site built by a deploy must inline the same names.
- */
+/** The framework's bundle names mapped to their recorded reads. */
 export function publicEnvFor(
 	declaration: PublicDeclaration,
-	manifest: ConstructManifest,
+	_manifest: ConstructManifest,
 ): Record<string, string> {
 	const prefix = PUBLIC_PREFIX[declaration.variant];
 	return Object.fromEntries(
-		Object.keys(publicEnvironmentReads(declaration, manifest)).map((name) => [
+		Object.keys(publicEnvironmentReads(declaration)).map((name) => [
 			`${prefix}${name}`,
 			name,
 		]),
@@ -372,42 +296,8 @@ export function publicEnvFor(
 /** The input variables a frontend can inline, under their unprefixed names. */
 export function publicEnvironmentReads(
 	declaration: PublicDeclaration,
-	manifest: ConstructManifest,
 ): Environment {
-	if (declaration.environment?.client)
-		return { ...declaration.environment.client };
-
-	const reads: Environment = {};
-	const add = (construct: Declaration, role: string) => {
-		const name = providedKeyFor(construct.id, construct.kind, role);
-		reads[name] = {
-			name,
-			public: true,
-			required: false,
-			source: 'derived',
-			from: { construct: construct.id, role },
-		};
-	};
-
-	if (declaration.kind === 'site') add(declaration, 'url');
-	if (isWildcardSite(declaration)) {
-		add(declaration, 'domain');
-		add(declaration, 'protectedSubdomains');
-	}
-
-	const reader = frontendReader(declaration);
-	const answered = new Set<string>();
-	for (const { id, role } of publicValues(declaration, manifest)) {
-		const construct = manifest[id];
-		if (!construct || answered.has(id)) continue;
-		if (construct.kind === 'maps') {
-			Object.assign(reads, mapsEnvironment(id, reader));
-			answered.add(id);
-		} else {
-			add(construct, role);
-		}
-	}
-	return reads;
+	return { ...declaration.environment?.client };
 }
 
 /**

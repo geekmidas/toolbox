@@ -1,5 +1,5 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
-import { provisionOrder } from '@geekmidas/manifest';
+import { environmentReads, provisionOrder } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { portKeys } from '../containers';
 import { envFor } from '../env';
@@ -29,6 +29,13 @@ const manifest = {
 	Web: {
 		kind: 'site',
 		id: 'Web',
+		environment: {
+			client: environmentReads(
+				['WEB_URL', 'API_URL', 'AUTH_URL'],
+				['WEB_URL', 'API_URL', 'AUTH_URL'],
+				true,
+			),
+		},
 		variant: 'next',
 		app: { path: 'apps/web' },
 		dependencies: [
@@ -40,6 +47,13 @@ const manifest = {
 	App: {
 		kind: 'mobile-app',
 		id: 'App',
+		environment: {
+			client: environmentReads(
+				['APP_SCHEME', 'API_URL', 'AUTH_URL'],
+				['APP_SCHEME', 'API_URL', 'AUTH_URL'],
+				true,
+			),
+		},
 		variant: 'expo',
 		app: { path: 'apps/app' },
 		dependencies: [
@@ -169,6 +183,13 @@ describe('an app that depends on mail, locally', () => {
 			id: 'App',
 			variant: 'expo',
 			app: { path: 'apps/app' },
+			environment: {
+				client: environmentReads(
+					['MAILER_INBOX_URL'],
+					['MAILER_INBOX_URL'],
+					true,
+				),
+			},
 			dependencies: [{ target: 'Mailer', kind: 'email' }],
 			provides: ['APP_SCHEME'],
 		},
@@ -177,6 +198,13 @@ describe('an app that depends on mail, locally', () => {
 			id: 'Web',
 			variant: 'static',
 			app: { path: 'apps/web' },
+			environment: {
+				client: environmentReads(
+					['MAILER_INBOX_URL'],
+					['MAILER_INBOX_URL'],
+					true,
+				),
+			},
 			dependencies: [{ target: 'Mailer', kind: 'email' }],
 			provides: ['WEB_URL'],
 		},

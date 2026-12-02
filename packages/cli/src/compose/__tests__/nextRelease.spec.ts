@@ -9,7 +9,7 @@ import {
 	NEXT_DEPLOYMENT_ID_KEY,
 } from '../../deploy/nextRelease';
 import { TEST_CREDENTIALS } from '../../reconcile/__tests__/__helpers__/credentials';
-import { processEnvKeys } from '../../reconcile/apps';
+import { processServerEnvironment } from '../../reconcile/apps';
 import { isStackKey } from '../../secrets/stackKeys';
 import { initStageSecrets } from '../../secrets/storage';
 import type { StageSecrets } from '../../secrets/types';
@@ -150,8 +150,8 @@ describe("a Next site's release on a deployed stage", () => {
 	it('is a stack key, which no process is handed as the stage’s own', () => {
 		expect(isStackKey(NEXT_ACTIONS_KEY)).toBe(true);
 		expect(
-			processEnvKeys(manifest, { app: 'api' }, [NEXT_ACTIONS_KEY, 'STRIPE']),
-		).not.toContain(NEXT_ACTIONS_KEY);
+			Object.keys(processServerEnvironment(manifest, { app: 'api' })),
+		).not.toHaveProperty(NEXT_ACTIONS_KEY);
 	});
 
 	it('differs between stages', () => {

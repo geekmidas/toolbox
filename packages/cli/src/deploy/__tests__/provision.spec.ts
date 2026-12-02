@@ -1,3 +1,4 @@
+import { mapsEnvironment } from '@geekmidas/manifest';
 /**
  * `gkm provision`: a stage's providers on their own — the deploy's first
  * step, with nothing built or released — the local stage included, for the
@@ -128,6 +129,11 @@ const CONSTRUCTS = `
 const edge = { target: 'Maps', kind: 'maps' };
 export const maps = {
 	id: 'Maps',
+	environment: (reader) => reader.relation === 'caller'
+		? reader.side === 'server'
+			? (${JSON.stringify(mapsEnvironment('Maps', { construct: 'Geocode', side: 'server', relation: 'caller' }))})
+			: (${JSON.stringify(mapsEnvironment('Maps', { construct: 'Web', side: 'client', relation: 'caller' }))})
+		: {},
 	declare: () => [{
 		kind: 'maps',
 		id: 'Maps',
@@ -137,6 +143,7 @@ export const maps = {
 };
 export const uploads = {
 	id: 'Uploads',
+	environment: () => ({}),
 	declare: () => [{
 		kind: 'objects',
 		id: 'Uploads',
@@ -145,7 +152,8 @@ export const uploads = {
 };
 export const geocode = {
 	id: 'Geocode',
-	declare: () => [{
+environment: () => ({}),
+declare: () => [{
 		kind: 'function',
 		id: 'Geocode',
 		handler: 'src/geocode.ts#handler',
@@ -154,7 +162,8 @@ export const geocode = {
 };
 export const web = {
 	id: 'Web',
-	declare: () => [{
+environment: () => ({}),
+declare: () => [{
 		kind: 'site',
 		id: 'Web',
 		variant: 'static',
@@ -275,12 +284,19 @@ describe('gkm provision, on the local stage', { timeout: 30_000 }, () => {
 				id: 'Web',
 				variant: 'static',
 				app: { path: 'apps/web' },
+				environment: {
+					client: mapsEnvironment('Maps', {
+						construct: 'Web',
+						side: 'client',
+						relation: 'caller',
+					}),
+				},
 				dependencies: [{ target: 'Maps', kind: 'maps' }],
 			},
 		} as unknown as ConstructManifest;
 
 		expect(
-			processEnv(manifest, { app: 'web' }, secrets, {}).MAPS_BROWSER_KEY,
+			processEnv(manifest, { app: 'web' }, secrets, {}).VITE_MAPS_BROWSER_KEY,
 		).toBe(secrets.MAPS_BROWSER_KEY_WEB);
 	});
 

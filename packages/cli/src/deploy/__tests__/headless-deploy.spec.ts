@@ -1058,6 +1058,7 @@ export const echo = assets
           : { issues: [{ message: 'required', path: ['apiKey'] }] },
     },
   },
+  environment: () => ({}),
   declare: () => [
     {
       kind: 'external-api',
@@ -1106,6 +1107,7 @@ export const echo = assets
 				join(root, 'src', 'constructs', 'database.ts'),
 				`export const Orders = {
   id: 'Orders',
+  environment: () => ({}),
   declare: () => [{ kind: 'database', id: 'Orders', provides: ['ORDERS_URL'] }],
 };
 `,
@@ -1149,10 +1151,12 @@ export const echo = assets
 				join(root, 'src', 'constructs', 'services.ts'),
 				`export const Uploads = {
   id: 'Uploads',
+  environment: () => ({}),
   declare: () => [{ kind: 'objects', id: 'Uploads', provides: ['UPLOADS_CONNECTION_STRING'] }],
 };
 export const Mail = {
   id: 'Mail',
+  environment: () => ({}),
   declare: () => [{ kind: 'email', id: 'Mail', provides: ['MAIL_URL', 'MAIL_FROM'] }],
 };
 `,

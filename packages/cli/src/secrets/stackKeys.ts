@@ -6,7 +6,7 @@
  * with.
  *
  * Nothing in an app reads them, so no process is handed one as "the stage's
- * own" (`processEnvKeys`) — the containers that do read them are given them
+ * own" (`processServerEnvironment`) — the containers that do read them are given them
  * by name.
  */
 

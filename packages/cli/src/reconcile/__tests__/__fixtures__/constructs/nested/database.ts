@@ -1,11 +1,13 @@
 /** A database and a tenant derived from it, found by the same single glob. */
 export const orders = {
 	id: 'Orders',
+	environment: () => ({}),
 	declare: () => [{ kind: 'database', id: 'Orders', provides: ['ORDERS_URL'] }],
 };
 
 export const auth = {
 	id: 'Auth',
+	environment: () => ({}),
 	declare: () => [
 		{
 			kind: 'database-schema',

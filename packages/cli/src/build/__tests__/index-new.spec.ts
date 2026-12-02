@@ -591,6 +591,7 @@ export default {
 				`
 export const auth = {
   id: 'Auth',
+  environment: () => ({}),
   declare: () => [
     {
       kind: 'rest-api',

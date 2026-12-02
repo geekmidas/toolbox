@@ -663,6 +663,7 @@ export const config = new EnvironmentParser(process.env)
 				join(root, 'apps', 'api', 'src', 'constructs', 'ledger.ts'),
 				`export const Ledger = {
   id: 'Ledger',
+  environment: () => ({}),
   declare: () => [
     { kind: 'database', id: 'Ledger', engine: 'postgres', schema: 'app', provides: [] },
   ],

@@ -79,7 +79,6 @@ export {
 	DERIVES_FROM,
 	isPublicDeclaration,
 	isWildcardSite,
-	PUBLIC,
 	TELEMETRY_KEYS,
 	WILDCARD_SUBDOMAIN,
 } from './declaration';
@@ -103,7 +102,6 @@ export {
 	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
-	reachesServerHalf,
 } from './derive';
 export {
 	bucketExpiry,

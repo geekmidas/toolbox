@@ -13,7 +13,7 @@ import { LocalSandbox } from '../../sandbox/local';
 import { initStageSecrets } from '../../secrets/storage';
 import { resolveFrontendBuildEnvironment } from '../../target/dokploy/env-resolver';
 import { derivedApps } from '../../workspace/derive';
-import { composeStack } from '../stack';
+import { composeStack, StageSecretMissing } from '../stack';
 
 async function loadKitchenSink() {
 	const cwd = resolve(import.meta.dirname, '../../../../../apps/kitchen-sink');
@@ -69,7 +69,12 @@ describe('Kitchen Sink environment', () => {
 				localCredentials: TEST_CREDENTIALS,
 				secrets: initStageSecrets(stage),
 			}),
-		).toThrow(StageValueMissing);
+		).toThrow(
+			expect.objectContaining({
+				constructor: StageSecretMissing,
+				key: 'MAPS_BROWSER_KEY_ADMIN',
+			}),
+		);
 	});
 
 	it('gives a Next site its server credential only at runtime (#349)', () => {

@@ -209,7 +209,6 @@ export function resolveFrontendBuildEnvironment(
 		site,
 		manifest,
 		(name) => resolveEnvVar(name, context),
-		{},
 		{ stage: context.stage },
 	);
 }

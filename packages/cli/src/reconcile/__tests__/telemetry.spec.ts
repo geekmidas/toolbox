@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
 	type ConstructManifest,
+	environmentReads,
 	publicEnvFor,
 	TELEMETRY_KEYS,
 } from '@geekmidas/manifest';
@@ -34,6 +35,7 @@ const used = {
 	Api: {
 		kind: 'rest-api',
 		id: 'Api',
+		environment: { server: environmentReads(TELEMETRY_KEYS, TELEMETRY_KEYS) },
 		path: 'apps/api',
 		endpoints: [],
 		telemetry: 'Telemetry',
@@ -64,6 +66,12 @@ const used = {
 	Web: {
 		kind: 'site',
 		id: 'Web',
+		environment: {
+			client: {
+				...environmentReads(['WEB_URL'], ['WEB_URL'], true),
+				...environmentReads(['API_URL'], ['API_URL'], true),
+			},
+		},
 		variant: 'next',
 		app: { path: 'apps/web' },
 		telemetry: 'Telemetry',
