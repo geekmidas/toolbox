@@ -1,5 +1,12 @@
 # @geekmidas/storage
 
+## 10.0.0-alpha.209
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.209
+
 ## 10.0.0-alpha.208
 
 ### Patch Changes

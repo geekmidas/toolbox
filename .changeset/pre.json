@@ -275,6 +275,7 @@
     "secrets-in-project-bucket",
     "secrets-manager-store",
     "secrets-pull-local",
+    "secrets-pull-profile",
     "secrets-store-adaptors",
     "seed-custom-secrets",
     "seed-drivers",
