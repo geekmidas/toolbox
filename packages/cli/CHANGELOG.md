@@ -1,5 +1,25 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.212
+
+### Patch Changes
+
+- 🔥 [`1443840`](https://github.com/geekmidas/toolbox/commit/14438401f06313a0a5eb39e205a417fd54f6c9d9) Thanks [@geekmidas](https://github.com/geekmidas)! - Refresh Alpine packages when building the Compose backup image. Remove the base image's unused `gosu` binary because the backup runner starts directly as the `postgres` user.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.212
+  - @geekmidas/constructs@10.0.0-alpha.212
+  - @geekmidas/db@10.0.0-alpha.212
+  - @geekmidas/edge@10.0.0-alpha.212
+  - @geekmidas/envkit@10.0.0-alpha.212
+  - @geekmidas/errors@10.0.0-alpha.212
+  - @geekmidas/logger@10.0.0-alpha.212
+  - @geekmidas/manifest@10.0.0-alpha.212
+  - @geekmidas/schema@10.0.0-alpha.212
+  - @geekmidas/services@10.0.0-alpha.212
+  - @geekmidas/storage@10.0.0-alpha.212
+  - @geekmidas/telescope@10.0.0-alpha.212
+
 ## 10.0.0-alpha.211
 
 ### Patch Changes

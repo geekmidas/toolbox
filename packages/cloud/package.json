@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/cloud",
-	"version": "10.0.0-alpha.211",
+	"version": "10.0.0-alpha.212",
 	"type": "module",
 	"files": [
 		"dist",

@@ -279,6 +279,7 @@
     "secrets-pull-local",
     "secrets-pull-profile",
     "secrets-store-adaptors",
+    "secure-compose-backup-image",
     "seed-custom-secrets",
     "seed-drivers",
     "seed-env",
