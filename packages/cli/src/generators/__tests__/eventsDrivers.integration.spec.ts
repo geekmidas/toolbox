@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import {
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -14,6 +15,7 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LOCALSTACK_URL, POSTGRES_PORT } from '../../../../testkit/test/ports';
 import { bundleServer } from '../../build/bundler';
+import { bundleChunksDir } from '../../build/native';
 import type { BuildContext } from '../../build/types';
 import type { EventsBackend } from '../../types';
 import { CronGenerator } from '../CronGenerator';
@@ -228,7 +230,15 @@ async function bundle(
 		plugins: [notInstalled(missing)],
 	});
 
-	return { bundle: outputPath, text: readFileSync(outputPath, 'utf8') };
+	// The entry and the chunks it loads: a driver may be in either.
+	const chunks = join(outputDir, 'dist', bundleChunksDir('server.mjs'));
+	const text = [
+		outputPath,
+		...readdirSync(chunks).map((chunk) => join(chunks, chunk)),
+	]
+		.map((file) => readFileSync(file, 'utf8'))
+		.join('\n');
+	return { bundle: outputPath, text };
 }
 
 /** Each broker module's own files, as the unminified bundle names them. */
@@ -267,16 +277,15 @@ describe('a bundled production server registers only its own broker', () => {
 		let dir: string;
 		let outputDir: string;
 		let server: string;
+		let text: string;
 
 		beforeAll(async () => {
 			dir = project();
 			outputDir = await generate(dir, 'pgboss');
-			server = (
-				await bundle(outputDir, [
-					...BROKER_MODULES.sns,
-					...BROKER_MODULES.rabbitmq,
-				])
-			).bundle;
+			({ bundle: server, text } = await bundle(outputDir, [
+				...BROKER_MODULES.sns,
+				...BROKER_MODULES.rabbitmq,
+			]));
 		}, 120_000);
 
 		afterAll(async () => {
@@ -293,7 +302,6 @@ describe('a bundled production server registers only its own broker', () => {
 			expect(app).toContain('registerEventsDriver(pgbossEventsDriver);');
 			expect(app).not.toMatch(/(sns|sqs|rabbitmq)EventsDriver/);
 
-			const text = readFileSync(server, 'utf8');
 			expect(bundled(text, 'pg-boss')).toBe(true);
 			expect(bundled(text, '@aws-sdk/client-sns')).toBe(false);
 			expect(bundled(text, '@aws-sdk/client-sqs')).toBe(false);

@@ -181,8 +181,12 @@
 		"peerDependencies": ">=4.21.2"
 	},
 	"@react-email/components": {
-		"dependencies": "~1.0.12",
-		"peerDependencies": ">=1.0.12"
+		"dependencies": "~1.0.12"
+	},
+	"@react-email/render": {
+		"dependencies": "~2.0.6",
+		"devDependencies": "~2.0.6",
+		"peerDependencies": ">=2.0.6"
 	},
 	"@standard-schema/spec": {
 		"dependencies": "~1.1.0",

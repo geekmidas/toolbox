@@ -71,8 +71,9 @@ RUN apk upgrade --no-cache && apk add --no-cache tini && rm -rf /usr/local/lib/n
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
 
-# The bundled server
+# The bundled server, and the chunks it loads as constructs need them
 COPY --from=builder --chown=hono:nodejs /app/apps/api/.gkm/server/dist/server.mjs ./
+COPY --from=builder --chown=hono:nodejs /app/apps/api/.gkm/server/dist/server.chunks ./server.chunks
 COPY --from=externals --chown=hono:nodejs /externals/node_modules ./node_modules
 
 ENV NODE_ENV=production

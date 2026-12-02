@@ -78,6 +78,7 @@ function rootConstructDependencies(
 		// The mailer's templates are React Email components, rendered on the
 		// auth server.
 		'@react-email/components': DEPENDENCY_VERSIONS['@react-email/components'],
+		'@react-email/render': DEPENDENCY_VERSIONS['@react-email/render'],
 		// …and typed against the workspace's React.
 		'@types/react': workspaceReactTypes(options),
 		// A mobile app signs in through Better Auth's Expo plugin, which the

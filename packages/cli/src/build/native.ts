@@ -17,6 +17,16 @@ export function externalsManifestName(outfile: string): string {
 }
 
 /**
+ * The directory beside a bundle holding the chunks its entry imports: what
+ * the bundle loads only when a construct needs it, each tree-shaken on its
+ * own. Named after the bundle, so the bundles sharing a `dist` keep theirs
+ * apart. `server.mjs` → `server.chunks`.
+ */
+export function bundleChunksDir(outfile: string): string {
+	return `${outfile.replace(/\.mjs$/, '')}.chunks`;
+}
+
+/**
  * Asked to leave a package out of the bundle, and nothing the app depends on
  * provides it: there is no version to install in the image.
  */

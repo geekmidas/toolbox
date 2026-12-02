@@ -4,7 +4,7 @@ import {
 	SpanStatusCode,
 	trace,
 } from '@opentelemetry/api';
-import { render } from '@react-email/components';
+import { render } from '@react-email/render';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { AUTO_SUBMITTED_HEADER, currentAutoSubmitted } from './autoSubmitted';
 import type {

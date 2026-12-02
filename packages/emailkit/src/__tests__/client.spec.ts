@@ -14,12 +14,12 @@ vi.mock('nodemailer', () => ({
 	},
 }));
 
-// Mock @react-email/components
-vi.mock('@react-email/components', () => ({
+// Mock @react-email/render
+vi.mock('@react-email/render', () => ({
 	render: vi.fn(),
 }));
 
-import { render } from '@react-email/components';
+import { render } from '@react-email/render';
 // Import mocked modules
 import nodemailer from 'nodemailer';
 

@@ -38,6 +38,9 @@ export const DEPENDENCY_VERSIONS = {
 	msw: '~2.15.0',
 	// The mailer's templates, rendered on the auth server.
 	'@react-email/components': '~1.0.12',
+	// What `@geekmidas/emailkit` renders them with — the version the
+	// components pin, so the two resolve to one copy.
+	'@react-email/render': '~2.0.6',
 	'@tanstack/react-query': '~5.104.0',
 	'@tanstack/react-router': '~1.170.40',
 	'@tanstack/react-start': '~1.168.59',

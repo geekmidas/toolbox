@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, parse, posix } from 'node:path';
 import { ESM_CJS_COMPAT_BANNER } from '../build/bundler';
-import { externalsManifestName } from '../build/native';
+import { bundleChunksDir, externalsManifestName } from '../build/native';
 import {
 	NEXT_ACTIONS_KEY,
 	NEXT_DEPLOYMENT_ID_KEY,
@@ -859,8 +859,8 @@ export function nextPrerenderManifest(appPath: string): string {
 /**
  * Generate a Dockerfile for a gkm backend: pruned, installed, and bundled by
  * `gkm build --provider server --production` inside the image. The runner is
- * `server.mjs` — plus the packages the bundle leaves out, which is none
- * unless it uses one with native code.
+ * `server.mjs` and its chunks — plus the packages the bundle leaves out, which
+ * is none unless it uses one with native code.
  * @internal Exported for testing
  */
 export function generateBackendDockerfile(
@@ -949,6 +949,8 @@ function gkmBundleDockerfile(
 	const shared = options.sharedDirectoryApp;
 	const dist = `${app}/.gkm/server${shared ? `/${shared}` : ''}/dist`;
 	const externals = externalsStages(dist, runner.bundle);
+	// Under its own name, not the runner's: the entry imports it by that.
+	const chunks = bundleChunksDir(runner.bundle);
 
 	return `# syntax=docker/dockerfile:1
 # ${runner.title}: a turbo-pruned slice, bundled by gkm build in the image
@@ -972,8 +974,9 @@ RUN ${NODE_RUNNER_WITHOUT_NPM}
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
 
-# The bundled ${runner.as.replace(/\.mjs$/, '')}
-COPY --from=builder --chown=hono:nodejs ${dist}/${runner.bundle} ./${runner.as === runner.bundle ? '' : runner.as}${externals.copy}
+# The bundled ${runner.as.replace(/\.mjs$/, '')}, and the chunks it loads as constructs need them
+COPY --from=builder --chown=hono:nodejs ${dist}/${runner.bundle} ./${runner.as === runner.bundle ? '' : runner.as}
+COPY --from=builder --chown=hono:nodejs ${dist}/${chunks} ./${chunks}${externals.copy}
 
 ENV NODE_ENV=production
 ENV PORT=${port}
