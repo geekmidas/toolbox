@@ -1,6 +1,7 @@
 import { StaticSite } from '@geekmidas/constructs/site';
 import { api } from './api.js';
 import { auth } from './auth.js';
+import { maps } from './maps.js';
 import { uploads } from './storage.js';
 import { telemetry } from './telemetry.js';
 
@@ -48,4 +49,4 @@ export const web = new StaticSite('Web', {
 export const admin = new StaticSite('Admin', {
 	path: 'apps/admin',
 	variant: 'next',
-}).dependsOn([api, auth]);
+}).dependsOn([api, auth, maps]);
