@@ -1361,6 +1361,9 @@ jobs:
 Pass the secrets your deployment uses by name. The workflow uses the stage’s
 GitHub environment for stage credentials.
 
+Set `prepare-script` when the deployment needs a workspace package build after
+install and before `gkm` builds or deploys the stage.
+
 Toolbox detects the package manager from the root lockfile. Set `package-manager`
 when there are multiple lockfiles. The default runner is `ubuntu-latest` and its
 Docker builds use the GitHub Actions BuildKit cache. Set `runner` to your

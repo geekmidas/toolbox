@@ -19,6 +19,9 @@ on:
         default: '26'
       package-manager:
         type: string
+      prepare-script:
+        description: Package script to run after install and before building or deploying
+        type: string
       skip-image-scan:
         type: boolean
         default: false
@@ -145,6 +148,12 @@ jobs:
           package-manager: ${{ inputs.package-manager }}
           skip-cache: ${{ inputs.skip-cache }}
 
+      - name: Prepare workspace
+        if: inputs.prepare-script != ''
+        env:
+          PREPARE_SCRIPT: ${{ inputs.prepare-script }}
+        run: project-run "$PREPARE_SCRIPT"
+
       # deploy.registry in gkm.config.ts: GitHub's registry with this
       # workflow's own token (the job's `packages` permission decides push
       # or pull), any other with the stage's REGISTRY_USERNAME variable and
@@ -261,6 +270,12 @@ jobs:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
           skip-cache: ${{ inputs.skip-cache }}
+
+      - name: Prepare workspace
+        if: inputs.prepare-script != ''
+        env:
+          PREPARE_SCRIPT: ${{ inputs.prepare-script }}
+        run: project-run "$PREPARE_SCRIPT"
 
       # The server's engine pulls with the login docker sends from here: it
       # holds none of its own.
@@ -425,6 +440,12 @@ jobs:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
           skip-cache: ${{ inputs.skip-cache }}
+
+      - name: Prepare workspace
+        if: inputs.prepare-script != ''
+        env:
+          PREPARE_SCRIPT: ${{ inputs.prepare-script }}
+        run: project-run "$PREPARE_SCRIPT"
 
       # The stage's secrets are kept in the encrypted .gkm/secrets/<stage>.json,
       # and each environment holds its key as GKM_SECRETS_KEY. .gkm/ is
