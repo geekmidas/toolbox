@@ -26,6 +26,24 @@ on:
         type: boolean
         default: false
 
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      DEPLOY_SSH_KEY:
+        required: false
+      DOKPLOY_API_TOKEN:
+        required: false
+      EXPO_TOKEN:
+        required: false
+      GKM_SECRETS_KEY:
+        required: false
+      GODADDY_API_TOKEN:
+        required: false
+      HOSTINGER_API_TOKEN:
+        required: false
+      REGISTRY_PASSWORD:
+        required: false
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'push' }}

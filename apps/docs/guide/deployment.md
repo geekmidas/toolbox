@@ -1354,8 +1354,12 @@ jobs:
     with:
       stage: ${{ inputs.stage }}
       ref: ${{ inputs.ref }}
-    secrets: inherit
+    secrets:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
 ```
+
+Pass the secrets your deployment uses by name. The workflow uses the stage’s
+GitHub environment for stage credentials.
 
 Toolbox detects the package manager from the root lockfile. Set `package-manager`
 when there are multiple lockfiles. The default runner is `ubuntu-latest` and its
