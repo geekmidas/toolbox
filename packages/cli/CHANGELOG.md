@@ -1,5 +1,25 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.210
+
+### Patch Changes
+
+- [#605](https://github.com/geekmidas/toolbox/pull/605) [`d407209`](https://github.com/geekmidas/toolbox/commit/d4072099899ad09fc684a1b47a7ff83cd6283d71) Thanks [@geekmidas](https://github.com/geekmidas)! - Scaffold thin callers for the Toolbox CI and deploy workflows. Toolbox detects the project's package manager, gates CI on lint, build, typecheck and tests, and plans and deploys stages from the same commit. Deploy uses Blacksmith's persistent builder on Blacksmith runners and GitHub Actions BuildKit caching on other runners. Toolbox provisions Trivy automatically on Linux and macOS, with independent opt-outs for caching and image scanning in the deployment workflow.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.210
+  - @geekmidas/constructs@10.0.0-alpha.210
+  - @geekmidas/db@10.0.0-alpha.210
+  - @geekmidas/edge@10.0.0-alpha.210
+  - @geekmidas/envkit@10.0.0-alpha.210
+  - @geekmidas/errors@10.0.0-alpha.210
+  - @geekmidas/logger@10.0.0-alpha.210
+  - @geekmidas/manifest@10.0.0-alpha.210
+  - @geekmidas/schema@10.0.0-alpha.210
+  - @geekmidas/services@10.0.0-alpha.210
+  - @geekmidas/storage@10.0.0-alpha.210
+  - @geekmidas/telescope@10.0.0-alpha.210
+
 ## 10.0.0-alpha.209
 
 ### Patch Changes

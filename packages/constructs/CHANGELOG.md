@@ -1,5 +1,27 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.210
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/audit@10.0.0-alpha.210
+  - @geekmidas/auth@10.0.0-alpha.210
+  - @geekmidas/cache@10.0.0-alpha.210
+  - @geekmidas/db@10.0.0-alpha.210
+  - @geekmidas/emailkit@10.0.0-alpha.210
+  - @geekmidas/envkit@10.0.0-alpha.210
+  - @geekmidas/errors@10.0.0-alpha.210
+  - @geekmidas/events@10.0.0-alpha.210
+  - @geekmidas/logger@10.0.0-alpha.210
+  - @geekmidas/manifest@10.0.0-alpha.210
+  - @geekmidas/rate-limit@10.0.0-alpha.210
+  - @geekmidas/schema@10.0.0-alpha.210
+  - @geekmidas/services@10.0.0-alpha.210
+  - @geekmidas/storage@10.0.0-alpha.210
+  - @geekmidas/telescope@10.0.0-alpha.210
+  - @geekmidas/testkit@10.0.0-alpha.210
+
 ## 10.0.0-alpha.209
 
 ### Patch Changes
