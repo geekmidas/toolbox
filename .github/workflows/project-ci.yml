@@ -1,0 +1,149 @@
+name: Toolbox project CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        type: string
+        default: '26'
+      runner:
+        type: string
+        default: ubuntu-latest
+      build-runner:
+        type: string
+        default: ''
+      build-outputs:
+        description: Repository-relative directory of generated files needed by typecheck and tests
+        type: string
+        default: ''
+      shards:
+        description: Number of jobs that split the root Vitest suite
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+env:
+  GKM_AUTO_SETUP: '1'
+
+jobs:
+  matrix:
+    name: Plan test shards
+    runs-on: ${{ inputs.runner }}
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - id: plan
+        shell: bash
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          if [[ ! "$SHARDS" =~ ^([1-9][0-9]{0,2})$ ]] || (( SHARDS > 256 )); then
+            echo "shards must be a whole number from 1 to 256" >&2
+            exit 1
+          fi
+          echo "shards=$(jq -cn --argjson count "$SHARDS" '[range(1; $count + 1)]')" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    runs-on: ${{ inputs.build-runner || inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Archive generated files
+        if: inputs.build-outputs != ''
+        env:
+          BUILD_OUTPUTS: ${{ inputs.build-outputs }}
+        run: tar -czf "$RUNNER_TEMP/toolbox-ci-build.tar.gz" -- "$BUILD_OUTPUTS"
+      - uses: actions/upload-artifact@v4
+        if: inputs.build-outputs != ''
+        with:
+          name: toolbox-ci-build
+          path: ${{ runner.temp }}/toolbox-ci-build.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  typecheck:
+    name: Typecheck
+    needs: build
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        if: inputs.build-outputs != ''
+        with:
+          name: toolbox-ci-build
+          path: ${{ runner.temp }}
+      - if: inputs.build-outputs != ''
+        run: tar -xzf "$RUNNER_TEMP/toolbox-ci-build.tar.gz"
+      - run: pnpm exec gkm test --prepare
+      - run: pnpm run typecheck
+
+  test:
+    name: Test (${{ matrix.shard }}/${{ inputs.shards }})
+    needs: [build, matrix]
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.matrix.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        if: inputs.build-outputs != ''
+        with:
+          name: toolbox-ci-build
+          path: ${{ runner.temp }}
+      - if: inputs.build-outputs != ''
+        run: tar -xzf "$RUNNER_TEMP/toolbox-ci-build.tar.gz"
+      - name: Run tests
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          args=(--run)
+          if (( SHARDS > 1 )); then
+            args+=(--shard "$SHARD/$SHARDS")
+          fi
+          pnpm exec gkm test "${args[@]}"
+
+  passed:
+    name: CI passed
+    needs: [matrix, build, typecheck, test]
+    if: ${{ always() }}
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - name: Verify all jobs passed
+        shell: bash
+        env:
+          MATRIX: ${{ needs.matrix.result }}
+          BUILD: ${{ needs.build.result }}
+          TYPECHECK: ${{ needs.typecheck.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          if [[ "$MATRIX" != success || "$BUILD" != success || "$TYPECHECK" != success || "$TEST" != success ]]; then
+            printf 'Matrix: %s\nBuild: %s\nTypecheck: %s\nTest: %s\n' "$MATRIX" "$BUILD" "$TYPECHECK" "$TEST"
+            exit 1
+          fi

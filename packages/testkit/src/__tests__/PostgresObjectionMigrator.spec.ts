@@ -13,7 +13,7 @@ import {
 	it,
 	vi,
 } from 'vitest';
-import { createTestDatabase } from '../../test/helpers';
+import { createTestDatabase, testDatabaseName } from '../../test/helpers';
 import { POSTGRES_PORT } from '../../test/ports';
 import { PostgresObjectionMigrator } from '../PostgresObjectionMigrator';
 
@@ -36,7 +36,7 @@ describe('PostgresObjectionMigrator', () => {
 
 	beforeAll(async () => {
 		// Create a unique test database for each test run
-		testDbName = `test_postgres_objection_migrator_${Date.now()}`;
+		testDbName = testDatabaseName('test_objection_migrator');
 		cleanupDb = await createTestDatabase(testDbName);
 
 		// An ES module package of migrations, as an app in this repo has: knex
@@ -120,7 +120,7 @@ export function down(knex) {
 
 	describe('migrate method', () => {
 		it('should run migrations to latest', async () => {
-			const newDbName = `test_migrate_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_migrate');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			const knexInstance = knex({
@@ -172,7 +172,7 @@ export function down(knex) {
 		});
 
 		it('should handle no pending migrations', async () => {
-			const newDbName = `test_no_pending_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_no_pending');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			// First, create and migrate the database
@@ -216,7 +216,7 @@ export function down(knex) {
 		});
 
 		it('should handle migration errors', async () => {
-			const newDbName = `test_migration_error_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_migration_error');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			// Create a bad migration file
@@ -273,7 +273,7 @@ export function down(knex) {
 		});
 
 		it('should destroy knex connection after migration', async () => {
-			const newDbName = `test_destroy_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_destroy');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			const knexInstance = knex({
@@ -301,7 +301,7 @@ export function down(knex) {
 
 	describe('rollback method', () => {
 		it('should rollback last migration batch', async () => {
-			const newDbName = `test_rollback_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_rollback');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			// First, create and migrate the database
@@ -365,7 +365,7 @@ export function down(knex) {
 		});
 
 		it('should handle no migrations to rollback', async () => {
-			const newDbName = `test_no_rollback_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_no_rollback');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			// Create database without running migrations
@@ -411,7 +411,7 @@ export function down(knex) {
 		});
 
 		it('should handle rollback errors', async () => {
-			const newDbName = `test_rollback_error_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_rollback_error');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			const knexInstance = knex({
@@ -440,7 +440,7 @@ export function down(knex) {
 
 	describe('status method', () => {
 		it('should return migration status', async () => {
-			const newDbName = `test_status_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_status');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			// First, create and partially migrate the database
@@ -484,7 +484,7 @@ export function down(knex) {
 		});
 
 		it('should destroy connection after getting status', async () => {
-			const newDbName = `test_status_destroy_${Date.now()}`;
+			const newDbName = testDatabaseName('test_objection_status_destroy');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${newDbName}`;
 
 			const knexInstance = knex({
@@ -534,7 +534,7 @@ export function down(knex) {
 
 	describe('integration scenarios', () => {
 		it('should handle complete workflow with complex migrations', async () => {
-			const integrationDbName = `test_integration_${Date.now()}`;
+			const integrationDbName = testDatabaseName('test_objection_integration');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${integrationDbName}`;
 
 			const knexInstance = knex({
@@ -591,7 +591,7 @@ export function down(knex) {
 		});
 
 		it('should work with transaction-based tests', async () => {
-			const transactionDbName = `test_transaction_${Date.now()}`;
+			const transactionDbName = testDatabaseName('test_objection_transaction');
 			const uri = `postgresql://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/${transactionDbName}`;
 
 			const knexInstance = knex({

@@ -104,7 +104,7 @@ describe('testCommand', { timeout: 30_000 }, () => {
 	it('generates the stage in CI, and starts vitest with its credentials preloaded', async () => {
 		const running = testCommand({
 			autoSetup: true,
-			run: true,
+			shard: '2/4',
 			coverage: true,
 			ui: true,
 			pattern: 'users',
@@ -117,6 +117,8 @@ describe('testCommand', { timeout: 30_000 }, () => {
 			'vitest',
 			'run',
 			'--coverage',
+			'--shard',
+			'2/4',
 			'--ui',
 			'users',
 		]);

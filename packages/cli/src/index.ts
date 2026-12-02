@@ -474,6 +474,7 @@ program
 		'Stage to load secrets from (default: stages.local)',
 	)
 	.option('--run', 'Run tests once without watch mode')
+	.option('--shard <index/total>', 'Run one Vitest file shard')
 	.option('--watch', 'Enable watch mode')
 	.option('--coverage', 'Generate coverage report')
 	.option('--ui', 'Open Vitest UI')

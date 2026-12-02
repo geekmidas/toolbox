@@ -1040,6 +1040,31 @@ gkm whoami
 gkm logout
 ```
 
+### Sharding the test suite in CI
+
+Run `pnpm exec gkm test --run` from the workspace root. The root Vitest
+configuration discovers the project's apps and packages. To split those files
+across runners, pass a different `--shard <index/total>` on each runner. For
+example, `pnpm exec gkm test --run --shard 1/4` runs the first of four shards.
+Each runner prepares its own test stage.
+
+The Toolbox reusable workflow runs the consumer's `build` and `typecheck`
+scripts and builds the shard matrix from the supplied count. Pin the workflow
+to a Toolbox Git ref and use a CLI version that supports `--shard`.
+
+```yaml
+jobs:
+  ci:
+    uses: geekmidas/toolbox/.github/workflows/project-ci.yml@<release-ref>
+    with:
+      shards: 4
+      build-outputs: .gkm/client
+```
+
+Set `build-outputs` when typechecking and tests need a generated directory
+from the build. The workflow shares that directory with both jobs. The
+default shard count is one, which runs the whole suite in one job.
+
 ## Server Hooks
 
 Create custom middleware and routes with server hooks:
