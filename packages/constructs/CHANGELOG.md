@@ -1,5 +1,27 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.211
+
+### Patch Changes
+
+- Updated dependencies [[`bde1138`](https://github.com/geekmidas/toolbox/commit/bde1138735c29d571447d7dddcd6b41549c8c320)]:
+  - @geekmidas/emailkit@10.0.0-alpha.211
+  - @geekmidas/audit@10.0.0-alpha.211
+  - @geekmidas/auth@10.0.0-alpha.211
+  - @geekmidas/cache@10.0.0-alpha.211
+  - @geekmidas/db@10.0.0-alpha.211
+  - @geekmidas/envkit@10.0.0-alpha.211
+  - @geekmidas/errors@10.0.0-alpha.211
+  - @geekmidas/events@10.0.0-alpha.211
+  - @geekmidas/logger@10.0.0-alpha.211
+  - @geekmidas/manifest@10.0.0-alpha.211
+  - @geekmidas/rate-limit@10.0.0-alpha.211
+  - @geekmidas/schema@10.0.0-alpha.211
+  - @geekmidas/services@10.0.0-alpha.211
+  - @geekmidas/storage@10.0.0-alpha.211
+  - @geekmidas/telescope@10.0.0-alpha.211
+  - @geekmidas/testkit@10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ### Patch Changes
@@ -291,7 +313,6 @@ encryption })` — which stores, signs and delivers them as well as documenting
   A `Webhooks` construct is loaded with the app's other constructs, and its
   tenant is bound to the test's transaction even when the app does not export it
   on its own. Two seams are replaced, and nothing else:
-
   - ✨ `hooks.transport` sends through `fetch`, which MSW intercepts. The new `msw`
     fixture adds handlers for one test (`msw.use(http.post(url, …))`). A delivery
     nothing answers never leaves the process: it fails as a connection would,
@@ -330,7 +351,6 @@ encryption })` — which stores, signs and delivers them as well as documenting
 ### Minor Changes
 
 - [#580](https://github.com/geekmidas/toolbox/pull/580) [`3006562`](https://github.com/geekmidas/toolbox/commit/3006562840b0ec6239d0e8c4dbee31f2544e1b19) Thanks [@geekmidas](https://github.com/geekmidas)! - An endpoint documents its refusals, and can answer them as RFC 9457 problem details
-
   - **`.error(status, code, { description?, details? })`** on an endpoint, and
     on a branch (`api.session(…).error(401, 'SIGNED_OUT')`), declares a refusal.
     The OpenAPI document lists each status under `responses`. Its body is
@@ -373,7 +393,6 @@ description?)` on a builder adds one more. The document lists each tag once,
   fields an empty object lacks. Every body used to be documented as required.
 
 - [#580](https://github.com/geekmidas/toolbox/pull/580) [`3006562`](https://github.com/geekmidas/toolbox/commit/3006562840b0ec6239d0e8c4dbee31f2544e1b19) Thanks [@geekmidas](https://github.com/geekmidas)! - The OpenAPI document says which scopes an endpoint needs, and every way to call it
-
   - **Scopes.** `.authorizer('partners', { scopes: ['orders:write'] })` documents
     `security: [{ partners: ['orders:write'] }]`; before, scopes were always
     `[]`. A branch takes them too: `api.authorizer('partners', { scopes })`.
@@ -413,7 +432,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   `.responseType()` — repeatable. `content` is a schema (JSON) or a schema per
   content type (`{ 'application/json': Report, 'text/csv': z.string(),
 'application/pdf': binary() }`); `binary()` declares an opaque body.
-
   - **Document:** each status and content type appears under the operation's
     `responses`.
   - **Runtime:** a body answered with a declared status is checked against that
@@ -609,7 +627,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#559](https://github.com/geekmidas/toolbox/pull/559) [`dfbdd8d`](https://github.com/geekmidas/toolbox/commit/dfbdd8d844e0bb302ee7a7d5ea5744d7dc057bfb) Thanks [@geekmidas](https://github.com/geekmidas)! - `Maps`: a construct whose keys are restricted by what calls it, made by the deploy in a Google Cloud project
-
   - ✨ **`new Maps('Maps', { apis: ['maps', 'places'] })`** from `@geekmidas/constructs/maps`. `apis` is what the app calls — `maps`, `static-maps`, `places`, `geocoding`, `routes` — and every key is restricted to them.
   - **A key per kind of caller, read off the graph.** A server process that depends on it holds `MAPS_API_KEY` (`services.maps.apiKey`); a site `MAPS_BROWSER_KEY`, inlined under its bundle prefix; a mobile app `MAPS_ANDROID_KEY` and `MAPS_IOS_KEY`. Each caller is handed only its own (`mapsRolesFor`, `mapsCallers` in `@geekmidas/manifest`).
   - **`deploy.maps.<stage> = { provider: 'google', project?, android? }`.** Every deploy finds or creates the project, turns on the APIs, stops with `MapsBillingDisabled` when no billing account is linked (gkm never links one), and makes each key: the browser key restricted to the calling sites' hosts, the Android key to the `MobileApp`'s `android.package` and the stage's `android.sha1` certificates, the iOS key to its `ios.bundleIdentifier`. Restrictions follow the graph on every deploy; `--rotate-keys` rotates them like every provider's keys. A key the stage set by hand is used as it is.
@@ -641,7 +658,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#558](https://github.com/geekmidas/toolbox/pull/558) [`46bdbb3`](https://github.com/geekmidas/toolbox/commit/46bdbb36b1f6b7f42a5ac6f65addf7801895e36e) Thanks [@geekmidas](https://github.com/geekmidas)! - A `MobileApp` sets itself up on Google Play through `gkm deploy`
-
   - **`deploy.mobile.<stage>: { provider: 'google-play', developer }`.** Every deploy of the stage makes what EAS Submit needs to publish each `MobileApp` to Google Play: the Google Cloud project (`--project`, else `deploy.mobile.<stage>.project`, else `<workspace>-play`) with the Android Publisher API on, the service account, its grant on each app alone (permissions following every Play stage's track), the key EAS Submit uses, and the store listing from `store/play/` when it changed.
   - ✨ **The construct says how Play and EAS know it**: `new MobileApp('App', { path, android: { package }, eas: { projectId } })`. A Play stage whose app says neither stops with `MobileAppStoreIdentityMissing`.
   - 🔥 **The key is kept while it works.** A deploy issues one only when EAS submits with none of the account's live keys, or with `--rotate-keys`; it is proved on every app before the older keys are deleted from EAS and Google. One key serves every app.
@@ -868,7 +884,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   project (`SiteHostsEndpointMissing`). The endpoint value (`hosts: tenantHosts`)
   is still accepted, and declares the same thing, but a construct that imports
   an app's endpoint cannot load in an image pruned to another app.
-
   - 🔥 `WildcardSiteNeedsHosts` is removed from `@geekmidas/constructs/site`.
   - A wildcard site declares `<ID>_DOMAIN` and `<ID>_PROTECTED_SUBDOMAINS` with
     or without `hosts`, as every target already handed them.
@@ -1243,13 +1258,11 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
   | an API, a worker, any server process | the bucket's connection and the AWS key pair (unchanged)                                                                               | n/a: the plain edge is already the full one                                     |
   | a `StaticSite` or `MobileApp`        | `DOCUMENTS_SIGNED_ORIGIN` only, inlined as `<PREFIX>DOCUMENTS_SIGNED_ORIGIN` and in `GKM_IMAGE_ORIGINS`. No connection, no credentials | the connection and the AWS key pair for the server half, plus the signed origin |
-
   - **A site that only shows presigned links holds nothing that writes.** Before, the server half of a site with a plain edge to a bucket held `<T>_CONNECTION_STRING`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`, on every command (`gkm dev`, `test`, `exec`, compose). Now it holds the signed origin alone, and its `documents` client's methods throw `ObjectStorageReadOnly`, which names `.server`.
   - **`ObjectStorage.server`** is a `Declarable`, the same shape as `FileServer.server`, so only a frontend can depend on it. A frontend's edge to a construct's server half is recorded as `server: true` on the manifest's `Dependency`, and `reachesServerHalf()` in `@geekmidas/manifest` is the one rule every command derives a process's keys by.
   - ⬆️ **Upgrading:** a site whose server half uploads, presigns or reads through a plain edge to a bucket moves to `.dependsOn([documents.server])`. A backend's edges do not change.
 
 - [#426](https://github.com/geekmidas/toolbox/pull/426) [`abffb23`](https://github.com/geekmidas/toolbox/commit/abffb2309652bfd805e7d59b212e2df09b0a095c) Thanks [@geekmidas](https://github.com/geekmidas)! - Self-hosted telemetry: the parts that are the same on every stage move to the `Telemetry` construct, and two stages on one server no longer clash on the logs port.
-
   - 💥 **Breaking for `public` log UIs:** the host is the construct's label, `telemetry.<stage domain>` for `new Telemetry('Telemetry')`, instead of the hardcoded `logs.<stage domain>`. The next deploy plans the new DNS record and certificate. To keep the old host, set `subdomain: 'logs'`.
   - `Telemetry` takes `subdomain` (checked as one DNS label, `InvalidHostLabel`) and `image` (the OpenObserve image, verbatim, for both `gkm dev` and compose; defaults to the pinned one).
   - The telemetry label is claimed like an app's: an app, alias or wildcard tenant on it fails with `HostLabelTaken`, and a `protectedSubdomains` entry repeating it with `ProtectedSubdomainIsAnApp`.
@@ -1311,7 +1324,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   `subdomain`, so they follow per-stage domains, the local `*.localhost` names
   and the stage suffix (`www-test.shop.localhost`). The primary host stays
   canonical: `<ID>_URL`, client base URLs and OpenAPI servers are unchanged.
-
   - `hostLabels(declaration)` in `@geekmidas/manifest` is the one derivation
     of a construct's labels; `InvalidHostLabel`,
     `HostLabelBothAliasAndRedirect` and `WildcardSiteCannotHaveAliases` are
@@ -1365,7 +1377,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Patch Changes
 
 - [#414](https://github.com/geekmidas/toolbox/pull/414) [`b9c695e`](https://github.com/geekmidas/toolbox/commit/b9c695e202205157619ab437cfe78dbc8ae69543) Thanks [@geekmidas](https://github.com/geekmidas)! - One derivation for every manifest value:
-
   - **`publicValues()`** is the one walk of a site's or app's edges that every target makes. `publicEnvFor`, `imageOriginSources` and the AWS target's site build now read it instead of each walking the edges themselves.
   - **`PublicDeclaration`** is the base a site and a mobile app share, with `isPublicDeclaration()` to test for one.
   - **`provideKey` is no longer exported** from `@geekmidas/manifest`. Every provided key comes from `providedKeyFor(id, kind, role)`, which knows each kind's naming rule. Code that imported `provideKey` moves to `providedKeyFor`, or to `environmentCase` for a name that isn't a provided key.
@@ -1411,7 +1422,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   | ------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
   | an API, a worker, any server process | the bucket's connection, the AWS key pair, the file server's `ASSETS_URL` (unchanged)         | n/a: use the plain edge                                                   |
   | a `StaticSite` or `MobileApp`        | `ASSETS_URL` only, inlined into the bundle as `<PREFIX>ASSETS_URL`. No bucket, no credentials | the bucket and its credentials for the server half too, plus `ASSETS_URL` |
-
   - **The bundle gets the file server's address.** Before, the site's Dockerfile and compose build args had no file-server key, so a `next.config` reading it got `undefined`. Now they do on either edge, and the bucket's own connection is never inlined.
   - **A site that only shows the objects holds nothing that writes.** On a plain edge, a frontend's `assets` client serves (`url()`, `openUrl()`, `processedUrl()`). Its bucket methods throw `FileServerReadOnly`, which names `.server`.
   - ⬆️ **Upgrading:** `.server` used to point at the file server's surface. A site whose server half uploads or presigns through a plain edge moves to `.dependsOn([assets.server])`.
@@ -1617,7 +1627,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 - [#396](https://github.com/geekmidas/toolbox/pull/396) [`b01bd17`](https://github.com/geekmidas/toolbox/commit/b01bd17a6ae63513589b227d4fcf957e36f829f2) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: **Telemetry exports metrics.** Every process with a `Telemetry` edge now sends
   OTLP metrics to the same collector as its traces and logs — OpenObserve under
   `gkm dev` and `gkm compose`, or the stage's `otlp` endpoint:
-
   - `http.server.request.duration` (seconds, the semantic conventions' buckets),
     recorded by `honoTelemetryMiddleware`, the Lambda `telemetryMiddleware` and
     `OTelTelemetry`, by `http.request.method`, `http.route` (the matched route,
@@ -1675,7 +1684,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   on — `@aws-sdk/client-apigatewaymanagementapi`, `@aws-sdk/client-dynamodb` and
   `electrodb` — directly. They are needed only by a project that serves a surface
   from API Gateway, and stay optional peers of the package as a whole.
-
   - The connection table is an ElectroDB entity. `DynamoConnectionTable` and
     `ApiGatewaySink` take their clients in the constructor; `create()` builds
     them from connection details.
@@ -1718,7 +1726,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   AWS had to keep a hand-written API Gateway WebSocket API next to it, with its
   own `$connect`/`$disconnect` Lambdas and its own `postToConnection` publisher.
   The same surface now deploys to both targets, unchanged.
-
   - **`AmazonApiGatewayWebSocket`** (`@geekmidas/constructs/aws`) is the API
     Gateway adaptor over the surface's `WebSocketCore`. `$connect` checks the
     Origin and calls `connect()`, and a refusal answers with its status.
@@ -1780,7 +1787,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 - [#389](https://github.com/geekmidas/toolbox/pull/389) [`d7cdb04`](https://github.com/geekmidas/toolbox/commit/d7cdb04aa9d88991140770b363415b193d2abee2) Thanks [@geekmidas](https://github.com/geekmidas)! - The API Gateway WebSocket adaptor imports `OptionalPeerMissing` from where it now lives, so `@geekmidas/constructs` builds again.
 
 - 🐛 [#384](https://github.com/geekmidas/toolbox/pull/384) [`66e2a01`](https://github.com/geekmidas/toolbox/commit/66e2a010081a266441770f0a6fb70eb885f7f647) Thanks [@geekmidas](https://github.com/geekmidas)! - Optional peers are imported only by the entry that needs them, and alpha ranges no longer resolve to the stray `10.0.0` (#371)
-
   - 🐛 **The alpha line stays on the alpha line.** `@geekmidas/*@10.0.0`, published by mistake from the v9 branch, outranks every `10.0.0-alpha.N`, so `~10.0.0-alpha.N` and `^10.0.0-alpha.N` resolved to it, deprecated or not. A prerelease now names its `@geekmidas` siblings as `>=10.0.0-alpha.N <10.0.0` in the published manifest, `gkm init` writes the same range, and `gkm upgrade` moves a project's `~`/`^` alpha ranges to it.
   - **A release can't leave the wrong branch.** The publish step refuses a version that is not a prerelease while the packages are in prerelease mode, and a version outside the major a `vN` branch is named for.
   - **`@geekmidas/constructs`**: `./aws`, `./crons`, `./endpoints`, `./subscribers`, `./worker`, `./websocket-api`, `./database/kysely`, `./cache`, `./email` and `./testing` no longer import `@geekmidas/audit`, `@geekmidas/db`, `@geekmidas/cache`, `@geekmidas/emailkit`, `@geekmidas/storage`, `hono`, `ws`, `ioredis`, `better-auth` or the AWS SNS/SQS SDKs when they load. Each is loaded when the construct that uses it runs, and a missing one throws `OptionalPeerMissing` naming the package to install. SNS push subscribers verify messages through `@geekmidas/events/sns/message`, which needs no AWS SDK.
@@ -1813,7 +1819,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#385](https://github.com/geekmidas/toolbox/pull/385) [`15f845f`](https://github.com/geekmidas/toolbox/commit/15f845f06dfc95726bf4e78226418d1246057f10) Thanks [@geekmidas](https://github.com/geekmidas)! - A `WebSocketApi` has a test harness: `route.request()`, a recording publisher, and an MSW adaptor
-
   - **`route.request()`** runs a route's handler through the surface's core,
     with no server or socket, as `endpoint.request()` runs an endpoint.
     `connect.request({ connectionId?, headers?, query?, session?, services? })`
@@ -2106,7 +2111,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#356](https://github.com/geekmidas/toolbox/pull/356) [`e37a723`](https://github.com/geekmidas/toolbox/commit/e37a72350a295750bfb28c2f0704223a5052a87a) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: A `WebSocketApi` can speak flat frames — `frame: { discriminator: 'type' }` — and trusts its own origin
-
   - **`frame: { discriminator }`** makes the surface's frames flat both ways: outbound `{ [discriminator]: action, ...data }` (data still checked by the action's schema first), inbound routed on the same key with every other field as the body, and `$error` replies in the same shape. Absent, frames stay `{ action, data }`. `send(ids, action, data)` is typed the same in both modes, and `realtime.frame` exposes the shape for a client to decode by.
   - **Refused when the surface is built:** with a discriminator, a message schema that isn't an object throws `WebSocketMessageNotAnObject`, and one that declares the discriminator field throws `WebSocketMessageDeclaresDiscriminator`. A surface without `messages` checks at send time (`WebSocketDataNotAnObject`, `WebSocketDataHasDiscriminator`).
   - **The surface trusts the origin of its own address** (`<ID>_URL`), as well as `<ID>_TRUSTED_ORIGINS`: React Native's `WebSocket` sends the socket's own origin (`https://` for `wss://`) as `Origin`, which was refused with 403.
@@ -2234,7 +2238,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 - [#348](https://github.com/geekmidas/toolbox/pull/348) [`d0ea869`](https://github.com/geekmidas/toolbox/commit/d0ea8696743eab05747315ba622eec4e2754ad5b) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: An inbox no longer answers its own replies, and it deploys through SST
 
   **Reply loops.** Without this, a handler that replies to mail can end up answering its own replies, through a forged `From:` or someone's out-of-office. It now follows RFC 3834:
-
   - Mail sent while an inbox handler runs is marked `Auto-Submitted: auto-replied`.
   - Mail that arrives with `Auto-Submitted` set to anything but `no` is dropped before the handler sees it.
   - `worker.inbox(inbox).automated()` hands that mail to the handler instead.
@@ -2242,7 +2245,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   emailkit exports `autoReplying`, `isAutoSubmitted` and `AUTO_SUBMITTED_HEADER`. testkit's `Email` now has `headers`.
 
   **SST.** An app with an inbox deploys through `gkm deploy --target sst`:
-
   - The `ses` provider creates the bucket, topic, rule and DNS records, as on compose.
   - `gkm deploy` hands `sst deploy` the inbox's values from the stage's secrets.
   - `fromManifest` references the provider's topic instead of creating one, and subscribes the inbox's Lambda to it.
@@ -2301,7 +2303,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   `worker.inbox(inbox).handle(({ messages }) => …)` is handed each message,
   parsed, with its envelope recipient taken apart (`subdomain`, `tag`) and the
   provider's verdicts. Routing is by the envelope, never `From:`/`To:`.
-
   - One receiver for every local path: Mailpit's webhook calls the worker's
     `/__gkm/inbox` route under `gkm dev` and a local compose stack, and
     `mailbox.receive({ to, from, … })` / `mailbox.receive({ to, raw })` in a
@@ -2386,7 +2387,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - 🔥 [#338](https://github.com/geekmidas/toolbox/pull/338) [`7feb207`](https://github.com/geekmidas/toolbox/commit/7feb20741487a09863fe6ee221b7a0b21c9eee8e) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: One manifest for every command: discovery nests every handler, `.calls()` is removed
-
   - **Discovery writes the whole application.** Every endpoint is nested in its surface, every WebSocket route in its socket (`routes`), every cron and function as its own node, and every queue consumer and subscriber where it runs — each with the edges its `.dependsOn([...])` declares, and `owner` naming the `Worker` that runs it. `gkm dev`, `gkm exec`, `gkm test`, `gkm build` and every deploy read the same graph. Before, a surface's endpoints reached the manifest only in a `gkm build --provider aws`, and every other command carried their edges beside it in a side map only some readers saw. So locally a bucket an endpoint used had no caller, and a phone was handed `localhost` links to it (#337).
   - **A handler is its source** — `apps/api/endpoints/users.ts#createUser` — until a build that generates one handler per function points it at the generated entry. That is the only thing a build changes in the manifest (`withHandlers`, replacing `withRoutes`).
   - 🔥 **`.calls()` is removed** from `RestApi`, `WebSocketApi` and `Worker`. A handler's `.dependsOn([...])` is the edge, and also hands it the client; a worker's process reaches the edges of everything it owns.
@@ -2463,7 +2463,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Patch Changes
 
 - [#322](https://github.com/geekmidas/toolbox/pull/322) [`cc75544`](https://github.com/geekmidas/toolbox/commit/cc7554418fe7d1f8aad5f5d7e681a33b166ba9e7) Thanks [@geekmidas](https://github.com/geekmidas)! - A site on every subdomain in `gkm dev` and `gkm test`: `*.<project>.localhost`
-
   - The dev edge refuses every protected label (each app's own, and the
     workspace's `protectedSubdomains`) before the wildcard site sees it, and
     asks the site's `hosts` endpoint about every other host. A slug that is not
@@ -2706,7 +2705,7 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
     .route("chat.say")
     .body(z.object({ text: z.string() }))
     .handle(async ({ body, connection, sockets }) =>
-      sockets.broadcast("chat.said", { from: connection.id, text: body.text })
+      sockets.broadcast("chat.said", { from: connection.id, text: body.text }),
     );
 
   // anywhere else
@@ -2714,7 +2713,7 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
     .post("/announcements")
     .dependsOn([realtime])
     .handle(({ services }) =>
-      services.realtime.broadcast("announcement", { text: "…" })
+      services.realtime.broadcast("announcement", { text: "…" }),
     );
   ```
 
@@ -2783,7 +2782,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `amazonaws.com` host, with its open paths public on the bucket itself. The
   deploy now serves each file server through CloudFront on
   `<fileserver>.<domain>`, and that is its URL:
-
   - an ACM certificate (us-east-1) for the name, validated by a CNAME written
     through the root domain's DNS provider in `dns` and kept for renewals; a
     domain nothing writes prints the record and stops with
@@ -2816,7 +2814,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `cache: 'immutable'` is kept in the bucket under `.gkm-derived/` and answered
   from there next time; `services.assets.processedUrl(processor, params, key)`
   addresses it.
-
   - **Manifest:** `FileServerDeclaration.processors`, nested — discovery puts
     each one there with its source as its handler, and a build replaces it with
     the generated one.
@@ -2842,7 +2839,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `EdgeRouteConflict`.
 
 - [#285](https://github.com/geekmidas/toolbox/pull/285) [`92ba72c`](https://github.com/geekmidas/toolbox/commit/92ba72c3de6a5d65e1f699f5cb66b61eadb5f875) Thanks [@geekmidas](https://github.com/geekmidas)! - File server processors: kept results expire, `gkm dev` runs them, telemetry, Dokploy
-
   - **Kept results expire.** A file server with processors puts an expiry on its
     bucket's `.gkm-derived/` prefix — 30 days, or `derived: { days }` on the
     file server — through the same lifecycle rules as `expire`, on S3 and MinIO.
@@ -2906,7 +2902,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `x-amz-sns-subscription-arn` header names another subscription is refused
   (defence in depth: SNS does not sign its headers). Against an emulator nothing
   changes: the server still subscribes itself.
-
   - `@geekmidas/events/sns`: `reconcileHttpSubscriptions(connection, { endpoints,
 ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
     `{ subscriptions, pending, removed }`. ARNs are answered while still pending
@@ -2931,7 +2926,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   `events` (the same objects with their `object.created` / `object.deleted`
   type). It compiles down to a topic subscriber, so it runs through the same
   Lambda, SNS push, polled and test adaptors.
-
   - `@geekmidas/storage/events` reads an S3 or MinIO notification body into
     object messages (`toObjectEvents`): it decodes form-encoded keys, reads
     `s3:TestEvent` as no event, and throws `ObjectNotificationMalformed` on
@@ -3111,7 +3105,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   several types says which one this upload is with `contentType`. A type outside
   `accept` is refused with a 415. Options that could never be honoured fail when
   the module loads.
-
   - `@geekmidas/storage`: `StorageClient.getUploadPost({ key, maxSize, contentType?, expiresIn? })`,
     a presigned POST whose policy limits size and type.
   - `@geekmidas/schema`: a Standard Schema that implements Standard JSON Schema
@@ -3154,7 +3147,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   The only way to run PostGIS used to be a `postgis/postgis` pin in the
   project's `docker-compose.yml`. That covered local dev for the whole project and
   no deployed stage.
-
   - **`image`** replaces `postgres:<version>` wherever a target runs a container.
     It's `version` or `image`, never both: the options are a discriminated union,
     because the image's tag already says the major. It's used as written, and it's
@@ -3340,7 +3332,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   A store build runs on EAS's machines, outside gkm, so until now a deployed
   stage's API and auth URLs had to be copied into EAS by hand.
-
   - `gkm eas:sync --stage <stage>` writes the stage's `build.<stage>` profile
     (EAS environment and channel) and `submit.<stage>.android` profile (Play
     track and release status) into the app's `eas.json`. Every other field is
@@ -3433,7 +3424,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   When `auth.getSession()` verifies a session on a surface with `.auth(…)`, the
   request is identified:
-
   - **Context:** `serviceContext.getUser()` returns `{ id, sessionId }` for the rest
     of the request, across every `await`, and never in another request.
   - **Logs:** the request's logger is rebound with `userId` and `sessionId`. Every
@@ -3605,7 +3595,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Minor Changes
 
 - [#237](https://github.com/geekmidas/toolbox/pull/237) [`add2c78`](https://github.com/geekmidas/toolbox/commit/add2c7839a574808b5b531eb992d7ac1970f7e3c) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: A `Credential` gets a test value from `test/fakes/<id>.ts`, and `gkm test` names one that has none
-
   - **`fake.credential(value)`** (from `@geekmidas/constructs/credential`, and `/external-api` beside `fake.app`/`fake.image`), default-exported from `test/fakes/<id>.ts` — the folder an `ExternalApi`'s fake lives in — is the credential's `<ID>_CREDENTIALS` on the test stage and under `gkm dev --fake`. `fake.credential<typeof construct>(…)` checks it against the schema's input. A test stage set up fresh (CI's auto-setup) stores no third party's credentials, so a feature test resolving such a credential failed with a `ZodError` in the handler that first asked.
   - **`gkm test` (and `--prepare`, and the Vitest global setup) refuses a credential with neither a fake nor a stored value** before any test runs: `CredentialHasNoTestValue`, naming the key and the fake file to create. A stored value is still used when there is no fake, and a fake wins over one, as an external API's does.
   - **A credential's value survives the sniffed-env filter** in `gkm test`, since it is read inside the construct where no walk of the app sees it.
@@ -3614,7 +3603,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - 🐛 [#237](https://github.com/geekmidas/toolbox/pull/237) [`add2c78`](https://github.com/geekmidas/toolbox/commit/add2c7839a574808b5b531eb992d7ac1970f7e3c) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: An endpoint over its `.rateLimit()` answers 429 with `Retry-After`, not 500
-
   - **`TooManyRequestsError` is `@geekmidas/errors`' 429.** The limiter's own error carried `statusCode = 429` but was not an `HttpError`, so every adaptor's `wrapError` turned it into a 500 "Internal Server Error". `@geekmidas/rate-limit` now throws (and re-exports) the errors package's class, carrying `Retry-After` — the seconds until the window resets — and the `X-RateLimit-Limit`/`-Remaining`/`-Reset` headers.
   - **An `HttpError` says which headers its response carries** (`headers`, set by an option on `HttpError` and by `TooManyRequestsError`'s `retryAfter`), and the Hono and API Gateway adaptors set them on the error response.
   - **Every adaptor checks the limit**: API Gateway Lambdas and `TestEndpointAdaptor` ignored `.rateLimit()`; they now check it after authorization, as Hono does, and put `X-RateLimit-*` on a success.
@@ -4002,7 +3990,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   fails to compile for want of it.
 
   What they type:
-
   - `ExternalApi`'s `url` map (`ExternalApiUrl`): keys are the local and
     deployed stages plus `default`.
   - A seed's second argument, `SeedContext` (now exported from
@@ -4038,7 +4025,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - 🐛 [#218](https://github.com/geekmidas/toolbox/pull/218) [`8bcea8e`](https://github.com/geekmidas/toolbox/commit/8bcea8eb2a8c6f70210e9b77236f3f72aef50ae8) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: A feature test's session checks keep each browser's address again
-
   - **In-process requests present a loopback peer.** `featureTest` hands each request to a surface's or auth server's Hono app with no socket, so the auth server, which only believes `x-gkm-client-ip` from an internal caller, dropped it, and every session check in every test counted against one `rateLimit` row. Two checks in one test raced to insert it, and one aborted the test's transaction. Tests running at the same time queued on each other's uncommitted rows until they timed out. `featureTest` and `createMswHandlers` now dispatch with the bindings `@hono/node-server` gives a request from this machine (`incoming.socket.remoteAddress = '127.0.0.1'`), exported as `inProcessBindings()` from `@geekmidas/constructs/testing`. The browser's `x-forwarded-for` still marks its own requests as outside traffic, and the API's session check passes that address on as `x-gkm-client-ip`, intact. A request with no peer outside a test, such as on Lambda or Bun, is still not an internal caller.
   - **A failed statement in a test fails alone.** Outside a transaction, the bound test connection now wraps each statement in a savepoint. A duplicate key from two concurrent requests then fails only that insert, as it would deployed, instead of aborting everything after it in the test. Better Auth's rate limiter depends on this behaviour, so two parallel session checks from one browser in one test now succeed. Code that opens its own transaction behaves as before.
   - **`gkm setup --stage <deployed>`** names the stage it is provisioning (`Provisioning the 'prod' stage (dry run)...`). It no longer says it is setting up the local environment.
@@ -4088,7 +4074,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Minor Changes
 
 - 🐛 [#214](https://github.com/geekmidas/toolbox/pull/214) [`46f3d3d`](https://github.com/geekmidas/toolbox/commit/46f3d3d57682cae53ce315598fb9eeb6c3df8f2a) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: An API's session check joins the request's trace, and queries carry their `traceparent`
-
   - ✨ **`@geekmidas/constructs`: the auth client's `getSession` is part of the caller's trace.** It writes the active trace context through the global propagator (unless a `fetch` instrumentation is listening, which writes the request's own CLIENT span — two `traceparent` headers would be read as none), and sends the client's address as **`x-gkm-client-ip`** instead of `x-forwarded-for`. A forwarding header made the auth server treat the call as outside traffic and start a new, linked trace; without one the call passes the internal-caller rule and the auth server's `get-session` span is the child of the API's call. **Visible change:** the auth server no longer receives `x-forwarded-for` from an API's session check.
   - ✨ **`@geekmidas/constructs`: `BetterAuth` reads `x-gkm-client-ip` first** — `advanced.ipAddress.ipAddressHeaders` is `['x-gkm-client-ip', ...]` followed by the app's own list, or `x-forwarded-for` — so `/get-session` is still rate-limited per client. Its server drops the header from any request that is not an internal caller's (no `Origin`, no forwarding header, a loopback or private peer), so it cannot be spoofed where no gkm edge stands in front. New export `withTrustedClientIp`.
   - **`@geekmidas/constructs`: query tags carry `traceparent`.** Inside a trace, each query's sqlcommenter tag ends in `traceparent='00-<trace id>-<span id>-<flags>'` — the query's own span — so `pg_stat_activity`, slow-query and `auto_explain` logs join to traces. Without an active span the tag is unchanged.
@@ -4485,7 +4470,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Minor Changes
 
 - [#191](https://github.com/geekmidas/toolbox/pull/191) [`5b5cc7b`](https://github.com/geekmidas/toolbox/commit/5b5cc7bf2141558b03418d4338de4f5ac6b4be6c) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: `.dependsOn([auth])` outside the auth app now yields an HTTP client, not the server
-
   - ✨ **`BetterAuth.service` is an `AuthClient`.** A handler's `services.auth` used to be the Better Auth server itself, built in whichever process asked: it read `AUTH_SECRET`, opened the auth tenant and wired the mailer, so an API that only checked sessions crashed wherever it was (rightly) not given the auth app's secret. It is now `{ api: { getSession({ headers }) } }`, which asks `GET <AUTH_URL><basePath>/get-session` with the request's `cookie`, `authorization` and `x-forwarded-for`, and answers Better Auth's `{ user, session }` or `null` (for a `null` body or a 401). A failure answer throws `SessionCheckFailed`; a server it cannot reach throws the new `AuthServerUnreachable`. `getSession` is the one call the client makes — other server `api` calls belong to the auth app.
   - **The server is only `auth.server()`**, which the auth app's generated entry calls, and which now also returns the better-auth instance as `auth`. Which one a process holds follows from how it reaches the construct, not from where it runs.
   - `verify()` — what a surface's `.auth(auth)` calls — is the same request, and also reads a 401 as signed out.
@@ -4791,7 +4775,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - [#177](https://github.com/geekmidas/toolbox/pull/177) [`7aece20`](https://github.com/geekmidas/toolbox/commit/7aece20749fef144a790a8f3077dc3de2055e0de) Thanks [@geekmidas](https://github.com/geekmidas)! - Production images: an auth server gets a server, a session reaches its endpoint, an HttpError keeps its status, and a site gets its URLs at build time
-
   - `gkm build --production` for a surface that serves itself — a `BetterAuth` server — now writes and bundles a server that listens on `PORT`, answers `/health` and drains on SIGTERM. It wrote only the dev entry, so its image had no bundle to run.
   - ⚡️ An endpoint built from a factory's `.session()` with no authorizer was handed `undefined` for its session in a production build, and its session under `gkm dev`. The optimized handlers now read the session whenever one is configured (`Endpoint.hasSession`).
   - An `HttpError` thrown by a handler or a session callback answered 500 from a production server; it now answers with its own status, as under `gkm dev`, without the stack.
@@ -4985,7 +4968,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 - [#139](https://github.com/geekmidas/toolbox/pull/139) [`6fb1ce4`](https://github.com/geekmidas/toolbox/commit/6fb1ce4406c4dc8517b65923190af169c2aa70a7) Thanks [@geekmidas](https://github.com/geekmidas)! - SNS topic subscribers start under `gkm dev` without `@middy/core`
 
   `SnsPushSubscriberAdaptor` handed each pushed notification to `AWSLambdaSubscriber`, which imports `@middy/core`. middy is an optional peer that only Lambda needs, so a project that doesn't deploy to Lambda didn't install it, and every SNS subscriber logged `Failed to set up subscriber` with `ERR_MODULE_NOT_FOUND`. The push adaptor now runs the subscriber directly, with the same parsing, services, database and error handling as the Lambda adaptor. middy stays in the Lambda wrapper only.
-
   - 💥 **Breaking (alpha):** `SnsPushSubscriberAdaptor` moved from `@geekmidas/constructs/aws` to `@geekmidas/constructs/subscribers`. Every other export of `/aws` loads middy.
   - A subscriber that fails to set up now logs the error's message, which names the missing module.
   - A subscriber whose output fails its `.output()` schema throws `SubscriberOutputInvalid` instead of a bare `Error`.
@@ -5141,7 +5123,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 - [#124](https://github.com/geekmidas/toolbox/pull/124) [`10ef53d`](https://github.com/geekmidas/toolbox/commit/10ef53d921d519afa62c773a6682581e19c06b1e) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: `Encryption` — a key that encrypts what the application stores
 
   `new Encryption('Pii')` gives a handler that `.dependsOn([pii])` `services.pii.encrypt`, `decrypt`, `index` (a blind index, so an encrypted column can still be looked up) and `reencrypt`. The app names no cipher: the construct provides one `PII_URL` whose scheme picks the backend.
-
   - **Locally and in tests**, an `aes256gcm://` keyring derived from the project and stage, like a secret — nothing to set.
   - **On a server stage**, a keyring generated into the stage's secrets on its first deploy and never replaced by a redeploy.
   - **On AWS**, envelope encryption under a KMS key that rotates yearly, and a KMS HMAC key for the index, each granted to exactly the functions that depend on the construct (`kms:GenerateDataKey`/`kms:Decrypt`, `kms:GenerateMac`). `@aws-sdk/client-kms` is an optional peer, loaded only for a `kms://` URL.
@@ -5195,7 +5176,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - 🐛 [#121](https://github.com/geekmidas/toolbox/pull/121) [`8dbf325`](https://github.com/geekmidas/toolbox/commit/8dbf325495de962ea5889459b31e2700dc4d6726) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: Each test's browser connects from its own address, and a session check carries the client's
-
   - ✨ **`Browser` has an `address`** — a fresh private one by default, or `new Browser({ address })` — sent as `x-forwarded-for` on its requests, the way a proxy in front of the app adds it. Each browser is a different person on a different connection. Without it every test was the same client to Better Auth (`127.0.0.1` in tests), so its rate limit counted every test in one row: concurrent tests queued on each other's uncommitted inserts into `rateLimit` until they ended — sign-ins refused and timeouts, more of them the bigger the suite. A request that sets the header itself keeps its own.
   - **A surface's session check forwards `x-forwarded-for`** with the session headers. Better Auth rate-limits `/get-session` too, by client; without the address every user's session check came from the surface itself — one shared bucket, so enough traffic from anyone turned session checks into 429s (`SessionCheckFailed`).
 
@@ -5395,7 +5375,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - [#107](https://github.com/geekmidas/toolbox/pull/107) [`5475a96`](https://github.com/geekmidas/toolbox/commit/5475a96d1d8ee0c99109c65cba76f7e269f42265) Thanks [@geekmidas](https://github.com/geekmidas)! - `ExternalApi` for third-party HTTP APIs, `<ID>_CREDENTIALS`, and `faker` and `signIn()` in feature tests
-
   - **`ExternalApi`** (`@geekmidas/constructs/external-api`) declares an API
     somebody else runs: a `url`, one string or one per stage name with a
     `default`, a `credentials` schema, and the `client` a handler is given. It
@@ -5461,7 +5440,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     - 🔥 **Removed:** `getAppNameFromCwd` and `getAppNameFromPackageJson`.
 
   **Moving an existing app:**
-
   - Rename every `<ID>_CREDENTIAL` secret to `<ID>_CREDENTIALS` and set it on
     each deployed stage: `gkm secrets:set STRIPE_CREDENTIALS '{…}' --stage production`.
   - A custom `secrets.store` provider renames `pull` to `read` and `push` to
@@ -5518,7 +5496,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 ### Patch Changes
 
 - ✨ [#103](https://github.com/geekmidas/toolbox/pull/103) [`95cef66`](https://github.com/geekmidas/toolbox/commit/95cef66e07893be917b5d560a06618c60504b94e) Thanks [@geekmidas](https://github.com/geekmidas)! - `MobileApp`: one scheme for every stage, and the app adds `expo()` itself
-
   - **One scheme.** A mobile app's scheme is the project's name (`shop`), or the
     one its construct gives, on every stage: local, test and deployed. It was
     suffixed locally (`shop-dev`). `appScheme` is gone from `@geekmidas/manifest`,
@@ -5537,7 +5514,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     checked. `gkm init` with Expo writes `expo()` into `constructs/auth.ts`.
 
   **Moving an existing app:**
-
   - ✨ add `import { expo } from '@better-auth/expo'` and `options: { plugins: [expo()] }`
     to the auth construct;
   - 🐛 install `@better-auth/expo` where that file resolves its imports;
@@ -5577,7 +5553,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 
   Like a `StaticSite`, its `.dependsOn()` is the single fact everything a mobile
   app otherwise writes down by hand is derived from:
-
   - **Shaped like `StaticSite`:** `path`, `port?`, `config?` and
     `variant?` (`'expo'`), plus `scheme?`. A mobile app is given a port in the
     same stable order, and `gkm exec` hands it to Expo as `RCT_METRO_PORT`.
@@ -5716,7 +5691,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   now, and nothing opens before it's used. `featureTest({ database })` is gone.
 
   **Moving an existing project:**
-
   - move the factory to `test/factories/database.ts` at the root, keeping its
     `createFactory(db)` export;
   - replace `createFactory(db)` with `await factories.get('database')`;
@@ -5884,7 +5858,6 @@ config)` take it, and `featureTest` passes it for every test transaction.
   runs.
 
   Found with it, in `@geekmidas/constructs`:
-
   - `api.database(db)` (and a function's or cron's `.database(db)`) wired the
     database's service but never recorded the edge, so nothing composed from the
     edges — a container's environment, a deploy's grants — knew the endpoint
@@ -5974,7 +5947,6 @@ config)` take it, and `featureTest` passes it for every test transaction.
   `server()`), not inferred from a glob that found nothing.
 
   Also fixed on the way, each found by running `gkm dev` against a real app:
-
   - The generated `subscribers.ts` and `queues.ts` imported `@geekmidas/events`
     even when the app declared no Topic or Queue, so any app without that package
     installed crashed in dev.
@@ -6091,7 +6063,6 @@ Missing tables user, session, account, verification`, about the very tables it
   `gkm test` already discovered an app's constructs and resolved its test stage —
   then threw both away and left a test to declare them again, environment keys
   included. It now writes `.gkm/test/` into each app:
-
   - `manifest.json` — every construct and endpoint's source (file and export) and
     the test stage's environment, keyed as the constructs derive their keys;
   - `clients/<surface>.ts` — each surface's typed client, from the generator
@@ -6149,7 +6120,6 @@ from '#test'` — no construct, environment key or client written by hand.
   `@geekmidas/constructs/testing` gains `featureTest`: a browser signs in and calls
   the API, the API asks the auth server who is calling, each over its URL, and
   every database is in its own transaction, rolled back after the test.
-
   - Each surface's endpoints and each `BetterAuth` server are served in-process
     through MSW, from the real handler, for the test a request was made for —
     found from the `x-test-context-id` header, including on a request the code
@@ -6207,7 +6177,6 @@ from '#test'` — no construct, environment key or client written by hand.
 
   Handlers still get whatever `.session()` returned. Only a `.session()` branch
   asks the authenticator anything, so public routes pay nothing.
-
   - `RestApi.auth()` takes an `Authenticator` — a construct with
     `verify(headers, envParser) → session | null` — and keeps it.
   - `BetterAuth` implements it: `verify` asks the auth server for the session at
@@ -6230,7 +6199,6 @@ from '#test'` — no construct, environment key or client written by hand.
   is required exactly when something in it is.
 
   Three typing fixes came out of testing it, and apply to `api('…')` too:
-
   - **Routes declared with `:param` were uncallable.** `InferOpenApi` keyed them by
     the declared form (`/users/:id`) instead of the served one (`/users/{id}`), so
     no path parameter was inferred and the documented `api('GET /users/{id}')` did
@@ -6398,7 +6366,6 @@ from '#test'` — no construct, environment key or client written by hand.
 - [#65](https://github.com/geekmidas/toolbox/pull/65) [`9602a19`](https://github.com/geekmidas/toolbox/commit/9602a19a9b4fb9cecd2641d108976f73272df55e) Thanks [@geekmidas](https://github.com/geekmidas)! - The OpenAPI document validates, and says who may call what
 
   Checked against kitchen-sink with Redocly, swagger-parser and openapi-typescript:
-
   - **A registered schema kept its definition.** A schema with `.meta({ id })`
     came out as `User: { $ref: '#/components/schemas/User' }` — a pointer to
     itself, so the document had no `User` and validators refused it. Zod 4.6
@@ -6591,7 +6558,6 @@ from '#test'` — no construct, environment key or client written by hand.
   `apps/web`'s `~` — silently, to the wrong file — when the command ran there.
 
   The fullstack scaffold did not build. What it gets now:
-
   - **The root `constructs/` folder's dependencies at the root**, where it
     resolves them: `@geekmidas/constructs` and the peers each declared construct
     needs. The root tsconfig allows the `.ts` imports they use.
@@ -7027,7 +6993,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 
   Unlike `s` (topic fan-out, filtered by `subscribedEvents`), a queue drains
   _every_ message of its one typed `message`.
-
   - **Producer side** — `orders.publisher`, a ready-to-inject `Service` typed to
     the queue's message. Drop it into any `.services([...])` and call
     `services.ordersPublisher.publish([{ type: 'orders', payload }])`. It reads
@@ -7040,7 +7005,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
     (`@geekmidas/constructs/testing`).
 
   **`@geekmidas/cli`** — `gkm build`/`gkm dev` discover `q` definitions:
-
   - ✨ New `queues: './src/queues/**/*.ts'` config glob.
   - Server / `gkm dev`: an in-process pg-boss poller (`setupQueues()`) runs
     alongside the Hono server — each queue subscribes by its name on the shared
@@ -7124,12 +7088,10 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 ### Minor Changes
 
 - [#5](https://github.com/geekmidas/toolbox/pull/5) [`811d740`](https://github.com/geekmidas/toolbox/commit/811d740ae3875d59ad1b0dc50261266963c8cb76) Thanks [@geekmidas](https://github.com/geekmidas)! - Move the tRPC and Middy service integrations from `@geekmidas/constructs` to `@geekmidas/services`, where they belong — they depend only on `@geekmidas/services`, not on any construct.
-
   - ✨ **`@geekmidas/constructs`:** the `@geekmidas/constructs/trpc` and `@geekmidas/constructs/middy` entry points are removed (they were only just added). Import from `@geekmidas/services/trpc` and `@geekmidas/services/middy` instead. (`@trpc/server` is no longer a peer dependency of `@geekmidas/constructs`.)
   - ✨ **`@geekmidas/services`:** adds `/trpc` (`createServicesMiddleware`, `createRequestContextMiddleware`) and `/middy` (`requestContext`, `addServices`, `withServices`, `EventServices`) exports.
 
   The Middy middlewares were also tightened:
-
   - `requestContext` / `withServices` now require an explicit `logger` (no `ConsoleLogger` default) and are generic over `TLogger extends Logger`, so a custom logger type is preserved.
   - `addServices` / `withServices` now require an `envParser` (no implicit `process.env` default).
   - 🐛 Resolved services are attached to `event.services` (matching the `Function`/`Cron` constructs).
@@ -7145,7 +7107,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 ### Minor Changes
 
 - ✨ [#4](https://github.com/geekmidas/toolbox/pull/4) [`07093f5`](https://github.com/geekmidas/toolbox/commit/07093f5f911bf1ee48e53275da3cce398cc78ff6) Thanks [@geekmidas](https://github.com/geekmidas)! - Add `@geekmidas/constructs/middy` — Middy middlewares that bring request context and service discovery to standalone Lambda handlers:
-
   - `requestContext(options?)` establishes a request context so `serviceContext.getLogger()` / `getRequestId()` / `getRequestStartTime()` work inside the handler and any service it calls.
   - 🐛 `addServices([...], options?)` resolves services via `ServiceDiscovery` and attaches the typed record to `event.services` (pair with `requestContext`, or use `withServices`, if your services read `serviceContext`).
   - `withServices([...], options?)` bundles both in a single `.use(...)`.
@@ -7279,7 +7240,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 ### Patch Changes
 
 - ✨ [`83a24de`](https://github.com/geekmidas/toolbox/commit/83a24de902b3fadd98444cab552ecd84f32b6661) Thanks [@geekmidas](https://github.com/geekmidas)! - Add pg-boss event publisher/subscriber, CLI setup and upgrade commands, and secrets sync via AWS SSM
-
   - ✨ **@geekmidas/events**: Add pg-boss backend for event publishing and subscribing with connection string support
   - ✨ **@geekmidas/cli**: Add `gkm setup` command for dev environment initialization, `gkm upgrade` command with workspace detection, and secrets push/pull via AWS SSM Parameter Store
   - 🐛 **@geekmidas/testkit**: Fix database creation race condition in PostgresMigrator

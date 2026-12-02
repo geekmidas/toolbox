@@ -1,5 +1,41 @@
 # @geekmidas/emailkit
 
+## 10.0.0-alpha.211
+
+### Minor Changes
+
+- [#596](https://github.com/geekmidas/toolbox/pull/596) [`bde1138`](https://github.com/geekmidas/toolbox/commit/bde1138735c29d571447d7dddcd6b41549c8c320) Thanks [@geekmidas](https://github.com/geekmidas)! - A production server bundle carries only what it runs
+
+  `gkm build --production` bundled each server, worker and processor into one
+  file, and that file carried about a fifth more than the process ever ran.
+  Constructs load their optional peers with `import()` — `@geekmidas/emailkit`
+  for an `Email` — and in a single file esbuild wraps what a dynamic import
+  reaches in lazy initialisers, which keeps modules it would otherwise drop.
+  emailkit's one `render` from React Email's barrel brought every component with
+  it, Prism and Tailwind included. react-dom's development server build came too,
+  since nothing told esbuild the bundle was for production.
+  - **Split bundles.** Each bundle is its entry plus a directory of chunks beside
+    it, named after the bundle: `server.mjs` and `server.chunks/`,
+    `worker-jobs.mjs` and `worker-jobs.chunks/`. What a construct loads when it
+    runs is a chunk of its own, tree-shaken like everything else. The generated
+    Dockerfiles copy the chunks with the entry; a stale build's chunks are
+    cleared first.
+  - **A bundle is production, built and run.** `process.env.NODE_ENV` is
+    defined as `"production"`, so esbuild drops the development branches. A
+    define only replaces the expression where it is written, so the bundle also
+    sets `NODE_ENV=production` before anything else runs: `process.env[key]`,
+    a destructured `NODE_ENV` and envkit's `get('NODE_ENV')` agree with it.
+    Every deploy already sets it; a bundle started with another value warns
+    (`ProductionBundle`) and runs as production. `NODE_ENV` is how the code
+    runs, not where — a deployed `dev` stage is still a production build, and
+    its stage is `STAGE`.
+  - **emailkit renders with `@react-email/render`** and peers on it instead of
+    `@react-email/components`, which it never used beyond `render`. Templates
+    still import components from wherever they like. Install the new peer beside
+    the components: `pnpm add @react-email/render`. `gkm init` adds it.
+
+  kitchen-sink's API server goes from 6.9 MB to 5.5 MB.
+
 ## 10.0.0-alpha.210
 
 ## 10.0.0-alpha.209
@@ -151,7 +187,6 @@
 - [#348](https://github.com/geekmidas/toolbox/pull/348) [`d0ea869`](https://github.com/geekmidas/toolbox/commit/d0ea8696743eab05747315ba622eec4e2754ad5b) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: An inbox no longer answers its own replies, and it deploys through SST
 
   **Reply loops.** Without this, a handler that replies to mail can end up answering its own replies, through a forged `From:` or someone's out-of-office. It now follows RFC 3834:
-
   - Mail sent while an inbox handler runs is marked `Auto-Submitted: auto-replied`.
   - Mail that arrives with `Auto-Submitted` set to anything but `no` is dropped before the handler sees it.
   - `worker.inbox(inbox).automated()` hands that mail to the handler instead.
@@ -159,7 +194,6 @@
   emailkit exports `autoReplying`, `isAutoSubmitted` and `AUTO_SUBMITTED_HEADER`. testkit's `Email` now has `headers`.
 
   **SST.** An app with an inbox deploys through `gkm deploy --target sst`:
-
   - The `ses` provider creates the bucket, topic, rule and DNS records, as on compose.
   - `gkm deploy` hands `sst deploy` the inbox's values from the stage's secrets.
   - `fromManifest` references the provider's topic instead of creating one, and subscribes the inbox's Lambda to it.
@@ -178,7 +212,6 @@
   `worker.inbox(inbox).handle(({ messages }) => …)` is handed each message,
   parsed, with its envelope recipient taken apart (`subdomain`, `tag`) and the
   provider's verdicts. Routing is by the envelope, never `From:`/`To:`.
-
   - One receiver for every local path: Mailpit's webhook calls the worker's
     `/__gkm/inbox` route under `gkm dev` and a local compose stack, and
     `mailbox.receive({ to, from, … })` / `mailbox.receive({ to, raw })` in a

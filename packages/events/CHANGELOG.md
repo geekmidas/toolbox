@@ -1,5 +1,12 @@
 # @geekmidas/events
 
+## 10.0.0-alpha.211
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/schema@10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ### Patch Changes
@@ -420,7 +427,6 @@
 ### Minor Changes
 
 - 🐛 [#384](https://github.com/geekmidas/toolbox/pull/384) [`66e2a01`](https://github.com/geekmidas/toolbox/commit/66e2a010081a266441770f0a6fb70eb885f7f647) Thanks [@geekmidas](https://github.com/geekmidas)! - Optional peers are imported only by the entry that needs them, and alpha ranges no longer resolve to the stray `10.0.0` (#371)
-
   - 🐛 **The alpha line stays on the alpha line.** `@geekmidas/*@10.0.0`, published by mistake from the v9 branch, outranks every `10.0.0-alpha.N`, so `~10.0.0-alpha.N` and `^10.0.0-alpha.N` resolved to it, deprecated or not. A prerelease now names its `@geekmidas` siblings as `>=10.0.0-alpha.N <10.0.0` in the published manifest, `gkm init` writes the same range, and `gkm upgrade` moves a project's `~`/`^` alpha ranges to it.
   - **A release can't leave the wrong branch.** The publish step refuses a version that is not a prerelease while the packages are in prerelease mode, and a version outside the major a `vN` branch is named for.
   - **`@geekmidas/constructs`**: `./aws`, `./crons`, `./endpoints`, `./subscribers`, `./worker`, `./websocket-api`, `./database/kysely`, `./cache`, `./email` and `./testing` no longer import `@geekmidas/audit`, `@geekmidas/db`, `@geekmidas/cache`, `@geekmidas/emailkit`, `@geekmidas/storage`, `hono`, `ws`, `ioredis`, `better-auth` or the AWS SNS/SQS SDKs when they load. Each is loaded when the construct that uses it runs, and a missing one throws `OptionalPeerMissing` naming the package to install. SNS push subscribers verify messages through `@geekmidas/events/sns/message`, which needs no AWS SDK.
@@ -675,7 +681,6 @@
   `x-amz-sns-subscription-arn` header names another subscription is refused
   (defence in depth: SNS does not sign its headers). Against an emulator nothing
   changes: the server still subscribes itself.
-
   - `@geekmidas/events/sns`: `reconcileHttpSubscriptions(connection, { endpoints,
 ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
     `{ subscriptions, pending, removed }`. ARNs are answered while still pending
@@ -702,7 +707,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   `events` (the same objects with their `object.created` / `object.deleted`
   type). It compiles down to a topic subscriber, so it runs through the same
   Lambda, SNS push, polled and test adaptors.
-
   - `@geekmidas/storage/events` reads an S3 or MinIO notification body into
     object messages (`toObjectEvents`): it decodes form-encoded keys, reads
     `s3:TestEvent` as no event, and throws `ObjectNotificationMalformed` on
@@ -729,7 +733,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   For each bucket a subscriber watches on a stage whose objects are on `s3`,
   the deploy now creates, in the stage's account:
-
   - an SNS topic `<bucket>-events` that only that bucket may publish to;
   - a dead-letter queue `<bucket>-events-dlq` for what SNS gives up delivering;
   - the bucket's notification entry `gkm-<Bucket>`, merged so that entries
@@ -1139,7 +1142,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Minor Changes
 
 - [#195](https://github.com/geekmidas/toolbox/pull/195) [`b55a94c`](https://github.com/geekmidas/toolbox/commit/b55a94ceb3d07f1e0b336fb34503a1566177e624) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Event brokers are drivers, registered by the entry point, so a bundle carries only its own broker
-
   - 🐛 **`registerEventsDriver(driver)`.** `Publisher`, `Subscriber` and `EventConnectionFactory` pick a broker by the connection string's scheme from a registry instead of a literal `import()` per broker. esbuild followed every one of those, so `gkm build --provider server --production` failed with `Could not resolve "pg-boss"` / `"amqplib"` for a project that had not installed every broker (#192). Each broker's subpath exports its driver and is the only module that imports its peer dependency: `basicEventsDriver` (`/basic`), `pgbossEventsDriver` (`/pgboss`), `rabbitmqEventsDriver` (`/rabbitmq`), `snsEventsDriver` (`/sns`), `sqsEventsDriver` (`/sqs`). `eventsDriverFor(scheme)` and `registeredEventsSchemes()` look them up.
   - ✨ **An unregistered broker throws `UnregisteredEventsScheme`**, carrying the `scheme`, the `subpath` and `driver` to register, and what is `registered`. A script that builds its own publisher adds `registerEventsDriver(pgbossEventsDriver)` (or its broker's) once before the first call. A scheme no broker implements still throws `UnsupportedEventTransport`.
   - 🐛 **Generated entries register their target's broker** — `EVENTS_DRIVERS` beside the cache and storage drivers: pg-boss on a server, SNS and SQS on AWS, the local stage's broker in `gkm dev` and `gkm test`. Only when the app declares a `Topic` or a `Queue` (or, on pg-boss, a worker whose crons it schedules), so a project without events resolves nothing. The production and dev servers, and every Lambda handler — endpoint, function, cron, queue consumer and subscriber — register them; the function, cron, queue and subscriber handlers now register the storage and cache drivers too.
@@ -1569,7 +1571,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   Every bare `throw new Error` in `@geekmidas/cloud` and `@geekmidas/events` is a
   named class now, matched by class rather than message text:
-
   - `@geekmidas/cloud`: `DokployCallFailed` (a Dokploy API call answered with an
     error status: `path`, `status`, `statusText`, `detail`) and
     `RoutesMissingEnvironment` (routes reading variables nothing links).
@@ -1770,7 +1771,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
   `gkm build` emits a single TypeScript module per provider
   (`export const manifest = { routes, functions, crons, subscribers } as const`),
   not separate JSON files. `@geekmidas/manifest` now models that:
-
   - a unified `Manifest` type plus `ManifestField<T>` (a field is a flat
     `readonly T[]` or a partitioned `Record<string, readonly T[]>`) and a
     `flattenManifestField` helper;

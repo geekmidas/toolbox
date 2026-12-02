@@ -1,5 +1,16 @@
 # @geekmidas/cloud
 
+## 10.0.0-alpha.211
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/db@10.0.0-alpha.211
+  - @geekmidas/envkit@10.0.0-alpha.211
+  - @geekmidas/events@10.0.0-alpha.211
+  - @geekmidas/manifest@10.0.0-alpha.211
+  - @geekmidas/storage@10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ### Patch Changes
@@ -489,7 +500,6 @@
   `subdomain`, so they follow per-stage domains, the local `*.localhost` names
   and the stage suffix (`www-test.shop.localhost`). The primary host stays
   canonical: `<ID>_URL`, client base URLs and OpenAPI servers are unchanged.
-
   - `hostLabels(declaration)` in `@geekmidas/manifest` is the one derivation
     of a construct's labels; `InvalidHostLabel`,
     `HostLabelBothAliasAndRedirect` and `WildcardSiteCannotHaveAliases` are
@@ -519,7 +529,6 @@
 ### Patch Changes
 
 - [#414](https://github.com/geekmidas/toolbox/pull/414) [`b9c695e`](https://github.com/geekmidas/toolbox/commit/b9c695e202205157619ab437cfe78dbc8ae69543) Thanks [@geekmidas](https://github.com/geekmidas)! - One derivation for every manifest value:
-
   - **`publicValues()`** is the one walk of a site's or app's edges that every target makes. `publicEnvFor`, `imageOriginSources` and the AWS target's site build now read it instead of each walking the edges themselves.
   - **`PublicDeclaration`** is the base a site and a mobile app share, with `isPublicDeclaration()` to test for one.
   - **`provideKey` is no longer exported** from `@geekmidas/manifest`. Every provided key comes from `providedKeyFor(id, kind, role)`, which knows each kind's naming rule. Code that imported `provideKey` moves to `providedKeyFor`, or to `environmentCase` for a name that isn't a provided key.
@@ -554,7 +563,6 @@
   | ------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
   | an API, a worker, any server process | the bucket's connection, the AWS key pair, the file server's `ASSETS_URL` (unchanged)         | n/a: use the plain edge                                                   |
   | a `StaticSite` or `MobileApp`        | `ASSETS_URL` only, inlined into the bundle as `<PREFIX>ASSETS_URL`. No bucket, no credentials | the bucket and its credentials for the server half too, plus `ASSETS_URL` |
-
   - **The bundle gets the file server's address.** Before, the site's Dockerfile and compose build args had no file-server key, so a `next.config` reading it got `undefined`. Now they do on either edge, and the bucket's own connection is never inlined.
   - **A site that only shows the objects holds nothing that writes.** On a plain edge, a frontend's `assets` client serves (`url()`, `openUrl()`, `processedUrl()`). Its bucket methods throw `FileServerReadOnly`, which names `.server`.
   - ⬆️ **Upgrading:** `.server` used to point at the file server's surface. A site whose server half uploads or presigns through a plain edge moves to `.dependsOn([assets.server])`.
@@ -575,7 +583,6 @@
   It returns one pattern for each file server the site has an edge to, and one for the host each bucket it reaches signs its links on. The values are the stage's own, so new stages, renamed file servers and newly created buckets need no edits. Under `gkm dev` the patterns are the local file server host and MinIO's address. Without gkm's env (a plain `next build`) it returns `[]`.
 
   What it reads is not Next-specific:
-
   - **`<ID>_SIGNED_ORIGIN`**: where a bucket's presigned links point (`https://<bucket>.s3.<region>.amazonaws.com`, an S3-compatible endpoint's host, MinIO locally). It is derived from the bucket's connection, carries no credentials, and is inlined into a site or app with an edge to the bucket or to a file server over it. `s3Url.signedOrigin()` in `@geekmidas/storage` computes it.
   - **`<PREFIX>GKM_IMAGE_ORIGINS`**: the site's file-server and signed-link origins as one comma-separated list. It is passed by `gkm dev`, compose site builds (an `ARG` in the site's Dockerfile) and the AWS target. A Vite or Expo site can feed it to a CSP.
 
@@ -706,7 +713,6 @@
   AWS had to keep a hand-written API Gateway WebSocket API next to it, with its
   own `$connect`/`$disconnect` Lambdas and its own `postToConnection` publisher.
   The same surface now deploys to both targets, unchanged.
-
   - **`AmazonApiGatewayWebSocket`** (`@geekmidas/constructs/aws`) is the API
     Gateway adaptor over the surface's `WebSocketCore`. `$connect` checks the
     Origin and calls `connect()`, and a refusal answers with its status.
@@ -896,7 +902,6 @@
 - [#348](https://github.com/geekmidas/toolbox/pull/348) [`d0ea869`](https://github.com/geekmidas/toolbox/commit/d0ea8696743eab05747315ba622eec4e2754ad5b) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: An inbox no longer answers its own replies, and it deploys through SST
 
   **Reply loops.** Without this, a handler that replies to mail can end up answering its own replies, through a forged `From:` or someone's out-of-office. It now follows RFC 3834:
-
   - Mail sent while an inbox handler runs is marked `Auto-Submitted: auto-replied`.
   - Mail that arrives with `Auto-Submitted` set to anything but `no` is dropped before the handler sees it.
   - `worker.inbox(inbox).automated()` hands that mail to the handler instead.
@@ -904,7 +909,6 @@
   emailkit exports `autoReplying`, `isAutoSubmitted` and `AUTO_SUBMITTED_HEADER`. testkit's `Email` now has `headers`.
 
   **SST.** An app with an inbox deploys through `gkm deploy --target sst`:
-
   - The `ses` provider creates the bucket, topic, rule and DNS records, as on compose.
   - `gkm deploy` hands `sst deploy` the inbox's values from the stage's secrets.
   - `fromManifest` references the provider's topic instead of creating one, and subscribes the inbox's Lambda to it.
@@ -968,7 +972,6 @@
 ### Patch Changes
 
 - 🔥 [#338](https://github.com/geekmidas/toolbox/pull/338) [`7feb207`](https://github.com/geekmidas/toolbox/commit/7feb20741487a09863fe6ee221b7a0b21c9eee8e) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: One manifest for every command: discovery nests every handler, `.calls()` is removed
-
   - **Discovery writes the whole application.** Every endpoint is nested in its surface, every WebSocket route in its socket (`routes`), every cron and function as its own node, and every queue consumer and subscriber where it runs — each with the edges its `.dependsOn([...])` declares, and `owner` naming the `Worker` that runs it. `gkm dev`, `gkm exec`, `gkm test`, `gkm build` and every deploy read the same graph. Before, a surface's endpoints reached the manifest only in a `gkm build --provider aws`, and every other command carried their edges beside it in a side map only some readers saw. So locally a bucket an endpoint used had no caller, and a phone was handed `localhost` links to it (#337).
   - **A handler is its source** — `apps/api/endpoints/users.ts#createUser` — until a build that generates one handler per function points it at the generated entry. That is the only thing a build changes in the manifest (`withHandlers`, replacing `withRoutes`).
   - 🔥 **`.calls()` is removed** from `RestApi`, `WebSocketApi` and `Worker`. A handler's `.dependsOn([...])` is the edge, and also hands it the client; a worker's process reaches the edges of everything it owns.
@@ -1169,7 +1172,6 @@
   `cache: 'immutable'` is kept in the bucket under `.gkm-derived/` and answered
   from there next time; `services.assets.processedUrl(processor, params, key)`
   addresses it.
-
   - **Manifest:** `FileServerDeclaration.processors`, nested — discovery puts
     each one there with its source as its handler, and a build replaces it with
     the generated one.
@@ -1285,7 +1287,6 @@
   The only way to run PostGIS used to be a `postgis/postgis` pin in the
   project's `docker-compose.yml`. That covered local dev for the whole project and
   no deployed stage.
-
   - **`image`** replaces `postgres:<version>` wherever a target runs a container.
     It's `version` or `image`, never both: the options are a discriminated union,
     because the image's tag already says the major. It's used as written, and it's
@@ -2138,7 +2139,6 @@
 - [#134](https://github.com/geekmidas/toolbox/pull/134) [`c0279b9`](https://github.com/geekmidas/toolbox/commit/c0279b98545445b1eceedc314d92d0fbd91953e3) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: `fromManifest`'s overrides are typed from the manifest
 
   The overrides were `Record<string, Record<string, unknown>>`, so a misspelt id or a prop nothing reads went through without complaint, and a missing database `vpc` or mail `from` only showed up at synth, partway through a deploy. They are now `ManifestOverrides<typeof constructs, typeof backends>`:
-
   - **Keys:** only the manifest's own construct ids.
   - **Values:** what each construct's kind actually takes. Props the declaration already decides are left out, such as a database's `schema`, a queue's `fifo` or a site's `path`.
   - **Required:** what the synth won't guess. That means a database's `vpc` and mail's `from`. Some depend on the backend: ElastiCache needs `vpc`, and Resend or SMTP mail needs `url`.
@@ -2195,7 +2195,6 @@
 - [#124](https://github.com/geekmidas/toolbox/pull/124) [`10ef53d`](https://github.com/geekmidas/toolbox/commit/10ef53d921d519afa62c773a6682581e19c06b1e) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: `Encryption` — a key that encrypts what the application stores
 
   `new Encryption('Pii')` gives a handler that `.dependsOn([pii])` `services.pii.encrypt`, `decrypt`, `index` (a blind index, so an encrypted column can still be looked up) and `reencrypt`. The app names no cipher: the construct provides one `PII_URL` whose scheme picks the backend.
-
   - **Locally and in tests**, an `aes256gcm://` keyring derived from the project and stage, like a secret — nothing to set.
   - **On a server stage**, a keyring generated into the stage's secrets on its first deploy and never replaced by a redeploy.
   - **On AWS**, envelope encryption under a KMS key that rotates yearly, and a KMS HMAC key for the index, each granted to exactly the functions that depend on the construct (`kms:GenerateDataKey`/`kms:Decrypt`, `kms:GenerateMac`). `@aws-sdk/client-kms` is an optional peer, loaded only for a `kms://` URL.
@@ -2326,7 +2325,6 @@
 ### Patch Changes
 
 - [#107](https://github.com/geekmidas/toolbox/pull/107) [`5475a96`](https://github.com/geekmidas/toolbox/commit/5475a96d1d8ee0c99109c65cba76f7e269f42265) Thanks [@geekmidas](https://github.com/geekmidas)! - `ExternalApi` for third-party HTTP APIs, `<ID>_CREDENTIALS`, and `faker` and `signIn()` in feature tests
-
   - **`ExternalApi`** (`@geekmidas/constructs/external-api`) declares an API
     somebody else runs: a `url`, one string or one per stage name with a
     `default`, a `credentials` schema, and the `client` a handler is given. It
@@ -2392,7 +2390,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     - 🔥 **Removed:** `getAppNameFromCwd` and `getAppNameFromPackageJson`.
 
   **Moving an existing app:**
-
   - Rename every `<ID>_CREDENTIAL` secret to `<ID>_CREDENTIALS` and set it on
     each deployed stage: `gkm secrets:set STRIPE_CREDENTIALS '{…}' --stage production`.
   - A custom `secrets.store` provider renames `pull` to `read` and `push` to
@@ -2449,7 +2446,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 
   Like a `StaticSite`, its `.dependsOn()` is the single fact everything a mobile
   app otherwise writes down by hand is derived from:
-
   - **Shaped like `StaticSite`:** `path`, `port?`, `config?` and
     `variant?` (`'expo'`), plus `scheme?`. A mobile app is given a port in the
     same stable order, and `gkm exec` hands it to Expo as `RCT_METRO_PORT`.
@@ -2513,7 +2509,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   `roleStatements` now takes `database` for a database construct's roles and
   adds `GRANT CREATE ON DATABASE <database> TO <owner>`. All three provisioners
   pass it for a database, and only for a database:
-
   - reconcile (`gkm dev`, `gkm test`, `gkm migrate`);
   - the Dokploy deploy;
   - the AWS bootstrap Lambda.
@@ -2760,7 +2755,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 
   Every bare `throw new Error` in `@geekmidas/cloud` and `@geekmidas/events` is a
   named class now, matched by class rather than message text:
-
   - `@geekmidas/cloud`: `DokployCallFailed` (a Dokploy API call answered with an
     error status: `path`, `status`, `statusText`, `detail`) and
     `RoutesMissingEnvironment` (routes reading variables nothing links).
@@ -3053,7 +3047,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 
   `@geekmidas/cloud/sst` constructs gain static `fromManifest` factories that map
   a manifest straight into infrastructure:
-
   - `Api.fromManifest(stack, id, routesManifest, props)` — one route per
     `RouteInfo` (env vars, authorizer, timeout/memory mapped); supply
     `authorizers`/`links`/native args via `props`.
@@ -3077,7 +3070,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 
   Introduces a source-only `./sst` subpath for SST v4 (ion) constructs that map
   1:1 to deployable units and validate their environment before deploy.
-
   - 🔌 **`Api`** wraps `sst.aws.ApiGatewayV2`: `ApiProps` extends the native
     `ApiGatewayV2Args` (CORS/domain/etc. pass through untouched), with a typed
     route table, per-route env validation via `@geekmidas/envkit/sst`'s
@@ -3104,7 +3096,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
   `gkm build` emits a single TypeScript module per provider
   (`export const manifest = { routes, functions, crons, subscribers } as const`),
   not separate JSON files. `@geekmidas/manifest` now models that:
-
   - a unified `Manifest` type plus `ManifestField<T>` (a field is a flat
     `readonly T[]` or a partitioned `Record<string, readonly T[]>`) and a
     `flattenManifestField` helper;

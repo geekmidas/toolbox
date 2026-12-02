@@ -1,5 +1,12 @@
 # @geekmidas/storage
 
+## 10.0.0-alpha.211
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ### Patch Changes
@@ -331,7 +338,6 @@
   It returns one pattern for each file server the site has an edge to, and one for the host each bucket it reaches signs its links on. The values are the stage's own, so new stages, renamed file servers and newly created buckets need no edits. Under `gkm dev` the patterns are the local file server host and MinIO's address. Without gkm's env (a plain `next build`) it returns `[]`.
 
   What it reads is not Next-specific:
-
   - **`<ID>_SIGNED_ORIGIN`**: where a bucket's presigned links point (`https://<bucket>.s3.<region>.amazonaws.com`, an S3-compatible endpoint's host, MinIO locally). It is derived from the bucket's connection, carries no credentials, and is inlined into a site or app with an edge to the bucket or to a file server over it. `s3Url.signedOrigin()` in `@geekmidas/storage` computes it.
   - **`<PREFIX>GKM_IMAGE_ORIGINS`**: the site's file-server and signed-link origins as one comma-separated list. It is passed by `gkm dev`, compose site builds (an `ARG` in the site's Dockerfile) and the AWS target. A Vite or Expo site can feed it to a CSP.
 
@@ -644,7 +650,6 @@
   `events` (the same objects with their `object.created` / `object.deleted`
   type). It compiles down to a topic subscriber, so it runs through the same
   Lambda, SNS push, polled and test adaptors.
-
   - `@geekmidas/storage/events` reads an S3 or MinIO notification body into
     object messages (`toObjectEvents`): it decodes form-encoded keys, reads
     `s3:TestEvent` as no event, and throws `ObjectNotificationMalformed` on
@@ -729,7 +734,6 @@
   several types says which one this upload is with `contentType`. A type outside
   `accept` is refused with a 415. Options that could never be honoured fail when
   the module loads.
-
   - `@geekmidas/storage`: `StorageClient.getUploadPost({ key, maxSize, contentType?, expiresIn? })`,
     a presigned POST whose policy limits size and type.
   - `@geekmidas/schema`: a Standard Schema that implements Standard JSON Schema
@@ -1112,7 +1116,6 @@
 ### Minor Changes
 
 - [#187](https://github.com/geekmidas/toolbox/pull/187) [`871ba05`](https://github.com/geekmidas/toolbox/commit/871ba057aa0a0f69cf8233366b5f4c311359a7cc) Thanks [@geekmidas](https://github.com/geekmidas)! - A bucket URL may carry its own credentials: `s3://KEY:SECRET@bucket?region=…`
-
   - `s3Url.parse` reads the userinfo into `accessKeyId`/`secretAccessKey`, percent-decoded, and `s3Url.build` writes them percent-encoded, so a secret with `/` or `+` round-trips. The `s3://` driver signs with them, over anything in the environment; a URL without them uses the SDK's default chain, as before (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, a profile, a role).
   - A URL with only one half of a key pair fails with `IncompleteStorageCredentials`, naming the missing half in `missing`. It is never completed from the environment.
   - Every storage error's `url` has its userinfo replaced by `REDACTED`, including a malformed URL whose secret was not encoded. `redactStorageUrl` is exported for callers' own log lines.

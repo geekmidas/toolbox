@@ -1,5 +1,7 @@
 # @geekmidas/db
 
+## 10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ## 10.0.0-alpha.209
@@ -200,7 +202,6 @@
   The only way to run PostGIS used to be a `postgis/postgis` pin in the
   project's `docker-compose.yml`. That covered local dev for the whole project and
   no deployed stage.
-
   - **`image`** replaces `postgres:<version>` wherever a target runs a container.
     It's `version` or `image`, never both: the options are a discriminated union,
     because the image's tag already says the major. It's used as written, and it's
@@ -349,7 +350,6 @@
 ### Minor Changes
 
 - 🔥 [#169](https://github.com/geekmidas/toolbox/pull/169) [`efd9019`](https://github.com/geekmidas/toolbox/commit/efd9019cd2d8ec93dea462675da3ded175e732ee) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Toolbox is headless: `@geekmidas/ui` and `@geekmidas/studio` are removed, Telescope serves JSON only, and `gkm dev` serves the declared database as a read-only JSON API
-
   - ✨ **`@geekmidas/ui` and `@geekmidas/studio` are deprecated and no longer published.** Their last versions are `@geekmidas/ui@9.0.2` and `@geekmidas/studio@9.0.2` (`latest`), and `@geekmidas/ui@10.0.0-alpha.55` and `@geekmidas/studio@10.0.0-alpha.55` on `alpha`. Pin those to keep using them; nothing in toolbox depends on them any more. Studio's data layer lives on in `@geekmidas/db/introspect`; for components, run `npx shadcn@latest add` in your app.
   - **Telescope has no dashboard.** The embedded React UI and its assets are gone, and `createUI` is renamed `createApi`: it serves the same JSON routes under `/api/*` (requests, exceptions, logs, stats, metrics) and nothing else, so the mount point's root and the old dashboard routes now 404. Recorders, storage adapters, the OTLP receiver and the WebSocket feed are unchanged. Replace `createUI(telescope)` with `createApi(telescope)`.
   - ✨ **`@geekmidas/db/introspect`** (new): `listSchemas`, `introspectSchema`, `introspectTable`, a `DataBrowser` for cursor-paged, filtered and sorted rows, and `createIntrospectionHandler`, a fetch-style `(Request) => Promise<Response>` JSON API over them (`/schemas`, `/tables`, `/tables/:name`, `/tables/:name/rows`), read-only and with no HTTP framework dependency. A table with no configured cursor pages by its single-column primary key. Mistakes are named errors: `TableNotFound`, `ColumnNotFound`, `UnsupportedFilterOperator`, `InvalidCursor`.
@@ -415,7 +415,6 @@
   `roleStatements` now takes `database` for a database construct's roles and
   adds `GRANT CREATE ON DATABASE <database> TO <owner>`. All three provisioners
   pass it for a database, and only for a database:
-
   - reconcile (`gkm dev`, `gkm test`, `gkm migrate`);
   - the Dokploy deploy;
   - the AWS bootstrap Lambda.

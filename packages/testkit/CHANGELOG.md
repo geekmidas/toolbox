@@ -1,5 +1,15 @@
 # @geekmidas/testkit
 
+## 10.0.0-alpha.211
+
+### Patch Changes
+
+- Updated dependencies [[`bde1138`](https://github.com/geekmidas/toolbox/commit/bde1138735c29d571447d7dddcd6b41549c8c320)]:
+  - @geekmidas/emailkit@10.0.0-alpha.211
+  - @geekmidas/envkit@10.0.0-alpha.211
+  - @geekmidas/logger@10.0.0-alpha.211
+  - @geekmidas/services@10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ### Patch Changes
@@ -545,7 +555,6 @@
 ### Patch Changes
 
 - 🐛 [#384](https://github.com/geekmidas/toolbox/pull/384) [`66e2a01`](https://github.com/geekmidas/toolbox/commit/66e2a010081a266441770f0a6fb70eb885f7f647) Thanks [@geekmidas](https://github.com/geekmidas)! - Optional peers are imported only by the entry that needs them, and alpha ranges no longer resolve to the stray `10.0.0` (#371)
-
   - 🐛 **The alpha line stays on the alpha line.** `@geekmidas/*@10.0.0`, published by mistake from the v9 branch, outranks every `10.0.0-alpha.N`, so `~10.0.0-alpha.N` and `^10.0.0-alpha.N` resolved to it, deprecated or not. A prerelease now names its `@geekmidas` siblings as `>=10.0.0-alpha.N <10.0.0` in the published manifest, `gkm init` writes the same range, and `gkm upgrade` moves a project's `~`/`^` alpha ranges to it.
   - **A release can't leave the wrong branch.** The publish step refuses a version that is not a prerelease while the packages are in prerelease mode, and a version outside the major a `vN` branch is named for.
   - **`@geekmidas/constructs`**: `./aws`, `./crons`, `./endpoints`, `./subscribers`, `./worker`, `./websocket-api`, `./database/kysely`, `./cache`, `./email` and `./testing` no longer import `@geekmidas/audit`, `@geekmidas/db`, `@geekmidas/cache`, `@geekmidas/emailkit`, `@geekmidas/storage`, `hono`, `ws`, `ioredis`, `better-auth` or the AWS SNS/SQS SDKs when they load. Each is loaded when the construct that uses it runs, and a missing one throws `OptionalPeerMissing` naming the package to install. SNS push subscribers verify messages through `@geekmidas/events/sns/message`, which needs no AWS SDK.
@@ -698,7 +707,6 @@
 - [#348](https://github.com/geekmidas/toolbox/pull/348) [`d0ea869`](https://github.com/geekmidas/toolbox/commit/d0ea8696743eab05747315ba622eec4e2754ad5b) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: An inbox no longer answers its own replies, and it deploys through SST
 
   **Reply loops.** Without this, a handler that replies to mail can end up answering its own replies, through a forged `From:` or someone's out-of-office. It now follows RFC 3834:
-
   - Mail sent while an inbox handler runs is marked `Auto-Submitted: auto-replied`.
   - Mail that arrives with `Auto-Submitted` set to anything but `no` is dropped before the handler sees it.
   - `worker.inbox(inbox).automated()` hands that mail to the handler instead.
@@ -706,7 +714,6 @@
   emailkit exports `autoReplying`, `isAutoSubmitted` and `AUTO_SUBMITTED_HEADER`. testkit's `Email` now has `headers`.
 
   **SST.** An app with an inbox deploys through `gkm deploy --target sst`:
-
   - The `ses` provider creates the bucket, topic, rule and DNS records, as on compose.
   - `gkm deploy` hands `sst deploy` the inbox's values from the stage's secrets.
   - `fromManifest` references the provider's topic instead of creating one, and subscribes the inbox's Lambda to it.
@@ -741,7 +748,6 @@
   `worker.inbox(inbox).handle(({ messages }) => …)` is handed each message,
   parsed, with its envelope recipient taken apart (`subdomain`, `tag`) and the
   provider's verdicts. Routing is by the envelope, never `From:`/`To:`.
-
   - One receiver for every local path: Mailpit's webhook calls the worker's
     `/__gkm/inbox` route under `gkm dev` and a local compose stack, and
     `mailbox.receive({ to, from, … })` / `mailbox.receive({ to, raw })` in a
@@ -815,7 +821,6 @@
 ### Patch Changes
 
 - [#322](https://github.com/geekmidas/toolbox/pull/322) [`cc75544`](https://github.com/geekmidas/toolbox/commit/cc7554418fe7d1f8aad5f5d7e681a33b166ba9e7) Thanks [@geekmidas](https://github.com/geekmidas)! - A site on every subdomain in `gkm dev` and `gkm test`: `*.<project>.localhost`
-
   - The dev edge refuses every protected label (each app's own, and the
     workspace's `protectedSubdomains`) before the wildcard site sees it, and
     asks the site's `hosts` endpoint about every other host. A slug that is not
@@ -1224,7 +1229,6 @@
 ### Patch Changes
 
 - 🐛 [#221](https://github.com/geekmidas/toolbox/pull/221) [`c9f94cc`](https://github.com/geekmidas/toolbox/commit/c9f94cce43ac3e424826cac76917dfa7af1cc83c) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: A test's own savepoints survive the per-statement savepoint, and a dry run with no AWS credentials says what it needs
-
   - **Savepoints a test or the code opens are left alone.** Since the bound test connection began wrapping each statement in `SAVEPOINT test_statement … RELEASE`, a test's own `savepoint refused` was wrapped too. The `RELEASE` that followed destroyed it, so a later `rollback to savepoint refused` failed with `savepoint "refused" does not exist`. `SAVEPOINT x`, `RELEASE [SAVEPOINT] x` and `ROLLBACK [WORK|TRANSACTION] TO [SAVEPOINT] x` now pass straight through, with quoted names matched as Postgres matches them. While one is open, statements run unwrapped, as they do inside a `begin`. A deliberate `select 1 / 0` therefore aborts the transaction until the test rolls back to its savepoint. The open names are tracked per connection the way Postgres tracks them: `RELEASE x` ends x and everything opened after it, and `ROLLBACK TO x` keeps x open. With none open, a failing statement still fails alone.
   - **`gkm setup --stage <deployed> --dry-run` with no AWS credentials** now fails with `StageSecretsUnreadable` before any provider runs. Previously it failed with the SDK's bare `CredentialsProviderError`. The message says where the stage's secrets are kept (SSM Parameter Store or Secrets Manager) and how to name the account's profile (`--profile <profile>` or `AWS_PROFILE=<profile>`). It also explains that a dry run still reads the secrets, because its plan needs the stage's server (`GKM_SERVER_IPV4`). Every other failure from the store passes through unchanged.
 
@@ -1256,7 +1260,6 @@
 ### Patch Changes
 
 - 🐛 [#218](https://github.com/geekmidas/toolbox/pull/218) [`8bcea8e`](https://github.com/geekmidas/toolbox/commit/8bcea8eb2a8c6f70210e9b77236f3f72aef50ae8) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: A feature test's session checks keep each browser's address again
-
   - **In-process requests present a loopback peer.** `featureTest` hands each request to a surface's or auth server's Hono app with no socket, so the auth server, which only believes `x-gkm-client-ip` from an internal caller, dropped it, and every session check in every test counted against one `rateLimit` row. Two checks in one test raced to insert it, and one aborted the test's transaction. Tests running at the same time queued on each other's uncommitted rows until they timed out. `featureTest` and `createMswHandlers` now dispatch with the bindings `@hono/node-server` gives a request from this machine (`incoming.socket.remoteAddress = '127.0.0.1'`), exported as `inProcessBindings()` from `@geekmidas/constructs/testing`. The browser's `x-forwarded-for` still marks its own requests as outside traffic, and the API's session check passes that address on as `x-gkm-client-ip`, intact. A request with no peer outside a test, such as on Lambda or Bun, is still not an internal caller.
   - **A failed statement in a test fails alone.** Outside a transaction, the bound test connection now wraps each statement in a savepoint. A duplicate key from two concurrent requests then fails only that insert, as it would deployed, instead of aborting everything after it in the test. Better Auth's rate limiter depends on this behaviour, so two parallel session checks from one browser in one test now succeed. Code that opens its own transaction behaves as before.
   - **`gkm setup --stage <deployed>`** names the stage it is provisioning (`Provisioning the 'prod' stage (dry run)...`). It no longer says it is setting up the local environment.
@@ -1724,7 +1727,6 @@
 ### Patch Changes
 
 - [#107](https://github.com/geekmidas/toolbox/pull/107) [`5475a96`](https://github.com/geekmidas/toolbox/commit/5475a96d1d8ee0c99109c65cba76f7e269f42265) Thanks [@geekmidas](https://github.com/geekmidas)! - `ExternalApi` for third-party HTTP APIs, `<ID>_CREDENTIALS`, and `faker` and `signIn()` in feature tests
-
   - **`ExternalApi`** (`@geekmidas/constructs/external-api`) declares an API
     somebody else runs: a `url`, one string or one per stage name with a
     `default`, a `credentials` schema, and the `client` a handler is given. It
@@ -1790,7 +1792,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     - 🔥 **Removed:** `getAppNameFromCwd` and `getAppNameFromPackageJson`.
 
   **Moving an existing app:**
-
   - Rename every `<ID>_CREDENTIAL` secret to `<ID>_CREDENTIALS` and set it on
     each deployed stage: `gkm secrets:set STRIPE_CREDENTIALS '{…}' --stage production`.
   - A custom `secrets.store` provider renames `pull` to `read` and `push` to
@@ -1972,7 +1973,6 @@ config)` take it, and `featureTest` passes it for every test transaction.
 
   The pieces a feature test is built from, none of which knows about constructs
   (the wiring that does lives in `@geekmidas/constructs/testing`):
-
   - `@geekmidas/testkit/browser` — `Browser`: a `fetch` with a cookie jar that
     follows the browser's rules, following redirects hop by hop, installable as
     the global `fetch`. On the server side of a test it never lends its cookies,
@@ -2091,7 +2091,6 @@ config)` take it, and `featureTest` passes it for every test transaction.
 ### Patch Changes
 
 - [#58](https://github.com/geekmidas/toolbox/pull/58) [`07d1827`](https://github.com/geekmidas/toolbox/commit/07d1827bb0a2a76d04a0fc25a7517df282004137) Thanks [@geekmidas](https://github.com/geekmidas)! - The build and test toolchain moves to its latest versions (tranche 2)
-
   - **tsx 4.23, tsdown 0.23.** The CLI runs TypeScript through tsx, so its
     `tsx` dependency moves with it.
   - **Vite 8, `@vitejs/plugin-react` 6** for the Studio and Telescope UIs, which
@@ -2117,7 +2116,6 @@ config)` take it, and `featureTest` passes it for every test transaction.
   session-from-cookie check through `auth.handler`.
 
   The suites found two gaps, both fixed:
-
   - **`mode: 'insensitive'` was ignored.** `eq`, `ne`, `in`, `not_in`,
     `contains`, `starts_with` and `ends_with` now compare case-folded strings when
     asked to, as the SQL adapters do.

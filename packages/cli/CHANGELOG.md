@@ -1,5 +1,57 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.211
+
+### Patch Changes
+
+- [#606](https://github.com/geekmidas/toolbox/pull/606) [`60a2f4f`](https://github.com/geekmidas/toolbox/commit/60a2f4f9304f0054bfae3abf4b2089315fcf1b35) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare deploy secrets in the shared workflow and forward them by name from generated callers so projects can enforce least-privilege secret forwarding.
+
+- [#596](https://github.com/geekmidas/toolbox/pull/596) [`bde1138`](https://github.com/geekmidas/toolbox/commit/bde1138735c29d571447d7dddcd6b41549c8c320) Thanks [@geekmidas](https://github.com/geekmidas)! - A production server bundle carries only what it runs
+
+  `gkm build --production` bundled each server, worker and processor into one
+  file, and that file carried about a fifth more than the process ever ran.
+  Constructs load their optional peers with `import()` — `@geekmidas/emailkit`
+  for an `Email` — and in a single file esbuild wraps what a dynamic import
+  reaches in lazy initialisers, which keeps modules it would otherwise drop.
+  emailkit's one `render` from React Email's barrel brought every component with
+  it, Prism and Tailwind included. react-dom's development server build came too,
+  since nothing told esbuild the bundle was for production.
+  - **Split bundles.** Each bundle is its entry plus a directory of chunks beside
+    it, named after the bundle: `server.mjs` and `server.chunks/`,
+    `worker-jobs.mjs` and `worker-jobs.chunks/`. What a construct loads when it
+    runs is a chunk of its own, tree-shaken like everything else. The generated
+    Dockerfiles copy the chunks with the entry; a stale build's chunks are
+    cleared first.
+  - **A bundle is production, built and run.** `process.env.NODE_ENV` is
+    defined as `"production"`, so esbuild drops the development branches. A
+    define only replaces the expression where it is written, so the bundle also
+    sets `NODE_ENV=production` before anything else runs: `process.env[key]`,
+    a destructured `NODE_ENV` and envkit's `get('NODE_ENV')` agree with it.
+    Every deploy already sets it; a bundle started with another value warns
+    (`ProductionBundle`) and runs as production. `NODE_ENV` is how the code
+    runs, not where — a deployed `dev` stage is still a production build, and
+    its stage is `STAGE`.
+  - **emailkit renders with `@react-email/render`** and peers on it instead of
+    `@react-email/components`, which it never used beyond `render`. Templates
+    still import components from wherever they like. Install the new peer beside
+    the components: `pnpm add @react-email/render`. `gkm init` adds it.
+
+  kitchen-sink's API server goes from 6.9 MB to 5.5 MB.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.211
+  - @geekmidas/constructs@10.0.0-alpha.211
+  - @geekmidas/db@10.0.0-alpha.211
+  - @geekmidas/edge@10.0.0-alpha.211
+  - @geekmidas/envkit@10.0.0-alpha.211
+  - @geekmidas/errors@10.0.0-alpha.211
+  - @geekmidas/logger@10.0.0-alpha.211
+  - @geekmidas/manifest@10.0.0-alpha.211
+  - @geekmidas/schema@10.0.0-alpha.211
+  - @geekmidas/services@10.0.0-alpha.211
+  - @geekmidas/storage@10.0.0-alpha.211
+  - @geekmidas/telescope@10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ### Patch Changes
@@ -156,7 +208,6 @@
 ### Minor Changes
 
 - [#592](https://github.com/geekmidas/toolbox/pull/592) [`d034428`](https://github.com/geekmidas/toolbox/commit/d0344282b3225c10df1a4b9295c490ae61d98ae4) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm provision --id`, and builds that provision what they read
-
   - `gkm provision --stage <stage> --id <construct>` provisions that construct
     alone. Only its kind's provider runs, so only its credentials are asked
     for: a Maps key needs no DNS token and makes no bucket. `--id` is
@@ -309,7 +360,6 @@ description?)` on a builder adds one more. The document lists each tag once,
   fields an empty object lacks. Every body used to be documented as required.
 
 - [#580](https://github.com/geekmidas/toolbox/pull/580) [`3006562`](https://github.com/geekmidas/toolbox/commit/3006562840b0ec6239d0e8c4dbee31f2544e1b19) Thanks [@geekmidas](https://github.com/geekmidas)! - The OpenAPI document says which scopes an endpoint needs, and every way to call it
-
   - **Scopes.** `.authorizer('partners', { scopes: ['orders:write'] })` documents
     `security: [{ partners: ['orders:write'] }]`; before, scopes were always
     `[]`. A branch takes them too: `api.authorizer('partners', { scopes })`.
@@ -349,7 +399,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
   `.responseType()` — repeatable. `content` is a schema (JSON) or a schema per
   content type (`{ 'application/json': Report, 'text/csv': z.string(),
 'application/pdf': binary() }`); `binary()` declares an opaque body.
-
   - **Document:** each status and content type appears under the operation's
     `responses`.
   - **Runtime:** a body answered with a declared status is checked against that
@@ -408,7 +457,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Patch Changes
 
 - [#580](https://github.com/geekmidas/toolbox/pull/580) [`3006562`](https://github.com/geekmidas/toolbox/commit/3006562840b0ec6239d0e8c4dbee31f2544e1b19) Thanks [@geekmidas](https://github.com/geekmidas)! - An endpoint documents its refusals, and can answer them as RFC 9457 problem details
-
   - **`.error(status, code, { description?, details? })`** on an endpoint, and
     on a branch (`api.session(…).error(401, 'SIGNED_OUT')`), declares a refusal.
     The OpenAPI document lists each status under `responses`. Its body is
@@ -489,7 +537,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#565](https://github.com/geekmidas/toolbox/pull/565) [`17018c9`](https://github.com/geekmidas/toolbox/commit/17018c9cedbd3d7da1e905f329609df442ff43e3) Thanks [@geekmidas](https://github.com/geekmidas)! - `Maps`: a key per caller, locked to it, under the role's name
-
   - **Each caller holds a key of its own.** Two sites that call Maps get two browser keys, two apps two Android keys, each server process its own. The code is unchanged — every caller still reads `MAPS_API_KEY`, `MAPS_BROWSER_KEY`, `MAPS_ANDROID_KEY`, `MAPS_IOS_KEY` — and on a deployed stage the value is its own: the stage keeps each as `<name>_<CALLER>` (`MAPS_BROWSER_KEY_WEB`, `mapsKeyOf` in `@geekmidas/manifest`) and hands each process only its own, under the role's name. A leaked key works for no other app; each is rotated alone and shows its own use in Cloud Console (`Maps/Web browser production`). The local stage, and a deployed one with no provider, keep one key per role set by hand, read by every caller.
   - 🐛 **Every key is locked to its holder.** A browser key to its site's host; an iOS key to its app's bundle id; an Android key to its app's package and signing certificates — each EAS keystore's, read from EAS with `EXPO_TOKEN`, and `deploy.maps.<stage>.android.sha1` for Play's app-signing certificate. A key with no certificate, or a stage that ships through Google Play naming none of Play's, stops the deploy with `MapsAndroidKeyUnsigned`. A server key is locked to the compose stage's `GKM_SERVER_IPV4`/`GKM_SERVER_IPV6`; on a stage with no fixed address it is restricted to its APIs, and the deploy says so.
   - 🔥 **Keys nothing holds are retired.** A caller that drops its edge, and the per-kind keys the previous version made, keep their key until the stage has run without it; the next deploy deletes it from Google, the state and the stage's secrets (`--retire-old-keys` at once).
@@ -538,7 +585,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#560](https://github.com/geekmidas/toolbox/pull/560) [`7bc9d66`](https://github.com/geekmidas/toolbox/commit/7bc9d662fc857f1bf1d6cd1530a0f333d552dea6) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm deploy:github` sets up Google's keyless sign-in whenever a stage uses Google
-
   - **No flag.** A stage whose deploy works in Google Cloud — `Maps` on `google`, a `MobileApp` on `google-play` — gets Workload Identity Federation in its project: a `github` pool, a provider whose attribute condition admits only this repository, and a `gkm-github-<stage>` service account that exactly the stage environment's OIDC subject may act as. `--project` names the project.
   - **Only the roles the providers need.** Each Google provider declares what a deploy from CI needs (`ResourceProvider.ciGrants`); the account gets those and loses any it no longer needs. A role can be held on one service account rather than the project — CI reads the Play publishing account's keys and no other's.
   - ✨ **The workflow signs in.** `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SERVICE_ACCOUNT` go on the stage's GitHub environment; the stages action's new `google` output lists the stages that use Google, and the generated deploy job runs `google-github-actions/auth` for them.
@@ -566,7 +612,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#559](https://github.com/geekmidas/toolbox/pull/559) [`dfbdd8d`](https://github.com/geekmidas/toolbox/commit/dfbdd8d844e0bb302ee7a7d5ea5744d7dc057bfb) Thanks [@geekmidas](https://github.com/geekmidas)! - `Maps`: a construct whose keys are restricted by what calls it, made by the deploy in a Google Cloud project
-
   - ✨ **`new Maps('Maps', { apis: ['maps', 'places'] })`** from `@geekmidas/constructs/maps`. `apis` is what the app calls — `maps`, `static-maps`, `places`, `geocoding`, `routes` — and every key is restricted to them.
   - **A key per kind of caller, read off the graph.** A server process that depends on it holds `MAPS_API_KEY` (`services.maps.apiKey`); a site `MAPS_BROWSER_KEY`, inlined under its bundle prefix; a mobile app `MAPS_ANDROID_KEY` and `MAPS_IOS_KEY`. Each caller is handed only its own (`mapsRolesFor`, `mapsCallers` in `@geekmidas/manifest`).
   - **`deploy.maps.<stage> = { provider: 'google', project?, android? }`.** Every deploy finds or creates the project, turns on the APIs, stops with `MapsBillingDisabled` when no billing account is linked (gkm never links one), and makes each key: the browser key restricted to the calling sites' hosts, the Android key to the `MobileApp`'s `android.package` and the stage's `android.sha1` certificates, the iOS key to its `ios.bundleIdentifier`. Restrictions follow the graph on every deploy; `--rotate-keys` rotates them like every provider's keys. A key the stage set by hand is used as it is.
@@ -594,7 +639,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#558](https://github.com/geekmidas/toolbox/pull/558) [`46bdbb3`](https://github.com/geekmidas/toolbox/commit/46bdbb36b1f6b7f42a5ac6f65addf7801895e36e) Thanks [@geekmidas](https://github.com/geekmidas)! - A `MobileApp` sets itself up on Google Play through `gkm deploy`
-
   - **`deploy.mobile.<stage>: { provider: 'google-play', developer }`.** Every deploy of the stage makes what EAS Submit needs to publish each `MobileApp` to Google Play: the Google Cloud project (`--project`, else `deploy.mobile.<stage>.project`, else `<workspace>-play`) with the Android Publisher API on, the service account, its grant on each app alone (permissions following every Play stage's track), the key EAS Submit uses, and the store listing from `store/play/` when it changed.
   - ✨ **The construct says how Play and EAS know it**: `new MobileApp('App', { path, android: { package }, eas: { projectId } })`. A Play stage whose app says neither stops with `MobileAppStoreIdentityMissing`.
   - 🔥 **The key is kept while it works.** A deploy issues one only when EAS submits with none of the account's live keys, or with `--rotate-keys`; it is proved on every app before the older keys are deleted from EAS and Google. One key serves every app.
@@ -624,7 +668,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 ### Minor Changes
 
 - [#556](https://github.com/geekmidas/toolbox/pull/556) [`859b54b`](https://github.com/geekmidas/toolbox/commit/859b54b7e1459c66f4922bebe9420651eba5cf3b) Thanks [@geekmidas](https://github.com/geekmidas)! - One Google sign-in for every command, `--project` on `gkm deploy` and `gkm compose`, and Google credentials in CI without gcloud
-
   - **`providers/google`.** The Play setup's Google code is now every Google provider's: the API client, gcloud's sign-in in gkm's own config, and the project, API, service account and key helpers.
   - 👷 **CI signs in from `GOOGLE_APPLICATION_CREDENTIALS`.** The `external_account` file `google-github-actions/auth` writes is exchanged at STS and, with a service account named, impersonated — plain HTTPS, no gcloud and no Google client library. A service account key and an `authorized_user` file are read too. Without the variable, gkm's own gcloud sign-in is used, as before.
   - 🐛 **Scopes are asked for, not fixed.** A sign-in that lacks a scope a command needs signs in again for every scope so far, so the Play setup and later Google providers share one sign-in.
@@ -736,7 +779,6 @@ scopes })`, with PKCE by default as `x-usePkce: 'SHA-256'` (RFC 7636),
 
   By default the server shows Cloudflare an origin certificate for those
   hosts:
-
   - The deploy makes the key locally and has Cloudflare's Origin CA sign a
     request for exactly those hosts, valid 15 years. The token needs SSL and
     Certificates:Edit.
@@ -903,7 +945,6 @@ true` for that.
   project (`SiteHostsEndpointMissing`). The endpoint value (`hosts: tenantHosts`)
   is still accepted, and declares the same thing, but a construct that imports
   an app's endpoint cannot load in an image pruned to another app.
-
   - 🔥 `WildcardSiteNeedsHosts` is removed from `@geekmidas/constructs/site`.
   - A wildcard site declares `<ID>_DOMAIN` and `<ID>_PROTECTED_SUBDOMAINS` with
     or without `hosts`, as every target already handed them.
@@ -933,7 +974,6 @@ true` for that.
   A deploy that replaced a Next site's container left tabs opened before it
   asking for chunks that no longer existed ("This page couldn't load") and
   submitting server actions the new build could not find. Now:
-
   - `NEXT_DEPLOYMENT_ID` is the release — the image's `<tag>-<stage>` on a
     server stage, the deploy's tag on SST — so Next does a full page load when an
     old tab navigates, with no `deploymentId` in `next.config`.
@@ -946,7 +986,6 @@ true` for that.
 - [#527](https://github.com/geekmidas/toolbox/pull/527) [`7d835af`](https://github.com/geekmidas/toolbox/commit/7d835af79a61c86db64ecf209f64290217cf102a) Thanks [@geekmidas](https://github.com/geekmidas)! - A wildcard site's certificate through GoDaddy: the shared Traefik edge answers
   Let's Encrypt's DNS challenge through whichever provider holds the stage's
   domain, Route 53 or GoDaddy
-
   - **`ACME_DNS_CHALLENGES`** (`@geekmidas/edge/proxy/traefik`) maps each DNS
     provider gkm knows to Traefik's (lego's) name for it and the stage secrets it
     reads. The edge's static configuration has one DNS-challenge resolver per
@@ -1168,7 +1207,6 @@ true` for that.
 - ✨ [#464](https://github.com/geekmidas/toolbox/pull/464) [`82369df`](https://github.com/geekmidas/toolbox/commit/82369df0d0abaf17d8af0f30d85f0f5a1e5faae7) Thanks [@geekmidas](https://github.com/geekmidas)! - New package: `@geekmidas/edge`, the edge in front of a stack
 
   The route model, both reverse proxies' renderers, gkm's local certificate authority and the DNS providers move out of the CLI into one package. Anything that changes the edge while a stack runs can now use the same code where the CLI isn't installed. Nothing the CLI does changes.
-
   - Each piece is its own entry point: `/routes`, `/proxy/caddy`, `/proxy/traefik`, `/certificates/local`, `/dns`, `/dns/route53`, `/dns/hostinger`, `/dns/godaddy`. Only `/dns/route53` loads the AWS SDK, which is now an optional peer.
   - The providers take their credentials as given. `HostingerProvider` and `GoDaddyProvider` take a function, called the first time the API is used. Reading `GODADDY_API_TOKEN`, `HOSTINGER_API_TOKEN` or a stored `gkm login`, and saying what to do when there is none, stays in the CLI.
   - `localAuthorityPaths(home)` takes the home it uses; the CLI passes `GKM_HOME` or `~/.gkm`.
@@ -1358,7 +1396,6 @@ true` for that.
   process. A surface contributes its own edges and not its routes', since a
   Lambda runs one route, not all of them; a processor reaches its file server's
   bucket. From that reach:
-
   - **storage** is registered only for a construct that reaches an `objects` or a
     `file-server` (and, as before, only where `@geekmidas/storage` is installed);
   - **the cache** only for one that reaches a cache;
@@ -1392,7 +1429,6 @@ true` for that.
 - [#433](https://github.com/geekmidas/toolbox/pull/433) [`25f9b34`](https://github.com/geekmidas/toolbox/commit/25f9b340b88552877c2f0f1db57385c7edf36e1d) Thanks [@geekmidas](https://github.com/geekmidas)! - Two surfaces in one directory each build their own endpoints
 
   Two `RestApi`s can share a `path` — an API and its webhooks, both `apps/api` — and each is an app of its own. The build recognised the app it was building by its folder alone, so building the second built the first:
-
   - Its server, and its image, served the first surface's endpoints, and its own routes answered `404`.
   - On AWS the second app's build generated the first surface's Lambdas again, into the same `.gkm/aws` — which each build empties first — so no handler was ever generated for the second surface's endpoints. They were left in `.gkm/manifest/aws.ts` with their source as their handler, `apps/api/src/webhooks.ts#paymentsWebhook`, instead of a built one.
 
@@ -1418,7 +1454,6 @@ true` for that.
 ### Patch Changes
 
 - [#431](https://github.com/geekmidas/toolbox/pull/431) [`251252c`](https://github.com/geekmidas/toolbox/commit/251252cc05f7cb313441d275e235a83fcc85b8f9) Thanks [@geekmidas](https://github.com/geekmidas)! - Compose builds a site, or a mobile app's EAS values, for a stage that has never been deployed:
-
   - On a stage whose buckets are on the `s3` provider, a bucket with no stored connection yet has its `<ID>_SIGNED_ORIGIN` derived from config: the name its first deploy gives it (`<scope>-<stage>-<id>`) in the region the provider creates it in (`deploy.objects.<stage>.region`, the secrets store's, then `AWS_REGION`), as `https://<bucket>.s3.<region>.amazonaws.com`. Before, the build refused with `SiteBuildValueUnresolved` until that deploy had run, and a protected stage, built on every push to the default branch ahead of the release that first deploys it, could never be built: so it was never deployed.
   - Once the deploy has stored the connection, the origin is derived from it as before, so a bucket that took a suffixed name because another account holds the good one is addressed by its real name from the next build on.
   - Nothing is derived against an S3 emulator (`AWS_ENDPOINT_URL`) or with no region to name: the build still refuses there, as it does on the bucket's own endpoint, where only the deploy knows the address.
@@ -1481,7 +1516,6 @@ true` for that.
 ### Patch Changes
 
 - [#427](https://github.com/geekmidas/toolbox/pull/427) [`24cccd8`](https://github.com/geekmidas/toolbox/commit/24cccd8dae3e867e210c6e0fcb80e682002be03a) Thanks [@geekmidas](https://github.com/geekmidas)! - Compose builds a site with its file server's URL on the stage's current domain:
-
   - ✨ Behind the CDN the `s3` provider makes (the default for `deploy.objects.<stage>: { provider: 's3' }`), a file server's `<ID>_URL` is derived as `https://<label>.<domain>`, as it already was over the stack's MinIO. It is no longer read from the stored copy, which still holds the previous domain until the deploy that follows the build rewrites it. A site image built right after `domains.<stage>` changes now allows the new domain's asset host in `next/image`, and the stack's backends link to the same host.
   - A file server URL set by hand (an `'external'` bucket, or one over the stack's MinIO) is kept, and `gkm compose` warns when it differs from the one the stage's domain gives. A stored copy that differs from the CDN's derived address is reported too.
   - The S3 provider's CDN host and the compose edge's file server host now come from one function, `fileServerHost`.
@@ -1492,13 +1526,11 @@ true` for that.
   | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
   | an API, a worker, any server process | the bucket's connection and the AWS key pair (unchanged)                                                                               | n/a: the plain edge is already the full one                                     |
   | a `StaticSite` or `MobileApp`        | `DOCUMENTS_SIGNED_ORIGIN` only, inlined as `<PREFIX>DOCUMENTS_SIGNED_ORIGIN` and in `GKM_IMAGE_ORIGINS`. No connection, no credentials | the connection and the AWS key pair for the server half, plus the signed origin |
-
   - **A site that only shows presigned links holds nothing that writes.** Before, the server half of a site with a plain edge to a bucket held `<T>_CONNECTION_STRING`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`, on every command (`gkm dev`, `test`, `exec`, compose). Now it holds the signed origin alone, and its `documents` client's methods throw `ObjectStorageReadOnly`, which names `.server`.
   - **`ObjectStorage.server`** is a `Declarable`, the same shape as `FileServer.server`, so only a frontend can depend on it. A frontend's edge to a construct's server half is recorded as `server: true` on the manifest's `Dependency`, and `reachesServerHalf()` in `@geekmidas/manifest` is the one rule every command derives a process's keys by.
   - ⬆️ **Upgrading:** a site whose server half uploads, presigns or reads through a plain edge to a bucket moves to `.dependsOn([documents.server])`. A backend's edges do not change.
 
 - [#426](https://github.com/geekmidas/toolbox/pull/426) [`abffb23`](https://github.com/geekmidas/toolbox/commit/abffb2309652bfd805e7d59b212e2df09b0a095c) Thanks [@geekmidas](https://github.com/geekmidas)! - Self-hosted telemetry: the parts that are the same on every stage move to the `Telemetry` construct, and two stages on one server no longer clash on the logs port.
-
   - 💥 **Breaking for `public` log UIs:** the host is the construct's label, `telemetry.<stage domain>` for `new Telemetry('Telemetry')`, instead of the hardcoded `logs.<stage domain>`. The next deploy plans the new DNS record and certificate. To keep the old host, set `subdomain: 'logs'`.
   - `Telemetry` takes `subdomain` (checked as one DNS label, `InvalidHostLabel`) and `image` (the OpenObserve image, verbatim, for both `gkm dev` and compose; defaults to the pinned one).
   - The telemetry label is claimed like an app's: an app, alias or wildcard tenant on it fails with `HostLabelTaken`, and a `protectedSubdomains` entry repeating it with `ProtectedSubdomainIsAnApp`.
@@ -1525,7 +1557,6 @@ true` for that.
 ### Patch Changes
 
 - [#421](https://github.com/geekmidas/toolbox/pull/421) [`c483563`](https://github.com/geekmidas/toolbox/commit/c4835637843993c48543426fce15a20d415c6ee6) Thanks [@geekmidas](https://github.com/geekmidas)! - Compose site builds take a bucket's signed origin from where the bucket really is:
-
   - On a stage whose buckets are on a provider (`deploy.objects.<stage>: { provider: 's3' }`), `<ID>_SIGNED_ORIGIN` and `GKM_IMAGE_ORIGINS` come from the stored connection string (`https://<bucket>.s3.<region>.amazonaws.com`), no longer from the in-stack MinIO (`http://minio:9000`). `imageRemotePatterns()` now allows the S3 host, so `next/image` stops refusing presigned links. The MinIO derivation applies only to buckets the stack's MinIO serves.
   - 🐛 A site image built for a deployed stage that hasn't resolved where its pages load files from (a file server's URL, or a bucket's connection for its signed origin) fails with `SiteBuildValueUnresolved`, naming the key and saying to deploy the stage first. It no longer ships without its own asset host.
 
@@ -1555,7 +1586,6 @@ true` for that.
   `subdomain`, so they follow per-stage domains, the local `*.localhost` names
   and the stage suffix (`www-test.shop.localhost`). The primary host stays
   canonical: `<ID>_URL`, client base URLs and OpenAPI servers are unchanged.
-
   - `hostLabels(declaration)` in `@geekmidas/manifest` is the one derivation
     of a construct's labels; `InvalidHostLabel`,
     `HostLabelBothAliasAndRedirect` and `WildcardSiteCannotHaveAliases` are
@@ -1604,7 +1634,6 @@ true` for that.
 ### Patch Changes
 
 - [#414](https://github.com/geekmidas/toolbox/pull/414) [`b9c695e`](https://github.com/geekmidas/toolbox/commit/b9c695e202205157619ab437cfe78dbc8ae69543) Thanks [@geekmidas](https://github.com/geekmidas)! - One derivation for every manifest value:
-
   - **`publicValues()`** is the one walk of a site's or app's edges that every target makes. `publicEnvFor`, `imageOriginSources` and the AWS target's site build now read it instead of each walking the edges themselves.
   - **`PublicDeclaration`** is the base a site and a mobile app share, with `isPublicDeclaration()` to test for one.
   - **`provideKey` is no longer exported** from `@geekmidas/manifest`. Every provided key comes from `providedKeyFor(id, kind, role)`, which knows each kind's naming rule. Code that imported `provideKey` moves to `providedKeyFor`, or to `environmentCase` for a name that isn't a provided key.
@@ -1675,7 +1704,6 @@ true` for that.
   | ------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
   | an API, a worker, any server process | the bucket's connection, the AWS key pair, the file server's `ASSETS_URL` (unchanged)         | n/a: use the plain edge                                                   |
   | a `StaticSite` or `MobileApp`        | `ASSETS_URL` only, inlined into the bundle as `<PREFIX>ASSETS_URL`. No bucket, no credentials | the bucket and its credentials for the server half too, plus `ASSETS_URL` |
-
   - **The bundle gets the file server's address.** Before, the site's Dockerfile and compose build args had no file-server key, so a `next.config` reading it got `undefined`. Now they do on either edge, and the bucket's own connection is never inlined.
   - **A site that only shows the objects holds nothing that writes.** On a plain edge, a frontend's `assets` client serves (`url()`, `openUrl()`, `processedUrl()`). Its bucket methods throw `FileServerReadOnly`, which names `.server`.
   - ⬆️ **Upgrading:** `.server` used to point at the file server's surface. A site whose server half uploads or presigns through a plain edge moves to `.dependsOn([assets.server])`.
@@ -1696,7 +1724,6 @@ true` for that.
   It returns one pattern for each file server the site has an edge to, and one for the host each bucket it reaches signs its links on. The values are the stage's own, so new stages, renamed file servers and newly created buckets need no edits. Under `gkm dev` the patterns are the local file server host and MinIO's address. Without gkm's env (a plain `next build`) it returns `[]`.
 
   What it reads is not Next-specific:
-
   - **`<ID>_SIGNED_ORIGIN`**: where a bucket's presigned links point (`https://<bucket>.s3.<region>.amazonaws.com`, an S3-compatible endpoint's host, MinIO locally). It is derived from the bucket's connection, carries no credentials, and is inlined into a site or app with an edge to the bucket or to a file server over it. `s3Url.signedOrigin()` in `@geekmidas/storage` computes it.
   - **`<PREFIX>GKM_IMAGE_ORIGINS`**: the site's file-server and signed-link origins as one comma-separated list. It is passed by `gkm dev`, compose site builds (an `ARG` in the site's Dockerfile) and the AWS target. A Vite or Expo site can feed it to a CSP.
 
@@ -1737,7 +1764,6 @@ true` for that.
 ### Patch Changes
 
 - [#408](https://github.com/geekmidas/toolbox/pull/408) [`1d63e73`](https://github.com/geekmidas/toolbox/commit/1d63e73eba00e18d148ff4dafef46405afeecf67) Thanks [@geekmidas](https://github.com/geekmidas)! - A compose deploy after a stage changes its domain now moves what providers made, not just the server's records:
-
   - 🔥 **Old provider DNS records are deleted.** Records written by providers (DKIM, MX, certificate validation, a file server's CNAME) are now kept in the stage's state. Once the apps answer, any record no provider asks for anymore is deleted, by the same rules as the stack's own records.
   - ✨ **`MAIL_FROM` follows the new domain.** If gkm wrote the address, it becomes `noreply@<new domain>`. An address you set yourself is kept.
   - ✨ **CloudFront certificates:** a file server whose host changes within an hour of the last certificate request now gets a certificate for the new host. Before, ACM handed back the old host's certificate.
@@ -1820,7 +1846,6 @@ true` for that.
   Each deploy of the stage creates, in its AWS account, what every `Email`
   construct sends with, and writes `<ID>_URL` and `<ID>_FROM` into the stage's
   secrets before its checks:
-
   - the sender's domain as an SES identity, verified by DKIM through `dns`;
   - an IAM user allowed only `ses:SendRawEmail` as that identity;
   - its access key, as `smtp://<key id>:<smtp password>@email-smtp.<region>.amazonaws.com:587`.
@@ -1852,7 +1877,6 @@ true` for that.
 - 🔥 [#402](https://github.com/geekmidas/toolbox/pull/402) [`693a548`](https://github.com/geekmidas/toolbox/commit/693a548d31bd234eb597237939f9a657dc3a7205) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm compose --stage <stage> --destroy` deletes everything the stage's deploys made
 
   It removes, in the order AWS needs:
-
   - the stack, with its containers, volumes and routes on the shared edge;
   - 🔥 CloudFront distributions (disabled, then deleted), their origin access
     controls, headers policies and certificates;
@@ -1960,7 +1984,6 @@ flag is missing`. Every origin and behaviour now spells those fields out at
 - [#396](https://github.com/geekmidas/toolbox/pull/396) [`b01bd17`](https://github.com/geekmidas/toolbox/commit/b01bd17a6ae63513589b227d4fcf957e36f829f2) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: **Telemetry exports metrics.** Every process with a `Telemetry` edge now sends
   OTLP metrics to the same collector as its traces and logs — OpenObserve under
   `gkm dev` and `gkm compose`, or the stage's `otlp` endpoint:
-
   - `http.server.request.duration` (seconds, the semantic conventions' buckets),
     recorded by `honoTelemetryMiddleware`, the Lambda `telemetryMiddleware` and
     `OTelTelemetry`, by `http.request.method`, `http.route` (the matched route,
@@ -2015,7 +2038,6 @@ flag is missing`. Every origin and behaviour now spells those fields out at
   on — `@aws-sdk/client-apigatewaymanagementapi`, `@aws-sdk/client-dynamodb` and
   `electrodb` — directly. They are needed only by a project that serves a surface
   from API Gateway, and stay optional peers of the package as a whole.
-
   - The connection table is an ElectroDB entity. `DynamoConnectionTable` and
     `ApiGatewaySink` take their clients in the constructor; `create()` builds
     them from connection details.
@@ -2051,7 +2073,6 @@ flag is missing`. Every origin and behaviour now spells those fields out at
   AWS had to keep a hand-written API Gateway WebSocket API next to it, with its
   own `$connect`/`$disconnect` Lambdas and its own `postToConnection` publisher.
   The same surface now deploys to both targets, unchanged.
-
   - **`AmazonApiGatewayWebSocket`** (`@geekmidas/constructs/aws`) is the API
     Gateway adaptor over the surface's `WebSocketCore`. `$connect` checks the
     Origin and calls `connect()`, and a refusal answers with its status.
@@ -2111,7 +2132,6 @@ flag is missing`. Every origin and behaviour now spells those fields out at
 ### Patch Changes
 
 - 🐛 [#384](https://github.com/geekmidas/toolbox/pull/384) [`66e2a01`](https://github.com/geekmidas/toolbox/commit/66e2a010081a266441770f0a6fb70eb885f7f647) Thanks [@geekmidas](https://github.com/geekmidas)! - Optional peers are imported only by the entry that needs them, and alpha ranges no longer resolve to the stray `10.0.0` (#371)
-
   - 🐛 **The alpha line stays on the alpha line.** `@geekmidas/*@10.0.0`, published by mistake from the v9 branch, outranks every `10.0.0-alpha.N`, so `~10.0.0-alpha.N` and `^10.0.0-alpha.N` resolved to it, deprecated or not. A prerelease now names its `@geekmidas` siblings as `>=10.0.0-alpha.N <10.0.0` in the published manifest, `gkm init` writes the same range, and `gkm upgrade` moves a project's `~`/`^` alpha ranges to it.
   - **A release can't leave the wrong branch.** The publish step refuses a version that is not a prerelease while the packages are in prerelease mode, and a version outside the major a `vN` branch is named for.
   - **`@geekmidas/constructs`**: `./aws`, `./crons`, `./endpoints`, `./subscribers`, `./worker`, `./websocket-api`, `./database/kysely`, `./cache`, `./email` and `./testing` no longer import `@geekmidas/audit`, `@geekmidas/db`, `@geekmidas/cache`, `@geekmidas/emailkit`, `@geekmidas/storage`, `hono`, `ws`, `ioredis`, `better-auth` or the AWS SNS/SQS SDKs when they load. Each is loaded when the construct that uses it runs, and a missing one throws `OptionalPeerMissing` naming the package to install. SNS push subscribers verify messages through `@geekmidas/events/sns/message`, which needs no AWS SDK.
@@ -2291,7 +2311,6 @@ flag is missing`. Every origin and behaviour now spells those fields out at
   An offline image build still prerenders each ISR page, empty, and Next counts
   that copy as fresh for its whole `revalidate` window, so the warm-up's plain
   request was answered from the build's cache and rendered nothing (#365).
-
   - For a `next` site, the warm-up reads `preview.previewModeId` from the
     running image's `.next/prerender-manifest.json` — in its container, through
     the stack's Docker engine — and sends it as `x-prerender-revalidate` with
@@ -2348,7 +2367,6 @@ cache: /, /about`).
   secret no construct provides (a `get('STRIPE_KEY')` key), to every process —
   never gkm's own keys for the stack. Under `gkm dev` an API's process also has
   the keys of the workers it runs.
-
   - `<ID>_URL` is the public URL on every command and stage: a backend reaches a
     sibling through the edge, not at `http://<app>:<port>` on the compose
     network.
@@ -2441,7 +2459,6 @@ cache: /, /about`).
 - [#359](https://github.com/geekmidas/toolbox/pull/359) [`159ca7e`](https://github.com/geekmidas/toolbox/commit/159ca7eab16548facd75f3891c38474fd2010a04) Thanks [@geekmidas](https://github.com/geekmidas)! - :lock: gkm has its own local certificate authority, and a local compose stack's containers can call the stage's own hosts
 
   **One local CA, gkm's.** gkm now makes a root certificate authority once per machine, in `~/.gkm/ca/` (or `$GKM_HOME/ca/`). Its key never leaves that directory. Every local edge serves a certificate issued from it, the way a deployed stage serves its `deploy.compose.tls` files:
-
   - `gkm dev`'s Caddy serves `.gkm/caddy-sites/<stage>.pem`, issued for `<project>.localhost`, `*.<project>.localhost` and any other host it routes.
   - A local `gkm compose` stack's Caddy serves one kept in `.gkm/compose/<stage>/local-edge.pem`.
   - A certificate is issued again when it nears its end, when a host is missing from it, or when it was not issued by this root.
@@ -2494,7 +2511,6 @@ cache: /, /about`).
   failed its health check left every host without a route, the healthy ones
   included. A site whose own health check calls its API through the edge could
   never turn healthy at all.
-
   - The stack's routes are registered with the shared edge before anything
     waits on health. A route to an app that is not up answers 502.
   - Caddy starts once its apps have started (`condition: service_started`)
@@ -2555,7 +2571,6 @@ cache: /, /about`).
 - [#348](https://github.com/geekmidas/toolbox/pull/348) [`d0ea869`](https://github.com/geekmidas/toolbox/commit/d0ea8696743eab05747315ba622eec4e2754ad5b) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: An inbox no longer answers its own replies, and it deploys through SST
 
   **Reply loops.** Without this, a handler that replies to mail can end up answering its own replies, through a forged `From:` or someone's out-of-office. It now follows RFC 3834:
-
   - Mail sent while an inbox handler runs is marked `Auto-Submitted: auto-replied`.
   - Mail that arrives with `Auto-Submitted` set to anything but `no` is dropped before the handler sees it.
   - `worker.inbox(inbox).automated()` hands that mail to the handler instead.
@@ -2563,7 +2578,6 @@ cache: /, /about`).
   emailkit exports `autoReplying`, `isAutoSubmitted` and `AUTO_SUBMITTED_HEADER`. testkit's `Email` now has `headers`.
 
   **SST.** An app with an inbox deploys through `gkm deploy --target sst`:
-
   - The `ses` provider creates the bucket, topic, rule and DNS records, as on compose.
   - `gkm deploy` hands `sst deploy` the inbox's values from the stage's secrets.
   - `fromManifest` references the provider's topic instead of creating one, and subscribes the inbox's Lambda to it.
@@ -2616,7 +2630,6 @@ cache: /, /about`).
   `worker.inbox(inbox).handle(({ messages }) => …)` is handed each message,
   parsed, with its envelope recipient taken apart (`subdomain`, `tag`) and the
   provider's verdicts. Routing is by the envelope, never `From:`/`To:`.
-
   - One receiver for every local path: Mailpit's webhook calls the worker's
     `/__gkm/inbox` route under `gkm dev` and a local compose stack, and
     `mailbox.receive({ to, from, … })` / `mailbox.receive({ to, raw })` in a
@@ -2711,7 +2724,6 @@ cache: /, /about`).
 ### Minor Changes
 
 - 🔥 [#338](https://github.com/geekmidas/toolbox/pull/338) [`7feb207`](https://github.com/geekmidas/toolbox/commit/7feb20741487a09863fe6ee221b7a0b21c9eee8e) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: One manifest for every command: discovery nests every handler, `.calls()` is removed
-
   - **Discovery writes the whole application.** Every endpoint is nested in its surface, every WebSocket route in its socket (`routes`), every cron and function as its own node, and every queue consumer and subscriber where it runs — each with the edges its `.dependsOn([...])` declares, and `owner` naming the `Worker` that runs it. `gkm dev`, `gkm exec`, `gkm test`, `gkm build` and every deploy read the same graph. Before, a surface's endpoints reached the manifest only in a `gkm build --provider aws`, and every other command carried their edges beside it in a side map only some readers saw. So locally a bucket an endpoint used had no caller, and a phone was handed `localhost` links to it (#337).
   - **A handler is its source** — `apps/api/endpoints/users.ts#createUser` — until a build that generates one handler per function points it at the generated entry. That is the only thing a build changes in the manifest (`withHandlers`, replacing `withRoutes`).
   - 🔥 **`.calls()` is removed** from `RestApi`, `WebSocketApi` and `Worker`. A handler's `.dependsOn([...])` is the edge, and also hands it the client; a worker's process reaches the edges of everything it owns.
@@ -2740,7 +2752,6 @@ cache: /, /about`).
 
 - [#323](https://github.com/geekmidas/toolbox/pull/323) [`6ee04b5`](https://github.com/geekmidas/toolbox/commit/6ee04b58420f23ec32124fefa4c66fe1068af698) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm compose` deploys a site declared `subdomain: '*'`: every one label under
   the stage's domain that no other app answers reaches it, on either proxy.
-
   - **Traefik (the shared edge)**: a `HostRegexp` router below every named
     host's, never matching a protected subdomain or the label of a stage whose
     domain sits under this one's. Its `*.<domain>` certificate comes over the
@@ -2810,7 +2821,6 @@ cache: /, /about`).
 ### Patch Changes
 
 - [#322](https://github.com/geekmidas/toolbox/pull/322) [`cc75544`](https://github.com/geekmidas/toolbox/commit/cc7554418fe7d1f8aad5f5d7e681a33b166ba9e7) Thanks [@geekmidas](https://github.com/geekmidas)! - A site on every subdomain in `gkm dev` and `gkm test`: `*.<project>.localhost`
-
   - The dev edge refuses every protected label (each app's own, and the
     workspace's `protectedSubdomains`) before the wildcard site sees it, and
     asks the site's `hosts` endpoint about every other host. A slug that is not
@@ -3058,7 +3068,7 @@ cache: /, /about`).
     .route("chat.say")
     .body(z.object({ text: z.string() }))
     .handle(async ({ body, connection, sockets }) =>
-      sockets.broadcast("chat.said", { from: connection.id, text: body.text })
+      sockets.broadcast("chat.said", { from: connection.id, text: body.text }),
     );
 
   // anywhere else
@@ -3066,7 +3076,7 @@ cache: /, /about`).
     .post("/announcements")
     .dependsOn([realtime])
     .handle(({ services }) =>
-      services.realtime.broadcast("announcement", { text: "…" })
+      services.realtime.broadcast("announcement", { text: "…" }),
     );
   ```
 
@@ -3135,7 +3145,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `amazonaws.com` host, with its open paths public on the bucket itself. The
   deploy now serves each file server through CloudFront on
   `<fileserver>.<domain>`, and that is its URL:
-
   - an ACM certificate (us-east-1) for the name, validated by a CNAME written
     through the root domain's DNS provider in `dns` and kept for renewals; a
     domain nothing writes prints the record and stops with
@@ -3168,7 +3177,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `cache: 'immutable'` is kept in the bucket under `.gkm-derived/` and answered
   from there next time; `services.assets.processedUrl(processor, params, key)`
   addresses it.
-
   - **Manifest:** `FileServerDeclaration.processors`, nested — discovery puts
     each one there with its source as its handler, and a build replaces it with
     the generated one.
@@ -3194,7 +3202,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `EdgeRouteConflict`.
 
 - [#285](https://github.com/geekmidas/toolbox/pull/285) [`92ba72c`](https://github.com/geekmidas/toolbox/commit/92ba72c3de6a5d65e1f699f5cb66b61eadb5f875) Thanks [@geekmidas](https://github.com/geekmidas)! - File server processors: kept results expire, `gkm dev` runs them, telemetry, Dokploy
-
   - **Kept results expire.** A file server with processors puts an expiry on its
     bucket's `.gkm-derived/` prefix — 30 days, or `derived: { days }` on the
     file server — through the same lifecycle rules as `expire`, on S3 and MinIO.
@@ -3253,7 +3260,6 @@ compose:server` raises the kernel's conntrack table. Not yet on the AWS or
   `x-amz-sns-subscription-arn` header names another subscription is refused
   (defence in depth: SNS does not sign its headers). Against an emulator nothing
   changes: the server still subscribes itself.
-
   - `@geekmidas/events/sns`: `reconcileHttpSubscriptions(connection, { endpoints,
 ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
     `{ subscriptions, pending, removed }`. ARNs are answered while still pending
@@ -3282,7 +3288,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   or `object.deleted`, and answers 2xx only once it is published. MinIO keeps
   what it could not deliver on disk and sends it again, so events written before
   the worker is up are not lost.
-
   - **`gkm dev`**: MinIO posts to the dev server of the app that builds the
     worker, through `host.docker.internal`. Only the local stage's buckets post,
     so `gkm test`'s uploads never reach it.
@@ -3304,7 +3309,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   `events` (the same objects with their `object.created` / `object.deleted`
   type). It compiles down to a topic subscriber, so it runs through the same
   Lambda, SNS push, polled and test adaptors.
-
   - `@geekmidas/storage/events` reads an S3 or MinIO notification body into
     object messages (`toObjectEvents`): it decodes form-encoded keys, reads
     `s3:TestEvent` as no event, and throws `ObjectNotificationMalformed` on
@@ -3331,7 +3335,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   For each bucket a subscriber watches on a stage whose objects are on `s3`,
   the deploy now creates, in the stage's account:
-
   - an SNS topic `<bucket>-events` that only that bucket may publish to;
   - a dead-letter queue `<bucket>-events-dlq` for what SNS gives up delivering;
   - the bucket's notification entry `gkm-<Bucket>`, merged so that entries
@@ -3554,7 +3557,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   The only way to run PostGIS used to be a `postgis/postgis` pin in the
   project's `docker-compose.yml`. That covered local dev for the whole project and
   no deployed stage.
-
   - **`image`** replaces `postgres:<version>` wherever a target runs a container.
     It's `version` or `image`, never both: the options are a discriminated union,
     because the image's tag already says the major. It's used as written, and it's
@@ -3729,7 +3731,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   `.eas/workflows/publish-<stage>.yml`, beside the app's `eas.json`, does what
   `gkm publish` does using EAS Workflows' own jobs:
-
   - `fingerprint`, then `get-build` per platform;
   - ⬆️ an `update` on the stage's channel when a store build has the native code;
   - otherwise a `build` and a `submit` with the stage's profile. iOS submits once
@@ -3766,7 +3767,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   One run, as a Play Console admin, replaces the manual "Google Service Account
   key" steps:
-
   - each deployed stage's Play track and release status in `eas.json`;
   - a Google Cloud project (`--project`, or `<workspace>-play`, created when
     absent) with the Android Publisher API enabled, and a `<workspace>-play`
@@ -3789,7 +3789,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   It syncs the app's EAS project (as `gkm eas:sync`), then, per platform,
   chooses the cheapest release:
-
   - ⬆️ an **update** on the stage's channel when a finished store build of the
     stage's profile has the same native fingerprint, so only JavaScript changed;
   - otherwise a **store build** with `--auto-submit`. Android goes to the
@@ -3809,7 +3808,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   A store build runs on EAS's machines, outside gkm, so until now a deployed
   stage's API and auth URLs had to be copied into EAS by hand.
-
   - `gkm eas:sync --stage <stage>` writes the stage's `build.<stage>` profile
     (EAS environment and channel) and `submit.<stage>.android` profile (Play
     track and release status) into the app's `eas.json`. Every other field is
@@ -3901,7 +3899,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   bundle silently went without it.
 
   A site's build now gets, as build arguments its Dockerfile declares:
-
   - its edges' public values and its own address, under the variant's prefix:
     `publicEnvFor` adds `NEXT_PUBLIC_WEB_URL` / `VITE_WEB_URL`, which also reaches
     `gkm dev` and `gkm exec`;
@@ -3951,7 +3948,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 
   The fullstack template now generates a product people sign in to, with magic links
   working end to end:
-
   - **`packages/auth`** (`@<name>/auth`) holds the sign-in logic every part shares.
     - `/server` has the Better Auth plugins the auth server is built from: the magic
       link sent through the mailer, a per-address limit on asking for one, and the
@@ -4095,7 +4091,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - [#238](https://github.com/geekmidas/toolbox/pull/238) [`651e1f2`](https://github.com/geekmidas/toolbox/commit/651e1f26c3f2a0af10ec401ce7bf010e8d818653) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: A `RestApi` runs only its own endpoints; a `Worker`'s work and keys stay with the worker
-
   - ✨ **A second surface no longer runs every worker or gets their keys.** Any generated server (a `RestApi` whose endpoints a glob finds) was handed every `Worker`'s edges and every queue's and topic's connection string. Its `.gkm/server/crons.ts` and `queues.ts` imported every worker's crons and consumers, and every surface's entry registered the cache and events drivers when anything in the workspace declared a cache or a broker. A surface's process and environment now cover its own endpoints (attributed by the surface each was built from, `api.post` vs `reviewer.post`, not by where the file is). That applies to the compose service's env, the Dokploy application's env, `gkm secrets:add` attribution, the deploy readiness check and the S3 CORS origins. A surface that relied on a worker's keys reaching it, for example a queue's `*_PUBLISHER_CONNECTION_STRING` or `EVENT_PUBLISHER_CONNECTION_STRING` with no endpoint that sends to it, now needs an edge (`.dependsOn([queue])`, `.event(topic, …)`) on the endpoint that uses it.
   - ✨ **A worker reads its own.** Its env holds its edges, its crons', consumers' and subscribers' edges, the queues its consumers drain and the topics its subscribers are bound to, and the broker its crons schedule through. It no longer gets every carrier in the workspace. `gkm secrets:add` names the worker (`jobs`) as the reader of a credential only its cron uses.
   - **`gkm dev` runs a worker's work in one app.** The dev server of the app that hosts the worker runs its crons, consumers and subscribers (the host is the app whose directory holds the work, the same app whose image build writes the worker's entry). Every other dev server runs only its own endpoints. This used to be every app's server, so two surfaces ran each cron twice. That server starts telemetry when its API or a worker it hosts has the edge.
@@ -4121,7 +4116,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
 ### Patch Changes
 
 - [#237](https://github.com/geekmidas/toolbox/pull/237) [`add2c78`](https://github.com/geekmidas/toolbox/commit/add2c7839a574808b5b531eb992d7ac1970f7e3c) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: A `Credential` gets a test value from `test/fakes/<id>.ts`, and `gkm test` names one that has none
-
   - **`fake.credential(value)`** (from `@geekmidas/constructs/credential`, and `/external-api` beside `fake.app`/`fake.image`), default-exported from `test/fakes/<id>.ts` — the folder an `ExternalApi`'s fake lives in — is the credential's `<ID>_CREDENTIALS` on the test stage and under `gkm dev --fake`. `fake.credential<typeof construct>(…)` checks it against the schema's input. A test stage set up fresh (CI's auto-setup) stores no third party's credentials, so a feature test resolving such a credential failed with a `ZodError` in the handler that first asked.
   - **`gkm test` (and `--prepare`, and the Vitest global setup) refuses a credential with neither a fake nor a stored value** before any test runs: `CredentialHasNoTestValue`, naming the key and the fake file to create. A stored value is still used when there is no fake, and a fake wins over one, as an external API's does.
   - **A credential's value survives the sniffed-env filter** in `gkm test`, since it is read inside the construct where no walk of the app sees it.
@@ -4229,7 +4223,6 @@ ownedHost })` converges a topic's HTTP subscriptions for a deploy and answers
   it is started — a CI runner, a laptop — and sets
   `DOCKER_HOST=ssh://user@host` for every docker and compose call it makes for
   a deployed stage. The local stage keeps this machine's Docker.
-
   - :boom: **A deployed compose stage needs a server.** Name its SSH login in
     `deploy.compose.server`:
     `deploy: { compose: { server: { production: { user: 'deploy' } } } }`. The
@@ -4293,7 +4286,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - ✨ [#232](https://github.com/geekmidas/toolbox/pull/232) [`076e522`](https://github.com/geekmidas/toolbox/commit/076e522c47c114840136f7fdcaa8258727385976) Thanks [@geekmidas](https://github.com/geekmidas)! - Add the `s3` secrets store, `secrets: { store: { provider: 's3' } }`. It keeps each deployed stage's secrets as one object, `<prefix>/<project>/<stage>/secrets.json`, in the project bucket next to the deploy state, or in a named bucket that already exists.
-
   - **Encryption and history:** objects are written with SSE-S3 and kept by the bucket's versioning. There is no size limit.
   - **Concurrent writes:** each write is conditional on the ETag that was read, so a lost race fails with `StageSecretsChanged`.
   - **Bucket creation:** the bucket is created on the first write, never on a read.
@@ -4322,7 +4314,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - 💥 [#230](https://github.com/geekmidas/toolbox/pull/230) [`5d96695`](https://github.com/geekmidas/toolbox/commit/5d96695af82b5b1fdae6f007d4d75b673cff1e42) Thanks [@geekmidas](https://github.com/geekmidas)! - Deploy state in S3 needs no bucket of yours, and a busy stage's state no longer breaks SSM
-
   - `state: { provider: 's3', region }` with no `bucket` keeps the state in the project bucket, `gkm-<project>-<account id>`, which the first deploy (or `gkm state:push`) creates: versioned, SSE-S3, every public access blocked, bucket-owner-enforced, noncurrent versions expired after 90 days, tagged `gkm:project`. Reads never create it. A name another account holds fails with `ProjectBucketTaken`. A named bucket keeps today's behaviour.
   - `gkm deploy:github` grants the CI role the project bucket's creation (exactly that name) and the stage's objects in it.
   - SSM state is written with the Intelligent-Tiering tier (up to 8 KB) and stored gzipped past 3 KB; documents written before are read as they are.
@@ -4352,7 +4343,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
   deploy's check of a provisioned bucket printed exactly that. It now reads the
   answer by its status and puts everything S3 said in the message: the status,
   the error, `x-amz-bucket-region` and the request ids.
-
   - **404**: "it does not exist".
   - **403**: "the key is refused — AccessDenied, or an invalid or not-yet-active
     key". A key the deploy issued minutes ago (the stage's state records when)
@@ -4407,7 +4397,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
   `gkm deploy --stage <stage>` (and `gkm compose --stage <stage>`, the same
   deploy) now creates everything a deployed stage needs, every run, before its
   checks:
-
   - **Providers.** Each `deploy.<kind>.<stage>` provider runs its `ensure()` —
     for `objects: { provider: 's3' }`, the bucket (adopted when it is already
     there), its IAM user and key — and writes the keys into the stage's secrets
@@ -4568,7 +4557,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#222](https://github.com/geekmidas/toolbox/pull/222) [`8ac4b61`](https://github.com/geekmidas/toolbox/commit/8ac4b61355ed85e4bd11733c540f21a6a433efb6) Thanks [@geekmidas](https://github.com/geekmidas)! - Local ports: a saved port in `.gkm/ports.json` that another stack has bound since — another checkout of the same project hashes to the same block — is moved to a free one with a one-line notice, instead of failing `docker compose up` with "port is already allocated". A port this project's own container holds is kept. The free-port probe also checks `127.0.0.1`, which a wildcard bind on macOS does not see.
 
 - 🐛 [#221](https://github.com/geekmidas/toolbox/pull/221) [`c9f94cc`](https://github.com/geekmidas/toolbox/commit/c9f94cce43ac3e424826cac76917dfa7af1cc83c) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: A test's own savepoints survive the per-statement savepoint, and a dry run with no AWS credentials says what it needs
-
   - **Savepoints a test or the code opens are left alone.** Since the bound test connection began wrapping each statement in `SAVEPOINT test_statement … RELEASE`, a test's own `savepoint refused` was wrapped too. The `RELEASE` that followed destroyed it, so a later `rollback to savepoint refused` failed with `savepoint "refused" does not exist`. `SAVEPOINT x`, `RELEASE [SAVEPOINT] x` and `ROLLBACK [WORK|TRANSACTION] TO [SAVEPOINT] x` now pass straight through, with quoted names matched as Postgres matches them. While one is open, statements run unwrapped, as they do inside a `begin`. A deliberate `select 1 / 0` therefore aborts the transaction until the test rolls back to its savepoint. The open names are tracked per connection the way Postgres tracks them: `RELEASE x` ends x and everything opened after it, and `ROLLBACK TO x` keeps x open. With none open, a failing statement still fails alone.
   - **`gkm setup --stage <deployed> --dry-run` with no AWS credentials** now fails with `StageSecretsUnreadable` before any provider runs. Previously it failed with the SDK's bare `CredentialsProviderError`. The message says where the stage's secrets are kept (SSM Parameter Store or Secrets Manager) and how to name the account's profile (`--profile <profile>` or `AWS_PROFILE=<profile>`). It also explains that a dry run still reads the secrets, because its plan needs the stage's server (`GKM_SERVER_IPV4`). Every other failure from the store passes through unchanged.
 
@@ -4590,7 +4578,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#220](https://github.com/geekmidas/toolbox/pull/220) [`e23749e`](https://github.com/geekmidas/toolbox/commit/e23749eb1c212ebdb17b415e812e6d1797072246) Thanks [@geekmidas](https://github.com/geekmidas)! - GoDaddy DNS, DNS records for compose stages, and `domains`/`dns` at the root of the config
-
   - ✨ :boom: **`domains` and `dns` are at the root of `defineWorkspace`**, not under `deploy`: `defineWorkspace({ domains: { prod: 'shop.com' }, dns: { 'shop.com': { provider: 'godaddy' } }, deploy: { … } })`. A config that still has `deploy.domains` or `deploy.dns` fails to load with `DomainsMoved` or `DnsMoved`, which show the value at its new place. `dns` is keyed by root domain only; the single-domain `{ provider, domain }` shape is gone.
   - :boom: **Per-stage maps are typed from the deployed stages.** `defineWorkspace` infers `stages.deployed` literally (no `as const`), and `domains`, `deploy.objects`, `deploy.telemetry`, `deploy.compose.proxy`/`tls` and a CNAME `target` map take only those stages: any other key, the local stage included, is a type error. A JavaScript config with one fails to load with `UnknownStageKey`, listing the deployed stages.
   - ✨ :boom: **A compose stage with a domain needs `GKM_SERVER_IPV4`** in its secrets — the public address of its server. `gkm setup --stage <stage>` and every compose deploy stop first with `ServerAddressMissing` and the `gkm secrets:set GKM_SERVER_IPV4 '<ip>' --stage <stage>` line; `GKM_SERVER_IPV6` is optional (AAAA records). A malformed value fails with `ServerAddressInvalid`. `gkm secrets:add` lists the key as required (`requiredStageKeys`), and asks for both with validation. Neither key is ever written into an app's or worker's env, a bundle's embedded secrets, or a Dokploy app's variables. Stages with no domain, or a `*.localhost` one, are not affected; Dokploy finds its server from its endpoint and needs neither.
@@ -4642,7 +4629,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
   fails to compile for want of it.
 
   What they type:
-
   - `ExternalApi`'s `url` map (`ExternalApiUrl`): keys are the local and
     deployed stages plus `default`.
   - A seed's second argument, `SeedContext` (now exported from
@@ -4673,7 +4659,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - 🐛 [#218](https://github.com/geekmidas/toolbox/pull/218) [`8bcea8e`](https://github.com/geekmidas/toolbox/commit/8bcea8eb2a8c6f70210e9b77236f3f72aef50ae8) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: A feature test's session checks keep each browser's address again
-
   - **In-process requests present a loopback peer.** `featureTest` hands each request to a surface's or auth server's Hono app with no socket, so the auth server, which only believes `x-gkm-client-ip` from an internal caller, dropped it, and every session check in every test counted against one `rateLimit` row. Two checks in one test raced to insert it, and one aborted the test's transaction. Tests running at the same time queued on each other's uncommitted rows until they timed out. `featureTest` and `createMswHandlers` now dispatch with the bindings `@hono/node-server` gives a request from this machine (`incoming.socket.remoteAddress = '127.0.0.1'`), exported as `inProcessBindings()` from `@geekmidas/constructs/testing`. The browser's `x-forwarded-for` still marks its own requests as outside traffic, and the API's session check passes that address on as `x-gkm-client-ip`, intact. A request with no peer outside a test, such as on Lambda or Bun, is still not an internal caller.
   - **A failed statement in a test fails alone.** Outside a transaction, the bound test connection now wraps each statement in a savepoint. A duplicate key from two concurrent requests then fails only that insert, as it would deployed, instead of aborting everything after it in the test. Better Auth's rate limiter depends on this behaviour, so two parallel session checks from one browser in one test now succeed. Code that opens its own transaction behaves as before.
   - **`gkm setup --stage <deployed>`** names the stage it is provisioning (`Provisioning the 'prod' stage (dry run)...`). It no longer says it is setting up the local environment.
@@ -4752,7 +4737,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - 🐛 [#214](https://github.com/geekmidas/toolbox/pull/214) [`46f3d3d`](https://github.com/geekmidas/toolbox/commit/46f3d3d57682cae53ce315598fb9eeb6c3df8f2a) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: An API's session check joins the request's trace, and queries carry their `traceparent`
-
   - ✨ **`@geekmidas/constructs`: the auth client's `getSession` is part of the caller's trace.** It writes the active trace context through the global propagator (unless a `fetch` instrumentation is listening, which writes the request's own CLIENT span — two `traceparent` headers would be read as none), and sends the client's address as **`x-gkm-client-ip`** instead of `x-forwarded-for`. A forwarding header made the auth server treat the call as outside traffic and start a new, linked trace; without one the call passes the internal-caller rule and the auth server's `get-session` span is the child of the API's call. **Visible change:** the auth server no longer receives `x-forwarded-for` from an API's session check.
   - ✨ **`@geekmidas/constructs`: `BetterAuth` reads `x-gkm-client-ip` first** — `advanced.ipAddress.ipAddressHeaders` is `['x-gkm-client-ip', ...]` followed by the app's own list, or `x-forwarded-for` — so `/get-session` is still rate-limited per client. Its server drops the header from any request that is not an internal caller's (no `Origin`, no forwarding header, a loopback or private peer), so it cannot be spoofed where no gkm edge stands in front. New export `withTrustedClientIp`.
   - **`@geekmidas/constructs`: query tags carry `traceparent`.** Inside a trace, each query's sqlcommenter tag ends in `traceparent='00-<trace id>-<span id>-<flags>'` — the query's own span — so `pg_stat_activity`, slow-query and `auto_explain` logs join to traces. Without an active span the tag is unchanged.
@@ -4870,7 +4854,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#210](https://github.com/geekmidas/toolbox/pull/210) [`7b7732a`](https://github.com/geekmidas/toolbox/commit/7b7732aae2d094f53a0da66527851ec112820cde) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: One trace from the browser to the API: the client propagates W3C trace context, and the API decides whose to trust
-
   - ✨ **`@geekmidas/client`: `telemetry` on `createTypedFetcher`, the auth-aware fetcher and the generated `createApi`** — off unless set. With it on, every request to the client's own API origin (never another) carries `traceparent`/`tracestate`: through the global OpenTelemetry propagator when a span is active (a browser SDK, or a server-side caller inside a request span), otherwise a page-view trace id (one per page load in a browser, per client in Node), a fresh span id per request, and a sampled flag decided once per page view at `sampleRate` (default 1) by the trace-id rule OpenTelemetry's ratio sampler uses. `@opentelemetry/api` is not imported: its globals are read from `globalThis`, so the feature adds about 0.7 kB gzipped. A `traceparent` the caller sets is kept. New export `@geekmidas/client/telemetry`; a bad rate throws `InvalidClientSampleRate`.
   - 💥 **`@geekmidas/telescope`: incoming trace context is trusted only from the API's own sites and internal callers.** `honoTelemetryMiddleware` takes `trustedOrigins` (an array, or a function read per request) and `internalCallers` (default: no `Origin`, no proxy forwarding header, and a loopback or private peer address). Any other caller's `traceparent` is no longer continued: the request starts a new trace with a link to it. The Lambda `telemetryMiddleware` takes `trustedOrigins` and `trustRequest`. **Breaking for direct users:** a middleware mounted with no options continues only internal callers.
   - **`@geekmidas/telescope`: the stage's rate caps a caller's sampled flag.** `traceSampler(rate)` is `parentbased_traceidratio` with the ratio applied to a remote sampled parent as well, so a request cannot force a trace the stage would not keep; `setupTelemetry` uses it for `sampleRatio` and for `OTEL_TRACES_SAMPLER=parentbased_traceidratio`. Also exported: `traceSamplerFromEnv`, `incomingTraceContext`, `isTrustedOrigin`, `isInternalCaller`, `isPrivateAddress`.
@@ -5018,7 +5001,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - 🔥 [#203](https://github.com/geekmidas/toolbox/pull/203) [`8ce2e24`](https://github.com/geekmidas/toolbox/commit/8ce2e248f1c18bf8b3348ee200f4de20fb44a905) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Starting a stage no longer stores the addresses constructs derive; a deploy refuses a stage holding a stale one, and `gkm secrets:unset` removes it
-
   - ✨ **No per-app database URLs or passwords.** `gkm setup`, `gkm test --auto-setup` and `gkm secrets:reconcile` stored `<APP>_DATABASE_URL` (a `postgresql://…@localhost:5432/…` URL) and `<APP>_DB_PASSWORD` for each backend app, and `http://localhost:<port>` as `<APP>_URL` for each site. `gkm init` stored `AUTH_URL` the same way. Those keys can be a construct's — `database.schema('AuthDatabase')` provides `AUTH_DATABASE_URL`, `new BetterAuth('Auth', …)` provides `AUTH_URL`, `new StaticSite('Web', …)` provides `WEB_URL` — and a stored value wins over a derived one, so `gkm compose` handed the auth server `localhost` with a password no role had: `ECONNREFUSED 127.0.0.1:5432` on every session check while `/health` still passed. None of them is written now.
   - 🐛 **A stage holding one is refused, not silently fixed.** `gkm compose` and a Dokploy deploy fail validate with `StaleStageSecrets` when a stored key that a database, tenant, API or site provides holds a `localhost`/`127.0.0.1` URL, naming each key and the `gkm secrets:unset <KEY> --stage <stage>` that removes it. Nothing is deleted for you. A managed database set with its real host still wins, as before. `gkm dev` and `gkm test` need nothing: there the derived address already wins.
   - 🔥 **`gkm secrets:unset <KEY> --stage <stage>`** removes one custom secret from the stage's own store (file, SSM or Secrets Manager), keeping the rest; a key the stage does not hold fails with `SecretNotSet`.
@@ -5044,7 +5026,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#201](https://github.com/geekmidas/toolbox/pull/201) [`5871150`](https://github.com/geekmidas/toolbox/commit/5871150c12decdbd22e245035a5d7ee5eec1f051) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: Secrets Manager as a secrets store, and SSM stages past 4 KB
-
   - `secrets.store: { provider: 'secrets-manager', region, kmsKeyId? }` keeps each deployed stage in one AWS Secrets Manager secret, `gkm/<project>/<stage>/secrets`, holding the same JSON as the SSM parameter: up to 64 KB, encrypted with `aws/secretsmanager` or the key given. Every `secrets:*` command, `gkm setup`, `build`, `exec` and every deploy target read and write it as they do SSM, with the same `AWS_PROFILE` / `--profile` handling.
   - The SSM store writes in the Intelligent-Tiering tier, so a stage between 4 KB and 8 KB (a service-account JSON key, say) is accepted instead of failing with `ValidationException`. It stays free under 4 KB.
   - A stage too large for its store — 8 KB for SSM, 64 KB for Secrets Manager — fails with `StageSecretsTooLarge` (stage, store, bytes, limit) before AWS is called; on SSM it points at Secrets Manager.
@@ -5056,7 +5037,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - 🐛 [#200](https://github.com/geekmidas/toolbox/pull/200) [`c6005cb`](https://github.com/geekmidas/toolbox/commit/c6005cb79031222875545946cc6afe3f94c5e3c9) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: A site's image generates the API client it imports, and its build can run through `gkm exec`
 
   `gkm compose --build` (and every image `gkm docker` writes) could not build a site that imports the typed client gkm generates (`@<name>/client/<surface>`): the client lives in the workspace root's `.gkm/client/`, which `.dockerignore` keeps out of every build context, and nothing generated it in the image — `next build` failed with `Cannot find module '<scope>/client/api'`, and a `gkm exec -- next build` script found no config or constructs.
-
   - **A site's image carries the gkm workspace**, as a backend's does: the config and the construct directories (sources only), the workspace's own package when nested in a monorepo, and the package of each backend the site depends on.
   - **The client is generated inside the builder**, before the site is built: `gkm openapi --app <backend>` for each backend the site depends on, written where the site's tsconfig paths expect it. Offline — no secret, no stage, no container. Nothing generated on the host is copied in.
   - 🐛 **`gkm` is on the builder's `PATH`**, resolved from the workspace, so a site build script that is `gkm exec -- next build` runs in the image. There `GKM_IMAGE_BUILD=1` makes `gkm exec` inject only the public build args (`NEXT_PUBLIC_*`, `VITE_*`, `EXPO_PUBLIC_*`) — never a stage's secrets, and never the `localhost` URLs a workspace resolves on a developer's machine. Sites build with `turbo run build --env-mode=loose` so those values reach the task.
@@ -5080,7 +5060,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#199](https://github.com/geekmidas/toolbox/pull/199) [`a37f147`](https://github.com/geekmidas/toolbox/commit/a37f147e46668548d89c5b29baf81787394928eb) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: `gkm compose` builds and pushes from CI, and its images no longer embed a stage's credentials
-
   - **`gkm compose --stage <s> --build --push --tag <t>`** builds every image the stack needs exactly as a deploy of the stage would — each backend and worker at `<t>`, each site at `<t>-<s>` with the stage's public URLs — pushes each to `deploy.registry`, and prints every pushed ref with the digest the registry stored. It starts nothing: no stage lock, no infrastructure, no provisioning or migrations, no `up`, no generated secret kept and nothing recorded in the stage's state, so a CI runner needs only Docker, a registry login and the stage's secrets store. `--push` without `--build`, or with `--pull`, throws `ComposePushNeedsBuild`. `deploy()` takes `buildOnly` for the same run: validate and build only, with no lock (`TargetBuildsNothing` for a target with no build phase). `ComposeDocker` gains `push(stack, ref)`, which returns the pushed digest (`PushDigestUnknown` when docker does not report one).
   - **`--digests-file <path>`** writes each pushed image as JSON, `{ "api": "<ref>@sha256:…" }`. Given to a pull (`--tag`/`--pull`), each image is pulled, run and recorded at that digest, so a moved tag cannot change a release. A file missing an app throws `ImageDigestMissing`, an entry for another image or tag `ImageDigestMismatch`, a malformed file `ImageDigestsInvalid`, and the flag on a build that neither pushes nor pulls `ComposePinNeedsPull`.
   - **`RegistryRequired`.** Pushing (`--push`) or pulling (`--tag`, `--pull`) with no `deploy.registry` now fails at `validate`, before anything is built or a registry is asked, instead of naming the images for Docker Hub. A build with no tag still needs no registry.
@@ -5185,7 +5164,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#195](https://github.com/geekmidas/toolbox/pull/195) [`b55a94c`](https://github.com/geekmidas/toolbox/commit/b55a94ceb3d07f1e0b336fb34503a1566177e624) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Event brokers are drivers, registered by the entry point, so a bundle carries only its own broker
-
   - 🐛 **`registerEventsDriver(driver)`.** `Publisher`, `Subscriber` and `EventConnectionFactory` pick a broker by the connection string's scheme from a registry instead of a literal `import()` per broker. esbuild followed every one of those, so `gkm build --provider server --production` failed with `Could not resolve "pg-boss"` / `"amqplib"` for a project that had not installed every broker (#192). Each broker's subpath exports its driver and is the only module that imports its peer dependency: `basicEventsDriver` (`/basic`), `pgbossEventsDriver` (`/pgboss`), `rabbitmqEventsDriver` (`/rabbitmq`), `snsEventsDriver` (`/sns`), `sqsEventsDriver` (`/sqs`). `eventsDriverFor(scheme)` and `registeredEventsSchemes()` look them up.
   - ✨ **An unregistered broker throws `UnregisteredEventsScheme`**, carrying the `scheme`, the `subpath` and `driver` to register, and what is `registered`. A script that builds its own publisher adds `registerEventsDriver(pgbossEventsDriver)` (or its broker's) once before the first call. A scheme no broker implements still throws `UnsupportedEventTransport`.
   - 🐛 **Generated entries register their target's broker** — `EVENTS_DRIVERS` beside the cache and storage drivers: pg-boss on a server, SNS and SQS on AWS, the local stage's broker in `gkm dev` and `gkm test`. Only when the app declares a `Topic` or a `Queue` (or, on pg-boss, a worker whose crons it schedules), so a project without events resolves nothing. The production and dev servers, and every Lambda handler — endpoint, function, cron, queue consumer and subscriber — register them; the function, cron, queue and subscriber handlers now register the storage and cache drivers too.
@@ -5212,7 +5190,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#191](https://github.com/geekmidas/toolbox/pull/191) [`6a7258d`](https://github.com/geekmidas/toolbox/commit/6a7258dec09b7faea6550f6c9e4ac4d0f5b0b744) Thanks [@geekmidas](https://github.com/geekmidas)! - A production server serves endpoints the way `gkm dev` does
-
   - **One handler path.** `gkm build --production` generated its own per-tier handlers (`minimal`, `standard`, `full`), hand copies of the adaptor that had drifted from it: an endpoint from an `.auditor(...)` router was handed `auditor: undefined`, so `auditor.audit(...)` threw; cookies and headers a handler set were dropped; `res.status(...)` threw on a minimal endpoint; query arrays and output-validation status differed. Every endpoint is now registered with `HonoEndpoint`, as under `gkm dev` and in a feature test. The tier analyzer, the templates and the internal `optimizedHandlers` flag are gone.
   - 🤕 **Errors are logged with their message and stack.** The generated entries (server, crons, queues, subscribers, shutdown hooks) logged `{ error }`, which pino writes as `"error":{}`; they log `{ err: error }`.
   - **An app that calls a surface is given its URL and nothing else.** The API's environment held the auth server's `AUTH_TRUSTED_ORIGINS` and `AUTH_COOKIE_DOMAIN` along with `AUTH_URL`; those are the surface's own settings. Its secret, tenant URL and mail keys were already the auth app's alone.
@@ -5328,7 +5305,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - ✨ [#188](https://github.com/geekmidas/toolbox/pull/188) [`44caa61`](https://github.com/geekmidas/toolbox/commit/44caa61ef2092127f7ee71dcfbdb6f67056cbccf) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm secrets:add --stage <stage>`: a guided builder for the keys a stage must be given, across every app in the workspace.
-
   - It offers exactly what a deploy would refuse the stage without — each bucket's, mail server's and file server's keys on a deployed stage, and every external API's and `Credential`'s `<ID>_CREDENTIALS` on any stage — each once, with its construct, kind, the apps that read it, and whether it is set. Derived values (database URLs, generated secrets, the seed) are never offered. The list is `requiredStageKeys`, the same one `ExternalServicesNotConfigured` is built from.
   - Each key is built by kind: a bucket from AWS S3, Cloudflare R2, an S3-compatible endpoint or a pasted URL, with an optional key of its own written percent-encoded into the URL (or the stage's shared `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`); mail as an `smtp://`/`smtps://` URL and a validated from address; a file server's `https://` address; credentials field by field from the construct's schema, re-asked with each issue's path until the schema accepts them. A set key asks before it is replaced. Values are saved through the stage's own store and never printed.
   - `--missing --json` prints the keys (`key`, `kind`, `construct`, `apps`, `set`) and asks nothing. Without a terminal and without `--json` it fails with `SecretsAddNeedsTerminal`.
@@ -5357,7 +5333,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#187](https://github.com/geekmidas/toolbox/pull/187) [`c3e09a2`](https://github.com/geekmidas/toolbox/commit/c3e09a24b101ffc4fa9802cc4336d0c51793bd82) Thanks [@geekmidas](https://github.com/geekmidas)! - A deployed stage's mail and object storage are real services; Mailpit and MinIO run there only when asked for
 
   On a server target (`dokploy`, `compose`), a stage that is not the workspace's local stage takes its mail and buckets from its secrets: each `Email`'s `<ID>_URL` and `<ID>_FROM`, each bucket's `<ID>_URL` with one `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` pair, and each file server's `<ID>_URL`. A stage missing any of them fails in `validate`, before anything is built, provisioned, generated or written.
-
   - A bucket's credentials are optional and never required by `validate`. They come from the bucket's URL (`s3://KEY:SECRET@bucket?region=…`, a key for that bucket alone, which wins) or from the stage's shared `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, which every app that reads a bucket is handed when the stage set it; with neither, the S3 client's default chain (a role) signs. Per-bucket keys are the least-privilege choice. The shared pair is no longer required on a deployed stage.
   - `--allow-dev-services minio,mailpit` on `gkm deploy` and `gkm compose`, and `allowDevServices: ['minio', 'mailpit']` on `deploy()`, run the dev services instead, for a preview or a demo. The phase context carries it to every target as `ctx.allowDevServices`. Keys the stage set still win over a dev service. Every run that uses one prints a warning saying which runs and that it is not production-grade, and emits a `dev-service.used` event. An unknown value fails with `UnknownDevService`. On an `aws` target the flag fails with `DevServicesNeedServerTarget`.
   - `gkm compose` runs MinIO on the local stage, as it runs Mailpit, and creates each bucket and its file servers' open paths before any app starts, so the local stage needs no bucket URL. Each file server over the stack's MinIO answers on a host of its own through the stack's Caddy. With `--allow-dev-services`, a deployed stage gets the same: MinIO's root credential is derived from the stage's seed unless the stage set its own key pair, and Mailpit sends from `noreply@<stage domain>` unless `<ID>_FROM` is set.
@@ -5390,7 +5365,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#186](https://github.com/geekmidas/toolbox/pull/186) [`22caa20`](https://github.com/geekmidas/toolbox/commit/22caa2041c107dec51b54db7680b0bcdb46adefb) Thanks [@geekmidas](https://github.com/geekmidas)! - Every app image is built inside Docker, from a pruned slice of the build root
 
   `gkm docker`, `gkm compose` (and `--target compose`) and the Dokploy target now generate the same Dockerfiles and build them the same way: `turbo prune` cuts the app's slice of the repository, the image installs it, builds the workspace packages it depends on, and builds the app — `gkm build --provider server --production` for a backend, the framework's build for a site. Nothing is built on the host first, and `docker build` on a clean checkout is all an image needs.
-
   - The build context is the build root: the directory holding the lockfile or `pnpm-workspace.yaml` at or above the gkm workspace. In a project of its own that is the workspace's root; a gkm workspace nested in a monorepo is built from the monorepo's root, with every path in its Dockerfiles relative to it.
   - The build root's `.dockerignore` is created, or has the missing lines appended, so no context holds `node_modules`, `.git`, anything built on the host (`dist`, `.next`, `.gkm`), or a stack's env files under `.gkm/compose`.
   - 🐛 pnpm, yarn, npm and bun are pinned to the build root's `packageManager`, and turbo to the version it resolves (its lockfile or installed copy; a constant in the CLI when it has none).
@@ -5421,7 +5395,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#184](https://github.com/geekmidas/toolbox/pull/184) [`ea5abcf`](https://github.com/geekmidas/toolbox/commit/ea5abcf2fd3f7006469ac3f1774b5d0d434e7217) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: A Dokploy deploy waits for its deployments, checks each app's health, rolls back what fails, and applies migrations
-
   - **Waits for Dokploy.** `application.deploy` only queues a deployment, and success used to be recorded right after it. Each app is now released once `DokployApi.waitForDeployment(applicationId, { since, timeoutMs, signal })` sees the deployment created after `since` (Dokploy's clock) finish: it polls `deployment.all` and the application's `applicationStatus` with backoff, for 10 minutes by default, and throws `DeploymentFailed` or `DeploymentTimedOut`.
   - **Checks health.** An app with a domain counts as released after `healthyAfter` (3) consecutive 2xx from `https://<host><healthCheckPath>` (`/health` for a backend, `/` for a site), each check a `health.checked` event; `HealthCheckTimedOut` when it does not happen within `healthTimeoutMs` (5 minutes). An app without a domain gets the deployment check only. Tune it with `deploy.dokploy.verify: { deploymentTimeoutMs, healthCheckPath, healthyAfter, intervalMs, healthTimeoutMs }`.
   - **Backends first, and checked.** Backends are released and their health checked before any site is released; a backend that fails either stops the run with `BackendDeployFailed`. :boom: A site that fails no longer leaves the run successful: every site is attempted, then the run fails with `FrontendDeployFailed`. Sites are checked in `verify`. DNS records are written for the backends' hosts before their check, then for the sites'.
@@ -5450,7 +5423,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#181](https://github.com/geekmidas/toolbox/pull/181) [`05f77bf`](https://github.com/geekmidas/toolbox/commit/05f77bfebb2492a851c57b7a28de5238755d5dfe) Thanks [@geekmidas](https://github.com/geekmidas)! - `compose` is a built-in deploy target, and the registry is `deploy.registry`
-
   - :boom: **`deploy.dokploy.registry` is now `deploy.registry`**, read by every target. A config that still sets `deploy.dokploy.registry` fails to load with `DokployRegistryMoved`, which names the value; move it up one level: `deploy: { registry: 'ghcr.io/acme', dokploy: { endpoint: … } }`. `deploy.dokploy.registryId` stays where it is.
   - 🔥 **`gkm deploy --target compose --stage <stage> [--tag <tag>]`** brings a stage up as one Docker Compose stack behind Caddy, on the machine that deploys. `validate` works out the stack and, for a tag, looks up every image in the registry (`ImageTagNotFound` before anything changes); `provision` keeps the stage's generated secrets, writes the files, starts the infrastructure and applies its databases, roles, grants and migrations; `build` bundles each backend in the deploy's sandbox and builds every image, or pulls the tag; `release` runs `up --wait --remove-orphans`; `verify` asks each app through Caddy over HTTPS with the certificate verified (`ComposeAppsUnhealthy` names any that do not answer). It emits `artifact.built`, `resource.applied`, `app.deployed` and `health.checked`, and records each app's image ref, tag and digest in the stage's state under `images`, as Dokploy does (no more `compose:<app>` records). Without `--tag`, images are built and named after the commit.
   - **`gkm compose` runs through it**: the same `deploy()`, with `--build`, `--pull` and `--down` on top and the local stage as its default. Its order is now infrastructure and migrations, then images, then the apps.
@@ -5475,7 +5447,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#180](https://github.com/geekmidas/toolbox/pull/180) [`43a43b2`](https://github.com/geekmidas/toolbox/commit/43a43b2a5d30f1db457af69cde2a530a91ab7607) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm deploy` deploys an SST workspace: `sst` is a built-in deploy target
-
   - **`gkm deploy --stage <stage>` on `deploy: { default: 'sst' }`** runs `gkm build --provider aws --stage <stage>` and then `sst deploy --stage <stage>` in the deploy's sandbox, and health-checks each surface URL `run()` returns in `sst.config.ts` (read from `.sst/outputs.json`: an API's `/health`, a site's `/`), emitting `health.checked`. It used to refuse SST with "run `gkm build && sst deploy`". Capabilities: no rollback, migrations by the target, no images.
   - **An `aws` credential kind.** `CredentialProvider` answers `{ kind: 'aws', stage }` with a profile or keys (`AwsCredential`). From the environment: `AWS_PROFILE` alone when set, else `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN`. Only `sst deploy` is handed them, in its own environment; the build and every other sandboxed step see no `AWS_*`. Missing ones fail validation with `MissingCredential`; a workspace with no `sst.config.ts` fails with `SstConfigNotFound`; a surface that never answers fails verify with `SurfacesUnhealthy`.
   - **Scaffolds deploy through `gkm deploy`.** `gkm init --deploy sst` writes `deploy:<stage>` scripts as `gkm deploy --stage <stage>`, and an `sst.config.ts` whose `run()` returns each surface's URL. The scaffolded GitHub deploy workflow runs `gkm deploy --stage "$STAGE"` for every target.
@@ -5499,7 +5470,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#179](https://github.com/geekmidas/toolbox/pull/179) [`b63c253`](https://github.com/geekmidas/toolbox/commit/b63c2538036b5fa4a577819be650889395cb55e6) Thanks [@geekmidas](https://github.com/geekmidas)! - A deploy runs the project's own code in a sandbox, never with the deploy's credentials
-
   - **`Sandbox`** (`@geekmidas/cli/deploy`): `exec(command, args, { cwd, env, timeoutMs, secrets?, output?, signal? })` — an argument array, the command's whole environment, a required timeout, secrets mounted as files (`GKM_SECRETS_DIR`), and a `cwd` confined to the project (`SandboxCwdEscape`). `isolating` says whether only data comes back.
   - **`LocalSandbox`** is the default: a child process with `shell: false` and an allowlisted environment (`PATH`, `HOME`, `USER`, temp directories, locale, terminal, `NODE_ENV`, `NODE_EXTRA_CA_CERTS`, package-manager homes, proxies). No `AWS_*`, `DOKPLOY_*`, `DOCKER_*`, `NODE_AUTH_TOKEN`, `GITHUB_TOKEN` or `NODE_OPTIONS`. `home` points it at a scratch home; `passEnv` passes named variables on.
   - **`deploy({ sandbox })`** runs the config load, construct discovery (the engine's too) and every sniff in it. A host deploying untrusted repositories passes its own, isolating one. Credentials only reach the provision, push and release steps, through the `CredentialProvider`.
@@ -5528,7 +5498,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - 🔥 [#178](https://github.com/geekmidas/toolbox/pull/178) [`262051c`](https://github.com/geekmidas/toolbox/commit/262051c2bcbdcca4b1ab402ed82f7ef621887929) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: `gkm deploy` deploys through a `DeployTarget`; `--provider docker` and `--provider aws-lambda` are removed
-
   - **`@geekmidas/cli/target`.** A target implements `validate → plan` (a dry run) or `validate → provision → build → release → verify`, plus `rollback` when its `capabilities` say it can. Each phase gets the `DeployIdentity`, the workspace and manifest, an explicit `cwd`, the `CredentialProvider`, the stage's `StateStore` (locked for a real run), the stage's secrets (masked in every line once read), a logger, the `AbortSignal`, an event emitter and `name()` for namespaced resource names. A target declares its `runtime` (`server` | `aws`), `capabilities` (`rollback`, who runs `migrations`, whether it builds `images`), an `options` schema (any Standard Schema) and the `credentials` it asks for. `defineTarget()` infers the options and run-state types. `CredentialKinds` can be augmented for a target's own credentials.
   - 🔧 **Config.** `deploy.default` (and an app's `deploy`) accepts any target name. `deploy.targets` maps names to a package, a target object, or `[package or target, options]`; a built-in's name cannot be taken. A package declares `"gkm": { "runtime": … }` in its `package.json`, which `gkm dev` and `gkm build` read without loading it.
   - **Resolution.** The host's targets (`deploy({ targets })`), then the built-ins, then `deploy.targets`; anything else is `UnknownDeployTarget`. A package is never guessed from a name. `sst`, `vercel` and `cloudflare` raise `DeployTargetNotYetSupported`.
@@ -5563,7 +5532,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - [#177](https://github.com/geekmidas/toolbox/pull/177) [`7aece20`](https://github.com/geekmidas/toolbox/commit/7aece20749fef144a790a8f3077dc3de2055e0de) Thanks [@geekmidas](https://github.com/geekmidas)! - Production images: an auth server gets a server, a session reaches its endpoint, an HttpError keeps its status, and a site gets its URLs at build time
-
   - `gkm build --production` for a surface that serves itself — a `BetterAuth` server — now writes and bundles a server that listens on `PORT`, answers `/health` and drains on SIGTERM. It wrote only the dev entry, so its image had no bundle to run.
   - ⚡️ An endpoint built from a factory's `.session()` with no authorizer was handed `undefined` for its session in a production build, and its session under `gkm dev`. The optimized handlers now read the session whenever one is configured (`Endpoint.hasSession`).
   - An `HttpError` thrown by a handler or a session callback answered 500 from a production server; it now answers with its own status, as under `gkm dev`, without the stack.
@@ -5586,7 +5554,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#176](https://github.com/geekmidas/toolbox/pull/176) [`17a5290`](https://github.com/geekmidas/toolbox/commit/17a5290fc3ed7315ebf6d07a452d860bceda03bc) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: `deploy()` from `@geekmidas/cli/deploy`: a deploy that never prompts, prints or exits, and stage keys kept by project identity
-
   - ✨ **`deploy(input)`** (new subpath `@geekmidas/cli/deploy`) takes an explicit `cwd`, a `CredentialProvider`, a `logger` and an `AbortSignal`, and returns a run: iterate it for plain-JSON events (`phase.started`/`finished`, `log`, `resource.applied`/`planned`, `artifact.built`, `app.deployed`, `app.failed`, `deploy.finished`, `deploy.failed`), and await `result` for a structured `DeployResult`. Nothing below the CLI prompts or calls `process.exit`; a credential no provider has raises `MissingCredential`, naming it and how to supply it.
   - ✨ **`gkm deploy` is a thin wrapper** that owns the prompts, the stored login and the exit code. Its human output is unchanged. New flags: `--json` (events as JSON lines on stdout; never prompts) and `--dry-run` (read-only Dokploy calls, no lock, no state, no generated secrets, nothing built or pushed).
   - **Builds run in each app's own directory**, not the process's working directory.
@@ -5613,7 +5580,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#172](https://github.com/geekmidas/toolbox/pull/172) [`7888702`](https://github.com/geekmidas/toolbox/commit/78887029e5510c1a8bf69a43b3a1b65864a4a5e0) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm deploy` holds the stage's lock for the whole run and journals every resource it creates
-
   - **One deploy per stage at a time.** Deploy reads and writes state through `createStateStore` and takes `lock(stage, { operation: 'deploy' })` before it generates or provisions anything, releasing it when the run ends, however it ends. A second run gets `StateLocked`, naming the holder; a killed run's lock is released with `gkm state:unlock --stage <stage>`.
   - **A journal instead of one write at the end.** The project, the stage's environment, each application and each domain are recorded `pending` before the create call and `ready` with their id after, and the state is written after every app. A run that dies part way keeps the ids it got back; the next one looks up anything left `pending` before creating it, so nothing is created twice. `gkm state:show` lists what a deploy stopped while creating.
   - **Every write is conditional** on the version the run last wrote, so a writer that skipped the lock raises `StateVersionConflict` instead of being overwritten.
@@ -5656,14 +5622,12 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - [#170](https://github.com/geekmidas/toolbox/pull/170) [`d0bfbfd`](https://github.com/geekmidas/toolbox/commit/d0bfbfd78e56d65e0f2ba5442e904b311b7df96f) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Dokploy deploys are identified by namespace, project and stage, and never adopt a project they did not create
-
   - ✨ **`deploy.namespace`.** A deploy's identity is `<namespace>/<project>` plus its stage. The namespace defaults to the kebab-cased workspace name; set it when two workspaces with one name deploy to one server. A chosen namespace is in the Dokploy project name (`acme-shop`), every application and service name (`production-acme-shop-api`) and the image path. The default adds nothing to the names a workspace was already deployed under.
   - **Projects are claimed, not matched by name.** A project created by a deploy carries `gkm:<namespace>/<project>` in its description. Deploy uses the project its stage state names, then one with its name and its marker, then creates one. A project with the same name in any case and no marker (or another identity's) raises `ProjectNotOwned` and is never deployed into. Existing stages: the project id in state is trusted and the marker is written on the next deploy.
   - ✨ **Images are `<registry>/<namespace>/<project>-<app>:<tag>`** (was `<registry>/<name>-<app>:<tag>`), and each app's ref and pushed digest are recorded in the stage state (`images`). Registry permissions scoped to the old repository names need the new path.
   - **The registry is the one configured.** `deploy.dokploy.registry` is required (`RegistryNotConfigured`); Dokploy's registry is `deploy.dokploy.registryId`, else the one in the stage state, else the one Dokploy has for that registry's host and path (`RegistryAmbiguous` when several match, `RegistryNotFound` for a wrong id). It is never "the first registry Dokploy lists", and its id is kept in the stage state (`registryId`) rather than once per machine in `~/.gkm/credentials.json`.
 
 - [#167](https://github.com/geekmidas/toolbox/pull/167) [`476aeda`](https://github.com/geekmidas/toolbox/commit/476aedab3128ec29948df93f9776dae4e42d3488) Thanks [@geekmidas](https://github.com/geekmidas)! - Production defaults: OpenTelemetry wired into the production entry, and logger redaction on
-
   - :boom: `createLogger` from `@geekmidas/logger/pino` now redacts `DEFAULT_REDACT_PATHS` when `redact` is left out. Pass `redact: false` for the old behaviour. It also takes a `destination` to write to.
   - `gkm build --production` writes a `telemetry.ts` beside `server.ts`, and the entry awaits it before importing the app. When `OTEL_EXPORTER_OTLP_ENDPOINT` is set it calls `setupTelemetry` with `service.name` (the surface id), `service.namespace` (the workspace) and `deployment.environment` (`STAGE`). Unset, nothing is imported. An app without `@geekmidas/telescope` and the `@opentelemetry/*` peers still builds and starts, and warns `TelemetryUnavailable` if the endpoint is set.
   - `setupTelemetry` gains `sampleRatio` (parent-based ratio sampling, `InvalidSampleRatio` outside 0–1), `serviceNamespace`, `deploymentEnvironment` and `handleSignals`. Without an `endpoint` it now follows the standard `OTEL_EXPORTER_OTLP_*` variables instead of writing to the console, and `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` apply when no ratio is passed.
@@ -5708,7 +5672,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Minor Changes
 
 - 🔥 [#169](https://github.com/geekmidas/toolbox/pull/169) [`efd9019`](https://github.com/geekmidas/toolbox/commit/efd9019cd2d8ec93dea462675da3ded175e732ee) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Toolbox is headless: `@geekmidas/ui` and `@geekmidas/studio` are removed, Telescope serves JSON only, and `gkm dev` serves the declared database as a read-only JSON API
-
   - ✨ **`@geekmidas/ui` and `@geekmidas/studio` are deprecated and no longer published.** Their last versions are `@geekmidas/ui@9.0.2` and `@geekmidas/studio@9.0.2` (`latest`), and `@geekmidas/ui@10.0.0-alpha.55` and `@geekmidas/studio@10.0.0-alpha.55` on `alpha`. Pin those to keep using them; nothing in toolbox depends on them any more. Studio's data layer lives on in `@geekmidas/db/introspect`; for components, run `npx shadcn@latest add` in your app.
   - **Telescope has no dashboard.** The embedded React UI and its assets are gone, and `createUI` is renamed `createApi`: it serves the same JSON routes under `/api/*` (requests, exceptions, logs, stats, metrics) and nothing else, so the mount point's root and the old dashboard routes now 404. Recorders, storage adapters, the OTLP receiver and the WebSocket feed are unchanged. Replace `createUI(telescope)` with `createApi(telescope)`.
   - ✨ **`@geekmidas/db/introspect`** (new): `listSchemas`, `introspectSchema`, `introspectTable`, a `DataBrowser` for cursor-paged, filtered and sorted rows, and `createIntrospectionHandler`, a fetch-style `(Request) => Promise<Response>` JSON API over them (`/schemas`, `/tables`, `/tables/:name`, `/tables/:name/rows`), read-only and with no HTTP framework dependency. A table with no configured cursor pages by its single-column primary key. Mistakes are named errors: `TableNotFound`, `ColumnNotFound`, `UnsupportedFilterOperator`, `InvalidCursor`.
@@ -5746,7 +5709,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - [#142](https://github.com/geekmidas/toolbox/pull/142) [`eedac53`](https://github.com/geekmidas/toolbox/commit/eedac53aeec2d88d46a74ec9f3d4a55e2845b2b2) Thanks [@geekmidas](https://github.com/geekmidas)! - Database connections say who holds them, and queries say what ran them
-
   - **`application_name` on every connection** — the Lambda function's name, or the surface's id on a server (`GKM_APP_NAME`, set by the generated entry), or the app under `gkm dev`. A fallback: `PGAPPNAME` or `?application_name=` in the URL still win. `pg_stat_activity` can now say which function or app is holding connections.
   - ✨ **Query tags.** A query run inside an endpoint, subscriber, queue or cron ends in a sqlcommenter comment, `/*operation='POST /orders',request_id='…'*/`, visible in `pg_stat_activity` and the server's logs. `pg_stat_statements` ignores it. Off with `new KyselyDatabase(id, { queryTags: false })`.
   - **An idle connection ended by the server no longer crashes the process.** Pools had no `'error'` listener, so `idle_session_timeout` or a failover surfaced as an uncaught exception.
@@ -5829,7 +5791,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#139](https://github.com/geekmidas/toolbox/pull/139) [`6fb1ce4`](https://github.com/geekmidas/toolbox/commit/6fb1ce4406c4dc8517b65923190af169c2aa70a7) Thanks [@geekmidas](https://github.com/geekmidas)! - SNS topic subscribers start under `gkm dev` without `@middy/core`
 
   `SnsPushSubscriberAdaptor` handed each pushed notification to `AWSLambdaSubscriber`, which imports `@middy/core`. middy is an optional peer that only Lambda needs, so a project that doesn't deploy to Lambda didn't install it, and every SNS subscriber logged `Failed to set up subscriber` with `ERR_MODULE_NOT_FOUND`. The push adaptor now runs the subscriber directly, with the same parsing, services, database and error handling as the Lambda adaptor. middy stays in the Lambda wrapper only.
-
   - 💥 **Breaking (alpha):** `SnsPushSubscriberAdaptor` moved from `@geekmidas/constructs/aws` to `@geekmidas/constructs/subscribers`. Every other export of `/aws` loads middy.
   - A subscriber that fails to set up now logs the error's message, which names the missing module.
   - A subscriber whose output fails its `.output()` schema throws `SubscriberOutputInvalid` instead of a bare `Error`.
@@ -5851,7 +5812,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - [#136](https://github.com/geekmidas/toolbox/pull/136) [`0eb2628`](https://github.com/geekmidas/toolbox/commit/0eb2628f0fc00dc65543f6c6fe64400cd3bbd6b5) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm dev` runs crons and queue consumers it was silently skipping
-
   - ✨ **Crons under `gkm dev` on the SST target.** Server crons are scheduled through pg-boss. A project that deploys to AWS has no pg-boss locally, so `setupCrons` logged one error and scheduled nothing. Under `gkm dev`, which is one process, crons now run in-process on their schedule, in UTC, via the new `scheduleInProcess` in `@geekmidas/constructs/crons`. Outside `gkm dev` it is still an error, because a timer in each deployed replica would fire every job once per replica.
   - ✨ **Server-target crons never ran their handler.** The generated `run` called `cron.handler()`, which a `Cron` doesn't have, so every firing logged "Cron failed", on pg-boss too. Crons now run through the new `runCron`, with the same steps as the Lambda adaptor: services, the worker's database as `db`, an auditor if declared, parsed output, and published events.
   - 🐛 **The S3 driver for a workspace that installs `@geekmidas/storage` at its root.** The entry registered the S3 driver only when the app's own `package.json` listed storage. In a workspace that lists it once at the root, any service that injected a bucket threw `UnregisteredStorageScheme`. A queue consumer that depended on a bucket logged that once and was never polled, so its messages sat on the queue. The dependency is now found the way Node resolves it: the app's `package.json` or any directory above it.
@@ -5882,7 +5842,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#134](https://github.com/geekmidas/toolbox/pull/134) [`c0279b9`](https://github.com/geekmidas/toolbox/commit/c0279b98545445b1eceedc314d92d0fbd91953e3) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: `fromManifest`'s overrides are typed from the manifest
 
   The overrides were `Record<string, Record<string, unknown>>`, so a misspelt id or a prop nothing reads went through without complaint, and a missing database `vpc` or mail `from` only showed up at synth, partway through a deploy. They are now `ManifestOverrides<typeof constructs, typeof backends>`:
-
   - **Keys:** only the manifest's own construct ids.
   - **Values:** what each construct's kind actually takes. Props the declaration already decides are left out, such as a database's `schema`, a queue's `fifo` or a site's `path`.
   - **Required:** what the synth won't guess. That means a database's `vpc` and mail's `from`. Some depend on the backend: ElastiCache needs `vpc`, and Resend or SMTP mail needs `url`.
@@ -5909,7 +5868,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#132](https://github.com/geekmidas/toolbox/pull/132) [`1e2a05c`](https://github.com/geekmidas/toolbox/commit/1e2a05caa63b9ef83ffab8f57c807b6975b5d517) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: `gkm dev` moves an app off a port another project holds, and refuses only when the holder is the same app
 
   An app's port was fixed (3000, 3001, …) and `gkm dev` refused to start if anything held one — so two projects that both default to 3000 could not run at once. Now the holder is asked who it is: every process gkm starts is tagged with `GKM_DEV_APP=<workspace>#<app>`, inherited by whatever binds the port, and read back from the holder (`lsof`, then `ps eww` / `/proc/<pid>/environ`).
-
   - **Held by this same app** — left by a previous `gkm dev` — it still refuses, naming the pid (`WorkspacePortsInUse`), since moving would start a second copy.
   - **Held by anything else** — untagged, another workspace's, or unreadable — the app moves to the next free port past its siblings', says so, and keeps it in `.gkm/app-ports.json`. The edge routes, every address an app or a phone is handed, and the ready lines follow it.
 
@@ -6001,7 +5959,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 - [#124](https://github.com/geekmidas/toolbox/pull/124) [`10ef53d`](https://github.com/geekmidas/toolbox/commit/10ef53d921d519afa62c773a6682581e19c06b1e) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: `Encryption` — a key that encrypts what the application stores
 
   `new Encryption('Pii')` gives a handler that `.dependsOn([pii])` `services.pii.encrypt`, `decrypt`, `index` (a blind index, so an encrypted column can still be looked up) and `reencrypt`. The app names no cipher: the construct provides one `PII_URL` whose scheme picks the backend.
-
   - **Locally and in tests**, an `aes256gcm://` keyring derived from the project and stage, like a secret — nothing to set.
   - **On a server stage**, a keyring generated into the stage's secrets on its first deploy and never replaced by a redeploy.
   - **On AWS**, envelope encryption under a KMS key that rotates yearly, and a KMS HMAC key for the index, each granted to exactly the functions that depend on the construct (`kms:GenerateDataKey`/`kms:Decrypt`, `kms:GenerateMac`). `@aws-sdk/client-kms` is an optional peer, loaded only for a `kms://` URL.
@@ -6011,7 +5968,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - [#126](https://github.com/geekmidas/toolbox/pull/126) [`f1fc3e7`](https://github.com/geekmidas/toolbox/commit/f1fc3e7e9a8fdc995e3a4b957e29ce451f6fd959) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: `gkm dev` says where every service is, and an app can open Mailpit's inbox
-
   - **`gkm dev` lists every published port on every start**, labelled — `postgres`, `smtp`, `mailpit inbox`, `minio console`, … — with the pages as `http://` links. It used to print only on the start that changed a container, and only each container's primary port, so Mailpit's inbox was never shown at all. `gkm setup` lists the same when it converges.
   - **An `Email`'s inbox is a public role.** A `MobileApp` or `StaticSite` that `.dependsOn([mailer])` is built with `EXPO_PUBLIC_MAILER_INBOX_URL` (`VITE_`/`NEXT_PUBLIC_`) on a local stage — Mailpit's web inbox, so an "Open email app" button can open a sign-in link from the app. Deployed mail has no inbox and nothing sets it; the SMTP URL, which carries credentials, is never public. Closes #125.
 
@@ -6100,7 +6056,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - 🐛 [#118](https://github.com/geekmidas/toolbox/pull/118) [`5aa1b52`](https://github.com/geekmidas/toolbox/commit/5aa1b52be04d6479d77c06da227e5700c00877be) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: `gkm test` reliability: subscribers load in the harness, a dropped test database is recreated, and no two services share a port
-
   - The generated harness imports every topic subscriber module itself. Delivery loads subscribers, and left to Node's own `import()` one importing a tsconfig alias (`~/…`) failed every test file that delivered.
   - Reconcile's fast path checks the plan's Postgres databases still exist. Every checkout shares one Postgres, so another checkout's test teardown could drop `<name>_test` while this one's recorded state still claimed it — and the suite started with no database.
   - Saved and observed ports are merged without collisions (`keptPorts`). An observed port overrode its own key but left a different saved key on the same number, so two services shared a port — Mailpit's inbox answered by an external API's fake.
@@ -6189,7 +6144,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - [#111](https://github.com/geekmidas/toolbox/pull/111) [`087444c`](https://github.com/geekmidas/toolbox/commit/087444c16591656ab7d85b7713939982231cb1f2) Thanks [@geekmidas](https://github.com/geekmidas)! - :boom: Queues and topics are constructs, and events name their topic (#110)
-
   - A queue is built from a worker, `worker.queue('Emails').message(schema).handle(…)`: the queue and its one consumer, one construct. `q` and the public `QueueBuilder` export are gone. A producer depends on it, `.dependsOn([emails])`, and sends through `services.emails`.
   - ✨ A topic is `new Topic('Users', { events })`. `t` and `TopicBuilder` are gone.
   - 🔥 `.publisher(service)` is gone everywhere: from `RestApi`, endpoint, function, cron and subscriber builders, and `Worker`. A construct publishes with `.event(users, { type, payload, when? })`, repeatable across topics; each event goes through its own topic's publisher, and the topic lands in `services` exactly as `.dependsOn([users])` would put it. `Topic.publisher`, `Queue.publisher`, `derivedFrom` and `edgesWith` are deleted.
@@ -6214,7 +6168,6 @@ init --deploy compose` scaffolds `deploy.compose.server` for each deployed
 ### Patch Changes
 
 - [#107](https://github.com/geekmidas/toolbox/pull/107) [`5475a96`](https://github.com/geekmidas/toolbox/commit/5475a96d1d8ee0c99109c65cba76f7e269f42265) Thanks [@geekmidas](https://github.com/geekmidas)! - `ExternalApi` for third-party HTTP APIs, `<ID>_CREDENTIALS`, and `faker` and `signIn()` in feature tests
-
   - **`ExternalApi`** (`@geekmidas/constructs/external-api`) declares an API
     somebody else runs: a `url`, one string or one per stage name with a
     `default`, a `credentials` schema, and the `client` a handler is given. It
@@ -6280,7 +6233,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     - 🔥 **Removed:** `getAppNameFromCwd` and `getAppNameFromPackageJson`.
 
   **Moving an existing app:**
-
   - Rename every `<ID>_CREDENTIAL` secret to `<ID>_CREDENTIALS` and set it on
     each deployed stage: `gkm secrets:set STRIPE_CREDENTIALS '{…}' --stage production`.
   - A custom `secrets.store` provider renames `pull` to `read` and `push` to
@@ -6316,7 +6268,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   forgets the test stage's reconcile state. The next run then creates, migrates
   and seeds them from nothing, so an edited migration is applied again instead of
   being skipped because it already ran.
-
   - **What gets dropped:** setup records the databases it provisioned, and the
     Postgres port, in `.gkm/test-ready.json`. Only those are dropped, and any name
     without the `_test` suffix is refused (`NotATestDatabase`), because the
@@ -6344,7 +6295,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 ### Patch Changes
 
 - ✨ [#103](https://github.com/geekmidas/toolbox/pull/103) [`95cef66`](https://github.com/geekmidas/toolbox/commit/95cef66e07893be917b5d560a06618c60504b94e) Thanks [@geekmidas](https://github.com/geekmidas)! - `MobileApp`: one scheme for every stage, and the app adds `expo()` itself
-
   - **One scheme.** A mobile app's scheme is the project's name (`shop`), or the
     one its construct gives, on every stage: local, test and deployed. It was
     suffixed locally (`shop-dev`). `appScheme` is gone from `@geekmidas/manifest`,
@@ -6363,7 +6313,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     checked. `gkm init` with Expo writes `expo()` into `constructs/auth.ts`.
 
   **Moving an existing app:**
-
   - ✨ add `import { expo } from '@better-auth/expo'` and `options: { plugins: [expo()] }`
     to the auth construct;
   - 🐛 install `@better-auth/expo` where that file resolves its imports;
@@ -6397,7 +6346,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 
   Like a `StaticSite`, its `.dependsOn()` is the single fact everything a mobile
   app otherwise writes down by hand is derived from:
-
   - **Shaped like `StaticSite`:** `path`, `port?`, `config?` and
     `variant?` (`'expo'`), plus `scheme?`. A mobile app is given a port in the
     same stable order, and `gkm exec` hands it to Expo as `RCT_METRO_PORT`.
@@ -6474,7 +6422,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   resolves its imports from the root `node_modules`, but testkit and faker were
   only installed for the API app, so a freshly scaffolded monorepo's tests failed
   with `Cannot find package '@geekmidas/testkit'`.
-
   - ✨ **Root dependencies:** with a database, the root `package.json` now adds
     `@geekmidas/testkit` and `@faker-js/faker`, plus `kysely` in an API
     monorepo, whose root installs nothing for constructs.
@@ -6496,7 +6443,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   `roleStatements` now takes `database` for a database construct's roles and
   adds `GRANT CREATE ON DATABASE <database> TO <owner>`. All three provisioners
   pass it for a database, and only for a database:
-
   - reconcile (`gkm dev`, `gkm test`, `gkm migrate`);
   - the Dokploy deploy;
   - the AWS bootstrap Lambda.
@@ -6576,7 +6522,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   now, and nothing opens before it's used. `featureTest({ database })` is gone.
 
   **Moving an existing project:**
-
   - move the factory to `test/factories/database.ts` at the root, keeping its
     `createFactory(db)` export;
   - replace `createFactory(db)` with `await factories.get('database')`;
@@ -6615,7 +6560,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   re-runs. A file left at the old level is refused with `MigrationsOutsideFolder`
   rather than silently never running, and any other folder beside the two with
   `UnknownDatabaseFolder`.
-
   - **Seeds are reference data:** a permission catalogue, roles and their grants,
     lookup tables. A `.ts` exporting `seed(db, { stage })`, or `.sql`, run in name order,
     each in its own transaction, as the construct's owner. There is no history:
@@ -6688,7 +6632,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   `db/auth-database/`. Which constructs those are, in what order, from which
   folder, is `migrationTargets(manifest)` in `@geekmidas/manifest`, and nothing
   else decides it.
-
   - `gkm migrate [construct] [--stage test]` reconciles the stage (containers,
     roles, grants) and applies each folder as that construct's **owner** role —
     never the runtime one, never a fallback — parents before tenants. Each
@@ -6741,7 +6684,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   use the same plugins the app does.
 
 - [#92](https://github.com/geekmidas/toolbox/pull/92) [`0bad964`](https://github.com/geekmidas/toolbox/commit/0bad9649b6316fbaf40e7fb5ea46c64de2509e72) Thanks [@geekmidas](https://github.com/geekmidas)! - The scaffold writes no hand-rolled services
-
   - A workspace API's `src/services/database.ts` (its own pool, its own snake_case
     copy of the schema) is gone. Its tests connect through the root database
     construct, and Studio builds its client from `database.clientConfig`.
@@ -6790,7 +6732,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   runs.
 
   Found with it, in `@geekmidas/constructs`:
-
   - `api.database(db)` (and a function's or cron's `.database(db)`) wired the
     database's service but never recorded the edge, so nothing composed from the
     edges — a container's environment, a deploy's grants — knew the endpoint
@@ -6803,7 +6744,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
     endpoint's are — `options: async ({ services }) => …services.mail…`.
 
 - [#89](https://github.com/geekmidas/toolbox/pull/89) [`6b7d566`](https://github.com/geekmidas/toolbox/commit/6b7d566e5ea9da2cbe94180aa2991a9892cc3515) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm dev` says each thing once, at the address you use
-
   - Each app is listed once: `api  https://api.shop.localhost:28006 -> http://localhost:3000` — the address it is reached at behind the edge, and the local port the edge forwards to. The per-app banner that printed `Local: http://localhost:3000` as if that were the address is one line now: `✓ api ready in 1.0s  https://… -> http://localhost:3000`, followed by the dev tools it actually mounts (none, for an auth server).
   - The build dev runs is quiet — its counts, generated files, manifest and OpenAPI output are `gkm build`'s. So are the watcher's globs and file counts, the secrets count (mostly addresses), and the warning that no local-stage secrets exist: reconcile derives them.
   - Servers start through the app's own tsx rather than `npx tsx`, which printed the developer's npm config warnings on every start.
@@ -6867,7 +6807,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
 ### Patch Changes
 
 - [#87](https://github.com/geekmidas/toolbox/pull/87) [`ff05e7c`](https://github.com/geekmidas/toolbox/commit/ff05e7c99720e80996ca0ae4caa7f86dd0305f0c) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm dev` keeps every app on its provisioned port, on its HTTPS address
-
   - An app in a workspace no longer drifts to the next free port when its own
     is taken. Every other app's URL, CORS origins and cookie domain name that
     port, and the next free one was usually another app's — two backends ended
@@ -6911,7 +6850,6 @@ deploy`, `build`, `dev`, `test`, `exec`, `setup` and `secrets:*` resolve the
   `server()`), not inferred from a glob that found nothing.
 
   Also fixed on the way, each found by running `gkm dev` against a real app:
-
   - The generated `subscribers.ts` and `queues.ts` imported `@geekmidas/events`
     even when the app declared no Topic or Queue, so any app without that package
     installed crashed in dev.
@@ -7013,7 +6951,6 @@ from`. The generated entry reads its logger and env parser off the `RestApi` it
   `gkm test` already discovered an app's constructs and resolved its test stage —
   then threw both away and left a test to declare them again, environment keys
   included. It now writes `.gkm/test/` into each app:
-
   - `manifest.json` — every construct and endpoint's source (file and export) and
     the test stage's environment, keyed as the constructs derive their keys;
   - `clients/<surface>.ts` — each surface's typed client, from the generator
@@ -7065,7 +7002,6 @@ from '#test'` — no construct, environment key or client written by hand.
   `@geekmidas/constructs/testing` gains `featureTest`: a browser signs in and calls
   the API, the API asks the auth server who is calling, each over its URL, and
   every database is in its own transaction, rolled back after the test.
-
   - Each surface's endpoints and each `BetterAuth` server are served in-process
     through MSW, from the real handler, for the test a request was made for —
     found from the `x-test-context-id` header, including on a request the code
@@ -7252,7 +7188,6 @@ from '#test'` — no construct, environment key or client written by hand.
   `.gkm/` is gitignored, so the encrypted secrets file a deploy decrypts was
   never on a CI runner. `secrets.store` says where a deployed stage's secrets
   live instead:
-
   - `'file'` (default) — the encrypted `.gkm/secrets/<stage>.json`, as before.
   - `{ provider: 'ssm', region }` — one `SecureString` per stage,
     `/gkm/<name>/<stage>/secrets`, in the AWS account of the active credentials.
@@ -7357,7 +7292,6 @@ from '#test'` — no construct, environment key or client written by hand.
 ### Patch Changes
 
 - [#58](https://github.com/geekmidas/toolbox/pull/58) [`07d1827`](https://github.com/geekmidas/toolbox/commit/07d1827bb0a2a76d04a0fc25a7517df282004137) Thanks [@geekmidas](https://github.com/geekmidas)! - The build and test toolchain moves to its latest versions (tranche 2)
-
   - **tsx 4.23, tsdown 0.23.** The CLI runs TypeScript through tsx, so its
     `tsx` dependency moves with it.
   - **Vite 8, `@vitejs/plugin-react` 6** for the Studio and Telescope UIs, which
@@ -7615,7 +7549,6 @@ dev`, `exec`, `setup` and `test` run as `stages.local` (it was `development`,
   `apps/web`'s `~` — silently, to the wrong file — when the command ran there.
 
   The fullstack scaffold did not build. What it gets now:
-
   - **The root `constructs/` folder's dependencies at the root**, where it
     resolves them: `@geekmidas/constructs` and the peers each declared construct
     needs. The root tsconfig allows the `.ts` imports they use.
@@ -8120,7 +8053,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 
   Unlike `s` (topic fan-out, filtered by `subscribedEvents`), a queue drains
   _every_ message of its one typed `message`.
-
   - **Producer side** — `orders.publisher`, a ready-to-inject `Service` typed to
     the queue's message. Drop it into any `.services([...])` and call
     `services.ordersPublisher.publish([{ type: 'orders', payload }])`. It reads
@@ -8133,7 +8065,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
     (`@geekmidas/constructs/testing`).
 
   **`@geekmidas/cli`** — `gkm build`/`gkm dev` discover `q` definitions:
-
   - ✨ New `queues: './src/queues/**/*.ts'` config glob.
   - Server / `gkm dev`: an in-process pg-boss poller (`setupQueues()`) runs
     alongside the Hono server — each queue subscribes by its name on the shared
@@ -8196,7 +8127,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
 
   `@geekmidas/cloud/sst` constructs gain static `fromManifest` factories that map
   a manifest straight into infrastructure:
-
   - `Api.fromManifest(stack, id, routesManifest, props)` — one route per
     `RouteInfo` (env vars, authorizer, timeout/memory mapped); supply
     `authorizers`/`links`/native args via `props`.
@@ -8212,7 +8142,6 @@ auth_token=…` yielded the attacker's value; `@geekmidas/client` and
   `gkm build` emits a single TypeScript module per provider
   (`export const manifest = { routes, functions, crons, subscribers } as const`),
   not separate JSON files. `@geekmidas/manifest` now models that:
-
   - a unified `Manifest` type plus `ManifestField<T>` (a field is a flat
     `readonly T[]` or a partitioned `Record<string, readonly T[]>`) and a
     `flattenManifestField` helper;

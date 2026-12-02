@@ -1,5 +1,7 @@
 # @geekmidas/schema
 
+## 10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ## 10.0.0-alpha.209
@@ -264,7 +266,6 @@ description?)` on a builder adds one more. The document lists each tag once,
   several types says which one this upload is with `contentType`. A type outside
   `accept` is refused with a 415. Options that could never be honoured fail when
   the module loads.
-
   - `@geekmidas/storage`: `StorageClient.getUploadPost({ key, maxSize, contentType?, expiresIn? })`,
     a presigned POST whose policy limits size and type.
   - `@geekmidas/schema`: a Standard Schema that implements Standard JSON Schema
@@ -486,7 +487,6 @@ description?)` on a builder adds one more. The document lists each tag once,
 - [#65](https://github.com/geekmidas/toolbox/pull/65) [`9602a19`](https://github.com/geekmidas/toolbox/commit/9602a19a9b4fb9cecd2641d108976f73272df55e) Thanks [@geekmidas](https://github.com/geekmidas)! - The OpenAPI document validates, and says who may call what
 
   Checked against kitchen-sink with Redocly, swagger-parser and openapi-typescript:
-
   - **A registered schema kept its definition.** A schema with `.meta({ id })`
     came out as `User: { $ref: '#/components/schemas/User' }` — a pointer to
     itself, so the document had no `User` and validators refused it. Zod 4.6

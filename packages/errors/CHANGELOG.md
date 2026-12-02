@@ -1,5 +1,7 @@
 # @geekmidas/errors
 
+## 10.0.0-alpha.211
+
 ## 10.0.0-alpha.210
 
 ## 10.0.0-alpha.209
@@ -23,7 +25,6 @@
 ### Patch Changes
 
 - [#580](https://github.com/geekmidas/toolbox/pull/580) [`3006562`](https://github.com/geekmidas/toolbox/commit/3006562840b0ec6239d0e8c4dbee31f2544e1b19) Thanks [@geekmidas](https://github.com/geekmidas)! - An endpoint documents its refusals, and can answer them as RFC 9457 problem details
-
   - **`.error(status, code, { description?, details? })`** on an endpoint, and
     on a branch (`api.session(…).error(401, 'SIGNED_OUT')`), declares a refusal.
     The OpenAPI document lists each status under `responses`. Its body is
@@ -255,7 +256,6 @@
 ### Patch Changes
 
 - 🐛 [#237](https://github.com/geekmidas/toolbox/pull/237) [`add2c78`](https://github.com/geekmidas/toolbox/commit/add2c7839a574808b5b531eb992d7ac1970f7e3c) Thanks [@geekmidas](https://github.com/geekmidas)! - :bug: An endpoint over its `.rateLimit()` answers 429 with `Retry-After`, not 500
-
   - **`TooManyRequestsError` is `@geekmidas/errors`' 429.** The limiter's own error carried `statusCode = 429` but was not an `HttpError`, so every adaptor's `wrapError` turned it into a 500 "Internal Server Error". `@geekmidas/rate-limit` now throws (and re-exports) the errors package's class, carrying `Retry-After` — the seconds until the window resets — and the `X-RateLimit-Limit`/`-Remaining`/`-Reset` headers.
   - **An `HttpError` says which headers its response carries** (`headers`, set by an option on `HttpError` and by `TooManyRequestsError`'s `retryAfter`), and the Hono and API Gateway adaptors set them on the error response.
   - **Every adaptor checks the limit**: API Gateway Lambdas and `TestEndpointAdaptor` ignored `.rateLimit()`; they now check it after authorization, as Hono does, and put `X-RateLimit-*` on a success.
