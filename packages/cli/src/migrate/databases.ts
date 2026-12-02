@@ -14,8 +14,10 @@ import {
 	type ConstructManifest,
 	canonicalId,
 	DATABASE_FOLDERS,
+	environmentOf,
 	MIGRATIONS_ROOT,
 	type MigrationTarget,
+	migrationOwner,
 	migrationTargets,
 	providedKeyFor,
 } from '@geekmidas/manifest';
@@ -155,19 +157,6 @@ export class SeedFailed extends Error {
 }
 
 /** A construct with roles has no owner URL to migrate with. */
-export class NoOwnerCredential extends GkmError {
-	constructor(
-		readonly construct: string,
-		readonly key: string,
-	) {
-		super(
-			`${construct} has no ${key} to migrate with. Migrations run as the owner ` +
-				`role — the runtime one cannot create a table — and nothing ` +
-				`resolved its URL. Is the stage reconciled?`,
-		);
-		this.name = 'NoOwnerCredential';
-	}
-}
 
 /** A migration failed; the ones before it in the run stay applied. */
 export class MigrationFailed extends Error {
@@ -541,17 +530,19 @@ function clientConfigOf(
  * no owner — both URLs are the master credential by design.
  */
 function ownerUrl(options: DatabasesOptions, target: MigrationTarget): string {
-	const key = providedKeyFor(target.id, 'database', 'ownerUrl');
-	const owner = options.env[key];
-	if (owner) return owner;
-
+	const owner = migrationOwner(target);
 	const database = options.manifest[target.of ?? target.id];
-	if (database?.kind === 'database' && database.roles === false) {
-		const url = options.env[providedKeyFor(target.id, 'database', 'url')];
-		if (url) return url;
-	}
-
-	throw new NoOwnerCredential(target.id, key);
+	const resolved = environmentOf(
+		options.manifest,
+		{ construct: target.id, side: 'server', relation: 'self' },
+		({ name }) =>
+			options.env[name] ||
+			(database?.kind === 'database' && database.roles === false
+				? options.env[providedKeyFor(target.id, 'database', 'url')] || undefined
+				: undefined),
+		{ [owner.name]: owner },
+	);
+	return resolved[owner.name]!;
 }
 
 /**

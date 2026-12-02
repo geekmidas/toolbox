@@ -52,7 +52,7 @@ import {
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
-import { environmentValues } from './environment';
+import { environmentValues, storageEnvironmentValues } from './environment';
 import { expiryDays, type ObjectExpiry } from './expire';
 import { loadCloudFront } from './optionalPeers';
 import type { Processor } from './processors/Processor';
@@ -504,6 +504,7 @@ export class FileServer<
 		if (reader.side === 'client') return addresses;
 		return {
 			...addresses,
+			...storageEnvironmentValues(),
 			...environmentValues(bucket, 'objects', ['connectionString']),
 			...environmentValues(this.surfaceId, 'file-server', [
 				'cdnDistributionId',

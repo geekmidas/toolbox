@@ -18,7 +18,11 @@ import type { Service, ServiceRecord } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Construct, ConstructType } from '../Construct';
 import { serverHalfOf } from '../construct-interface';
-import { environmentValues } from '../environment';
+import {
+	EVENT_PUBLISHER_KEY,
+	environmentValues,
+	runtimeEnvironmentValues,
+} from '../environment';
 import type { DatabaseContext } from '../functions/Function';
 
 /**
@@ -184,7 +188,10 @@ export class Queue<
 			(reader.relation !== 'caller' && reader.relation !== 'bound')
 		)
 			return {};
-		return environmentValues(this.id, 'queue', ['publisherConnectionString']);
+		return {
+			...environmentValues(this.id, 'queue', ['publisherConnectionString']),
+			...runtimeEnvironmentValues([EVENT_PUBLISHER_KEY]),
+		};
 	}
 
 	declare(): Declaration[] {

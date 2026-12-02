@@ -26,8 +26,11 @@
 import { randomUUID } from 'node:crypto';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
+	environmentOf,
 	INBOX_EVENT,
 	MAPS_ROLES,
+	mapsCredentialValue,
+	mapsRoleOf,
 	providedKeyFor,
 	WILDCARD_SUBDOMAIN,
 } from '@geekmidas/manifest';
@@ -497,9 +500,13 @@ export function featureTest<
 		for (const database of app.databases) bindToTests(database);
 
 		network = setupServer(
-			...surfaceHandlers(app.endpoints, manifest.env),
+			...surfaceHandlers(app.endpoints, manifest),
 			...app.auths.map((auth) =>
-				authHandler(auth, manifest.env, app.envParser),
+				authHandler(
+					auth,
+					manifest.env,
+					testProcessParser(manifest, auth.id) ?? app.envParser,
+				),
 			),
 			...Object.entries(options.fakes ?? {}).flatMap(([id, fake]) =>
 				fakeHandler(id, fake, manifest.env),
@@ -1295,11 +1302,46 @@ function urlOf(database: { id: string }, envParser: EnvironmentParser<{}>) {
 		.parse().url;
 }
 
+/** Resolve a simulated process against the test stage and its provider fakes. */
+function testProcessParser(
+	manifest: TestManifest,
+	construct: string,
+): EnvironmentParser<{}> | undefined {
+	const environment = manifest.processEnvironments?.[construct];
+	if (!environment) return undefined;
+	const resolved = environmentOf(
+		{},
+		{ construct, side: 'server', relation: 'self' },
+		(variable) => {
+			const { from, name } = variable;
+			if (
+				variable.source === 'provisioned' &&
+				from &&
+				manifest.constructs[from.construct]?.kind === 'maps'
+			) {
+				const role = mapsRoleOf(from.construct, name);
+				if (role) {
+					return mapsCredentialValue(
+						from.construct,
+						role,
+						variable.holder.construct,
+						manifest.env,
+					);
+				}
+			}
+			return Object.hasOwn(manifest.env, name) ? manifest.env[name] : undefined;
+		},
+		environment,
+	);
+	return new EnvironmentParser(resolved);
+}
+
 /** Each surface's endpoints, served at its URL for the test that asked. */
 function surfaceHandlers(
 	endpoints: Endpoint<any, any, any, any>[],
-	env: Record<string, string | undefined>,
+	manifest: TestManifest,
 ) {
+	const env = manifest.env;
 	const bySurface = new Map<string, Endpoint<any, any, any, any>[]>();
 	for (const endpoint of endpoints) {
 		const surface = endpoint.surface?.id;
@@ -1317,7 +1359,11 @@ function surfaceHandlers(
 				if (!app) {
 					app = Promise.resolve().then(() => {
 						const hono = new Hono();
-						HonoEndpoint.addRoutes(served, state.discovery, hono);
+						const parser = testProcessParser(manifest, surface);
+						const discovery = parser
+							? new ServiceDiscovery(parser)
+							: state.discovery;
+						HonoEndpoint.addRoutes(served, discovery, hono);
 						return hono;
 					});
 					state.surfaces.set(surface, app);

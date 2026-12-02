@@ -23,8 +23,10 @@ import {
 	dependenciesOf,
 	dependentsOf,
 	EDGE_TOKEN_KEY,
+	type Environment,
 	type EnvironmentVariable,
 	environmentReads,
+	imageOrigins,
 	imageOriginsFor,
 	isMapsCallerKey,
 	isPublicDeclaration,
@@ -276,6 +278,28 @@ export function networkEnv(
  * `undefined` for an app no declaration describes, which gets nothing but its
  * port.
  */
+function recordedAppKeys(
+	manifest: ConstructManifest,
+	declaration: ConstructManifest[string],
+): Set<string> | undefined {
+	const { environment } = declaration;
+	if (!environment) return undefined;
+
+	const keys = new Set(Object.keys(environment.server ?? {}));
+	if (isPublicDeclaration(declaration)) {
+		for (const [alias, name] of Object.entries(
+			publicEnvFor(declaration, manifest),
+		)) {
+			keys.add(alias);
+			keys.add(name);
+		}
+		const images = imageOriginsFor(declaration, manifest);
+		if (images) keys.add(images.key);
+		keys.add(publicStageKey(declaration));
+	}
+	return keys;
+}
+
 export function appEnvKeys(
 	manifest: ConstructManifest,
 	appName: string,
@@ -290,6 +314,8 @@ export function appEnvKeys(
 	);
 	if (!entry) return undefined;
 	const [id, declaration] = entry;
+	const recorded = recordedAppKeys(manifest, declaration);
+	if (recorded) return recorded;
 
 	const keys = new Set<string>([
 		...(declaration.provides ?? []),
@@ -364,6 +390,8 @@ export function workerEnvKeys(
 ): Set<string> | undefined {
 	const declaration = manifest[workerId];
 	if (declaration?.kind !== 'worker') return undefined;
+	if (declaration.environment?.server)
+		return new Set(Object.keys(declaration.environment.server));
 
 	const keys = new Set<string>([
 		...(declaration.provides ?? []),
@@ -386,6 +414,9 @@ export function processorEnvKeys(
 	const server = manifest[fileServerId];
 	if (server?.kind !== 'file-server' || !server.processors?.length) {
 		return undefined;
+	}
+	if (server.environment?.server) {
+		return new Set(Object.keys(server.environment.server));
 	}
 
 	const keys = new Set<string>();
@@ -463,11 +494,9 @@ export function constructKeys(manifest: ConstructManifest): Set<string> {
  *   sibling through the edge carries beside the client's address.
  * - **The local CA** (`NODE_EXTRA_CA_CERTS`), where the stage's certificates
  *   come from gkm's: without it Node cannot verify a sibling's https address.
- * - **Every one of the stage's own keys** (`stageKeys` no construct
- *   provides): a value set with `gkm secrets:set` that the code reads with
- *   `get('X')`. Nothing declares which process reads it, so every process is
- *   handed it — but for what gkm keeps for the stack itself (`isStackKey`):
- *   a container's login, the backups key, the server's address.
+ * - **Stage-owned keys on earlier manifests** that predate recorded environment
+ *   answers. Discovered processes take their keys from their own constructs.
+
  *
  * `undefined` for an app no declaration describes, which nothing narrows.
  */
@@ -497,6 +526,14 @@ export function processEnvKeys(
 	// And trust the certificate it answers with, where gkm's CA issued it.
 	keys.add(LOCAL_CA_KEY);
 
+	const callers = processCallers(manifest, units);
+	if (
+		callers.length > 0 &&
+		callers.every((caller) => manifest[caller]?.environment)
+	) {
+		return keys;
+	}
+
 	const owned = constructKeys(manifest);
 	for (const key of stageKeys) {
 		// A caller's own Maps key is that caller's, handed to it under the
@@ -505,6 +542,29 @@ export function processEnvKeys(
 		if (!owned.has(key) && !isStackKey(key)) keys.add(key);
 	}
 	return keys;
+}
+
+/** The server-side requirements for the units hosted by one process. */
+export function processServerEnvironment(
+	manifest: ConstructManifest,
+	units: ProcessUnits,
+	stageKeys: Iterable<string>,
+): Environment | undefined {
+	const callers = processCallers(manifest, units);
+	if (
+		callers.length > 0 &&
+		callers.every((caller) => manifest[caller]?.environment)
+	) {
+		return mergeEnvironmentReads(
+			...callers.map((caller) => manifest[caller]?.environment?.server ?? {}),
+			environmentReads(
+				[EDGE_TOKEN_KEY, LOCAL_CA_KEY],
+				[EDGE_TOKEN_KEY, LOCAL_CA_KEY],
+			),
+		);
+	}
+	const keys = processEnvKeys(manifest, units, stageKeys);
+	return keys ? environmentReads(keys, keys) : undefined;
 }
 
 /**
@@ -518,16 +578,12 @@ export function processEnv(
 	resolved: Readonly<Record<string, string>>,
 ): Record<string, string> {
 	const env = stageEnv(stored, resolved);
-	const keys = processEnvKeys(manifest, units, Object.keys(stored));
-	if (!keys) return env;
+	const server = processServerEnvironment(manifest, units, Object.keys(stored));
+	if (!server) return env;
 	const callers = processCallers(manifest, units);
 	const app =
 		units.app === undefined ? undefined : appCaller(manifest, units.app);
 	const declaration = app === undefined ? undefined : manifest[app];
-	const server = mergeEnvironmentReads(
-		...callers.map((caller) => manifest[caller]?.environment?.server ?? {}),
-		environmentReads(keys, keys),
-	);
 	const credential = (variable: EnvironmentVariable): string | undefined => {
 		if (variable.source !== 'provisioned' || !variable.from) return undefined;
 		const { construct } = variable.from;
@@ -570,10 +626,18 @@ export function processEnv(
 				(variable) =>
 					credential(variable) ??
 					resolved[`${prefix}${variable.name}`] ??
-					own[variable.name],
+					(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined),
 				publicEnvironmentReads(declaration, manifest),
 			),
 		);
+		const images = imageOriginsFor(declaration, manifest);
+		if (images) {
+			const origins = imageOrigins(
+				images.sources,
+				(name) => own[`${prefix}${name}`],
+			);
+			if (origins) own[images.key] = origins;
+		}
 	}
 	return own;
 }

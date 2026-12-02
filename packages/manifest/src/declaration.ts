@@ -466,6 +466,8 @@ export interface DatabaseSchemaDeclaration extends Node {
  */
 export interface SecretDeclaration extends Node, SecretFormat {
 	kind: 'secret';
+	/** Stored secrets are supplied by the stage. Other secrets are generated. */
+	source?: 'stored';
 }
 
 /**

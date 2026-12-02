@@ -32,6 +32,22 @@ describe('withGeneratedSecrets', () => {
 		expect(secrets.custom).not.toHaveProperty('STRIPE_CREDENTIALS');
 	});
 
+	it('leaves a Secret for the stage to supply', () => {
+		const { secrets, generated } = withGeneratedSecrets(
+			initStageSecrets('prod'),
+			{
+				SigningKey: {
+					kind: 'secret',
+					id: 'SigningKey',
+					source: 'stored',
+					provides: ['SIGNING_KEY'],
+				},
+			},
+		);
+		expect(generated).toEqual(['seed']);
+		expect(secrets.custom).not.toHaveProperty('SIGNING_KEY');
+	});
+
 	it('generates a secret in the format it declares', () => {
 		const { secrets } = withGeneratedSecrets(initStageSecrets('prod'), {
 			RouterPassword: {

@@ -32,6 +32,8 @@ import {
 	dependenciesOf,
 	dependentsOf,
 	type Environment,
+	fileServersOf,
+	frontendProvidersOf,
 	frontendReader,
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
@@ -40,7 +42,6 @@ import {
 	type ProcessorDeclaration,
 	PUBLIC_PREFIX,
 	providedKeyFor,
-	publicEnvironmentReads,
 	type Reader,
 	UngivenEnvironmentVariable,
 } from '@geekmidas/manifest';
@@ -485,10 +486,13 @@ function recordEnvironmentAnswers(
 			continue;
 		const server: Environment = {};
 		const ask = (provider: string, relation: Reader['relation']) => {
-			Object.assign(
-				server,
-				answer(provider, { construct: id, side: 'server', relation }),
-			);
+			const reader: Reader = { construct: id, side: 'server', relation };
+			Object.assign(server, answer(provider, reader));
+			if (relation === 'caller' && manifest[provider]?.kind === 'objects') {
+				for (const fileServer of fileServersOf(manifest, provider)) {
+					Object.assign(server, answer(fileServer, reader));
+				}
+			}
 		};
 		ask(id, 'self');
 		for (const edge of dependenciesOf(declaration)) {
@@ -520,22 +524,17 @@ function recordEnvironmentAnswers(
 		let client: Environment | undefined;
 		if (isPublicDeclaration(declaration)) {
 			const reader = frontendReader(declaration);
-			const answers = new Map<string, Environment | undefined>();
-			const askClient = (provider: string) => {
-				if (!answers.has(provider)) {
-					const given = answer(provider, reader);
-					for (const variable of Object.values(given ?? {})) {
-						if (!variable.public)
-							throw new NonPublicEnvironmentVariable(reader, variable);
-					}
-					answers.set(provider, given);
+			client = {};
+			const offer = (values: Environment | undefined) => {
+				for (const variable of Object.values(values ?? {})) {
+					if (!variable.public)
+						throw new NonPublicEnvironmentVariable(reader, variable);
+					client![variable.name] = variable;
 				}
-				return answers.get(provider);
 			};
-
-			client = publicEnvironmentReads(declaration, manifest, askClient);
-			for (const edge of dependenciesOf(declaration)) {
-				if (!edge.server) Object.assign(client, askClient(edge.target));
+			offer(answer(id, { ...reader, relation: 'self' }));
+			for (const provider of frontendProvidersOf(declaration, manifest)) {
+				offer(answer(provider, reader));
 			}
 		}
 		if (client || Object.keys(server).length > 0) {

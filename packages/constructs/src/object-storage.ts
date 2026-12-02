@@ -22,7 +22,7 @@ import {
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
-import { environmentValues } from './environment';
+import { environmentValues, storageEnvironmentValues } from './environment';
 import { expiryDays, type ObjectExpiry } from './expire';
 import { readOnlyStorage } from './readOnlyStorage';
 
@@ -118,10 +118,13 @@ export class ObjectStorage<TName extends string = string>
 				public: true,
 			});
 		}
-		return environmentValues(this.id, 'objects', [
-			'connectionString',
-			'signedOrigin',
-		]);
+		return {
+			...environmentValues(this.id, 'objects', [
+				'connectionString',
+				'signedOrigin',
+			]),
+			...storageEnvironmentValues(),
+		};
 	}
 
 	declare(): Declaration[] {

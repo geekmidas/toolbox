@@ -143,9 +143,12 @@ export class ExternalApi<
 
 	environment(reader: Reader): Environment {
 		if (!serverCaller(reader)) return {};
-		return environmentValues(this.id, 'external-api', ['url', 'credentials'], {
-			source: 'stored',
-		});
+		return {
+			...environmentValues(this.id, 'external-api', ['url']),
+			...environmentValues(this.id, 'external-api', ['credentials'], {
+				source: 'stored',
+			}),
+		};
 	}
 
 	declare(): Declaration[] {

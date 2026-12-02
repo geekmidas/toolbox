@@ -301,6 +301,8 @@ export interface PlannedResource {
 	schema?: string;
 	/** For a secret: the format it is derived in, as a deploy generates it. */
 	format?: SecretFormat;
+	/** A secret is looked up in the stage store when explicitly declared stored. */
+	storedSecret?: boolean;
 	/** For a cache in a database: the table entries are kept in. */
 	table?: string;
 	/**
@@ -775,6 +777,9 @@ export function planFor(
 			...(declaration.kind === 'credential' &&
 			options.credentialFakes?.[id] !== undefined
 				? { fakeCredentials: options.credentialFakes[id] }
+				: {}),
+			...(declaration.kind === 'secret' && declaration.source === 'stored'
+				? { storedSecret: true }
 				: {}),
 			...(declaration.kind === 'secret' &&
 			(declaration.length !== undefined || declaration.symbols !== undefined)

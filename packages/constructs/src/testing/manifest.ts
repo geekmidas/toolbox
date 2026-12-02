@@ -13,6 +13,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
+import type { Environment } from '@geekmidas/manifest';
 import type { TestStage } from '../stages';
 
 /** Where an export lives: what an import statement has to say. */
@@ -30,6 +31,8 @@ export interface TestManifest {
 	constructs: Record<string, { kind: string; source: TestManifestSource }>;
 	/** Every endpoint, and the surface that serves it. */
 	endpoints: { surface: string; source: TestManifestSource }[];
+	/** Server-side offers recorded by discovery, keyed by process id. */
+	processEnvironments?: Record<string, Environment>;
 	/**
 	 * Every topic subscriber — what a topic's events are delivered to. Not a
 	 * construct, so not in `constructs`: the build finds them, as it finds

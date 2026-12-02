@@ -1,3 +1,4 @@
+import { EVENT_PUBLISHER_KEY, runtimeEnvironmentValues } from './environment';
 /**
  * A process with no port.
  *
@@ -529,10 +530,7 @@ export class Worker<
 
 	environment(reader: Reader): Environment {
 		if (reader.side !== 'server' || reader.relation !== 'self') return {};
-		const name = 'EVENT_PUBLISHER_CONNECTION_STRING';
-		return {
-			[name]: { name, source: 'derived', public: false, required: false },
-		};
+		return runtimeEnvironmentValues([EVENT_PUBLISHER_KEY]);
 	}
 
 	declare(): Declaration[] {

@@ -1,3 +1,4 @@
+import { INBOX_RELAY_TOKEN_KEY } from '@geekmidas/manifest';
 /**
  * `Inbox` — mail received at addresses on the stage's domain, each message
  * handled in a worker.
@@ -56,7 +57,11 @@ import { createStorageClient } from '@geekmidas/storage';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Construct } from './construct-interface';
 import { serverHalfOf } from './construct-interface';
-import { environmentValues, serverCaller } from './environment';
+import {
+	environmentValues,
+	runtimeEnvironmentValues,
+	serverCaller,
+} from './environment';
 import { Topic } from './topic/Topic';
 
 export interface InboxOptions {
@@ -312,7 +317,10 @@ export class Inbox<TName extends string = string>
 
 	environment(reader: Reader): Environment {
 		if (!serverCaller(reader)) return {};
-		return environmentValues(this.id, 'inbox', ['url', 'domain', 'smtpUrl']);
+		return {
+			...environmentValues(this.id, 'inbox', ['url', 'domain', 'smtpUrl']),
+			...runtimeEnvironmentValues([INBOX_RELAY_TOKEN_KEY]),
+		};
 	}
 
 	declare(): Declaration[] {

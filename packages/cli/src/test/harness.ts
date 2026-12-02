@@ -255,6 +255,12 @@ export async function writeTestHarness(
 		),
 		endpoints: endpoints.map(({ surface, source }) => ({ surface, source })),
 		subscribers,
+		processEnvironments: Object.fromEntries(
+			Object.entries(declared).flatMap(([id, declaration]) => {
+				const environment = declaration.environment?.server;
+				return environment ? [[id, environment]] : [];
+			}),
+		),
 		env: options.env,
 	};
 	// One typed client per surface, from the generator the build uses.

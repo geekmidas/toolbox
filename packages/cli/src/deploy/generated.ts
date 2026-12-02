@@ -54,6 +54,8 @@ export function withGeneratedSecrets(
 			continue;
 		}
 
+		if (declaration.kind === 'secret' && declaration.source === 'stored')
+			continue;
 		const key = declaration.provides?.[0];
 		if (!key || custom[key]) continue;
 

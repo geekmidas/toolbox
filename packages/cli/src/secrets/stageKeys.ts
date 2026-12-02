@@ -12,6 +12,7 @@
 import {
 	type ConstructManifest,
 	type MapsRole,
+	mapsKeyOf,
 	providedKeyFor,
 } from '@geekmidas/manifest';
 import {
@@ -23,7 +24,7 @@ import {
 	stageServiceDeclarations,
 } from '../deploy/devServices';
 import { appEnvKeys, workerEnvKeys } from '../reconcile/apps';
-import { mapsHolders, storedMapsKey } from '../reconcile/mapsKeys.js';
+import { mapsHolders } from '../reconcile/mapsKeys.js';
 import { appKey } from '../workspace/derive';
 
 /** Whose a Maps key is, for the line that names it. */
@@ -96,6 +97,26 @@ export function workspaceStageKeys(
 		const apps = readers(id, kind);
 		if (apps.length > 0) credentials.push({ id, kind, apps });
 	}
+	const storedSecrets: StageKey[] = [];
+	for (const declaration of Object.values(manifest)) {
+		if (declaration.kind !== 'secret' || declaration.source !== 'stored')
+			continue;
+		const key = providedKeyFor(declaration.id, 'secret', 'value');
+		const apps = [...reads]
+			.filter(([, env]) => env.has(key))
+			.map(([app]) => app)
+			.sort();
+		if (apps.length > 0) {
+			storedSecrets.push({
+				id: declaration.id,
+				kind: 'secret',
+				key,
+				what: `the stored value for '${declaration.id}'`,
+				example: '<value>',
+				apps,
+			});
+		}
+	}
 	// Each Maps key some process holds (`mapsHolders`). A stage whose
 	// provider makes them keeps one per caller; any other stage one per role,
 	// set by hand and read by every caller of it.
@@ -107,7 +128,7 @@ export function workspaceStageKeys(
 		if (perCaller) {
 			maps.push({
 				id: holder.maps,
-				key: storedMapsKey(holder),
+				key: mapsKeyOf(holder.maps, holder.role, holder.caller),
 				holder: HOLDER[holder.role],
 				apps: [app],
 			});
@@ -132,13 +153,16 @@ export function workspaceStageKeys(
 		manifest,
 	});
 
-	return requiredStageKeys({
-		local: input.local,
-		services,
-		credentials,
-		maps,
-		...(input.domain ? { domain: input.domain } : {}),
-		...(input.providers ? { providers: input.providers } : {}),
-		...(input.server ? { server: true } : {}),
-	}).map((key) => ({ ...key, set: input.supplied[key.key] !== undefined }));
+	return [
+		...storedSecrets,
+		...requiredStageKeys({
+			local: input.local,
+			services,
+			credentials,
+			maps,
+			...(input.domain ? { domain: input.domain } : {}),
+			...(input.providers ? { providers: input.providers } : {}),
+			...(input.server ? { server: true } : {}),
+		}),
+	].map((key) => ({ ...key, set: input.supplied[key.key] !== undefined }));
 }

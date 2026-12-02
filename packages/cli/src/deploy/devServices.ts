@@ -361,6 +361,7 @@ export type StageKeyKind =
 	| 'file-server'
 	| 'external-api'
 	| 'credential'
+	| 'secret'
 	| 'maps'
 	/** The server a compose stage's stack runs on: `GKM_SERVER_IPV4`. */
 	| 'server';

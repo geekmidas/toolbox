@@ -435,7 +435,9 @@ const PROVISIONERS: Partial<Record<DeclarationKind, Provisioner>> = {
 	// back. One set with `sst secret set` wins over it.
 	secret: (stack, d, props) =>
 		new Secret(stack, d.id, {
-			placeholder: generatedSecret(d.id, d as SecretDeclaration),
+			...(d.kind === 'secret' && d.source !== 'stored'
+				? { placeholder: generatedSecret(d.id, d satisfies SecretDeclaration) }
+				: {}),
 			...(props as SecretProps),
 		}),
 

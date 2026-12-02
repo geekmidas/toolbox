@@ -13,6 +13,7 @@ export function environmentValues(
 	roles: readonly string[],
 	options: {
 		public?: boolean;
+		required?: boolean;
 		source?: Exclude<EnvironmentVariable['source'], 'provisioned'>;
 	} = {},
 ): Environment {
@@ -21,7 +22,7 @@ export function environmentValues(
 			const name = providedKeyFor(construct, kind, role);
 			const value: EnvironmentVariable = {
 				name,
-				required: false,
+				required: options.required ?? false,
 				public: options.public ?? false,
 				source: options.source ?? 'derived',
 				from: { construct, role },
@@ -34,4 +35,26 @@ export function environmentValues(
 /** A value a caller can only read on a server. */
 export function serverCaller(reader: Reader): boolean {
 	return reader.side === 'server' && reader.relation === 'caller';
+}
+
+/** Fixed env names that a provider offers alongside its own named values. */
+export function runtimeEnvironmentValues(
+	names: readonly string[],
+): Environment {
+	return Object.fromEntries(
+		names.map((name) => [
+			name,
+			{ name, required: false, public: false, source: 'derived' },
+		]),
+	);
+}
+
+export const EVENT_PUBLISHER_KEY = 'EVENT_PUBLISHER_CONNECTION_STRING';
+
+export function storageEnvironmentValues(): Environment {
+	return runtimeEnvironmentValues([
+		'AWS_ACCESS_KEY_ID',
+		'AWS_SECRET_ACCESS_KEY',
+		'AWS_REGION',
+	]);
 }

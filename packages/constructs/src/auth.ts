@@ -58,7 +58,7 @@ import {
 	type ServicesOf,
 	serverHalfOf,
 } from './construct-interface';
-import { environmentValues } from './environment';
+import { environmentValues, runtimeEnvironmentValues } from './environment';
 import {
 	loadBetterAuth,
 	loadBetterAuthMigration,
@@ -264,19 +264,13 @@ export class BetterAuth<
 			return {
 				...environmentValues(this.id, 'rest-api', ['url'], { public: true }),
 				...(reader.side === 'server'
-					? {
-							[EDGE_TOKEN_KEY]: {
-								name: EDGE_TOKEN_KEY,
-								source: 'derived',
-								required: false,
-								public: false,
-							} as const,
-						}
+					? runtimeEnvironmentValues([EDGE_TOKEN_KEY])
 					: {}),
 			};
 		}
 		if (reader.side === 'server' && reader.relation === 'self') {
 			return {
+				...runtimeEnvironmentValues([EDGE_TOKEN_KEY]),
 				...environmentValues(this.id, 'rest-api', [
 					'url',
 					'trustedOrigins',
@@ -284,6 +278,7 @@ export class BetterAuth<
 				]),
 				...environmentValues(this.keys.secretId, 'secret', ['value'], {
 					source: 'drawn',
+					required: true,
 				}),
 			};
 		}

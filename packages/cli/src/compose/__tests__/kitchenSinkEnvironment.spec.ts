@@ -1,24 +1,34 @@
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loadWorkspaceConfig } from '../../config';
+import { loadWorkspaceSettings } from '../../config';
 import { deployIdentity } from '../../deploy/identity';
 import { createEmptyState } from '../../deploy/state';
 import { StageValueMissing } from '../../environment';
 import { TEST_CREDENTIALS } from '../../reconcile/__tests__/__helpers__/credentials';
 import { processEnv } from '../../reconcile/apps';
+import { type BoundSubscriber, discover } from '../../reconcile/discover';
 import { callerSecrets } from '../../reconcile/mapsKeys';
+import { constructGlobs } from '../../reconcile/workspace';
 import { LocalSandbox } from '../../sandbox/local';
 import { initStageSecrets } from '../../secrets/storage';
 import { resolveFrontendBuildEnvironment } from '../../target/dokploy/env-resolver';
+import { derivedApps } from '../../workspace/derive';
 import { composeStack } from '../stack';
 
 async function loadKitchenSink() {
 	const cwd = resolve(import.meta.dirname, '../../../../../apps/kitchen-sink');
-	const { workspace, manifest, background } = await loadWorkspaceConfig(cwd, {
+	const settings = await loadWorkspaceSettings(cwd);
+	const background: Record<string, string[]> = {};
+	const subscribers: Record<string, BoundSubscriber[]> = {};
+	const manifest = await discover({
+		cwd,
+		patterns: [...constructGlobs(settings), 'test/environment/constructs.ts'],
 		sandbox: new LocalSandbox({ root: cwd }),
+		background,
+		subscribers,
 	});
-	expect(manifest).toBeDefined();
-	return { workspace, manifest: manifest!, background };
+	const workspace = { ...settings, apps: derivedApps(manifest, settings) };
+	return { workspace, manifest, background, subscribers };
 }
 
 describe('Kitchen Sink environment', () => {
@@ -46,6 +56,71 @@ describe('Kitchen Sink environment', () => {
 		).toThrow(StageValueMissing);
 	});
 
+	it('refuses a Compose build with no Admin browser credential', () => {
+		const { workspace } = project;
+		const stage = workspace.stages.local;
+		expect(() =>
+			composeStack({
+				...project,
+				stage,
+				identity: deployIdentity(workspace, stage),
+				images: { mode: 'build', tag: 'test' },
+				buildOnly: true,
+				localCredentials: TEST_CREDENTIALS,
+				secrets: initStageSecrets(stage),
+			}),
+		).toThrow(StageValueMissing);
+	});
+
+	it('gives a Next site its server credential only at runtime (#349)', () => {
+		const { workspace, manifest } = project;
+		const stage = workspace.stages.local;
+		const custom = {
+			MAPS_API_KEY: 'shared-server-key',
+			MAPS_API_KEY_MAPS_RUNTIME: 'maps-runtime-server-key',
+			MAPS_BROWSER_KEY: 'shared-browser-key',
+			MAPS_BROWSER_KEY_MAPS_RUNTIME: 'maps-runtime-browser-key',
+			SHIPPING_CREDENTIALS: JSON.stringify({ apiKey: 'shipping-test-key' }),
+			PAYMENTS_CREDENTIALS: JSON.stringify({ apiKey: 'payments-test-key' }),
+		};
+		const local = processEnv(manifest, { app: 'maps-runtime' }, custom, {});
+		const stack = composeStack({
+			...project,
+			stage,
+			identity: deployIdentity(workspace, stage),
+			images: { mode: 'build', tag: 'test' },
+			localCredentials: TEST_CREDENTIALS,
+			secrets: { ...initStageSecrets(stage), custom },
+		});
+		const compose = stack.apps.find(({ name }) => name === 'maps-runtime');
+
+		expect(local.MAPS_API_KEY).toBe('maps-runtime-server-key');
+		expect(compose?.env?.MAPS_API_KEY).toBe('maps-runtime-server-key');
+		expect(compose?.build?.args).toHaveProperty(
+			'NEXT_PUBLIC_MAPS_BROWSER_KEY',
+			'maps-runtime-browser-key',
+		);
+		expect(compose?.build?.args).not.toHaveProperty('MAPS_API_KEY');
+		expect(compose?.env).not.toHaveProperty('MAPS_BROWSER_KEY');
+	});
+
+	it('derives Next image origins from the resolved file addresses (#458)', () => {
+		const { manifest } = project;
+		const env = processEnv(
+			manifest,
+			{ app: 'admin' },
+			{ MAPS_BROWSER_KEY_ADMIN: 'admin-key' },
+			{
+				UPLOADS_URL: 'https://files.kitchen-sink.example/uploads',
+				UPLOADS_SIGNED_ORIGIN: 'https://signed.kitchen-sink.example',
+			},
+		);
+
+		expect(env.NEXT_PUBLIC_GKM_IMAGE_ORIGINS).toBe(
+			'https://files.kitchen-sink.example,https://signed.kitchen-sink.example',
+		);
+	});
+
 	it.for([
 		['site-specific', { MAPS_BROWSER_KEY_ADMIN: 'admin-key' }, 'admin-key'],
 		['role-wide', { MAPS_BROWSER_KEY: 'shared-key' }, 'shared-key'],
@@ -56,7 +131,11 @@ describe('Kitchen Sink environment', () => {
 	]) => {
 		const { workspace, manifest } = project;
 		const stage = workspace.stages.local;
-		const custom = { ...browserSecrets, MAPS_API_KEY: 'server-key' };
+		const custom = {
+			MAPS_BROWSER_KEY_MAPS_RUNTIME: 'fixture-browser-key',
+			...browserSecrets,
+			MAPS_API_KEY: 'server-key',
+		};
 		const local = processEnv(manifest, { app: 'admin' }, custom, {});
 		const stack = composeStack({
 			...project,

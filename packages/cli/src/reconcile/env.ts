@@ -872,7 +872,11 @@ function urlFor(
 	lan?: string,
 ): string | undefined {
 	// A secret has no address, so there is no port to wait for.
-	if (resource.kind === 'secret') return localSecret(project, plan, resource);
+	if (resource.kind === 'secret') {
+		return resource.storedSecret
+			? undefined
+			: localSecret(project, plan, resource);
+	}
 
 	// Nor has an encryption key: a keyring derived the way a secret is.
 	if (resource.kind === 'encryption') {

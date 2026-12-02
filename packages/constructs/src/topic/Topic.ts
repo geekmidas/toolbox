@@ -19,7 +19,11 @@ import type { Service } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Construct, ConstructType } from '../Construct';
 import { serverHalfOf } from '../construct-interface';
-import { environmentValues } from '../environment';
+import {
+	EVENT_PUBLISHER_KEY,
+	environmentValues,
+	runtimeEnvironmentValues,
+} from '../environment';
 
 /** A topic's event contract — a map of event type → payload schema. */
 export type TopicEvents = Record<string, StandardSchemaV1>;
@@ -155,7 +159,10 @@ export class Topic<
 			(reader.relation !== 'caller' && reader.relation !== 'bound')
 		)
 			return {};
-		return environmentValues(this.id, 'topic', ['publisherConnectionString']);
+		return {
+			...environmentValues(this.id, 'topic', ['publisherConnectionString']),
+			...runtimeEnvironmentValues([EVENT_PUBLISHER_KEY]),
+		};
 	}
 
 	declare(): Declaration[] {

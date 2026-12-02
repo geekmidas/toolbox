@@ -232,25 +232,61 @@ export function frontendReader(declaration: PublicDeclaration): Reader {
 	};
 }
 
-/**
- * Every public value a site's or a mobile app's edges reach — the one walk of
- * its edges that every target makes, so what a bundle inlines cannot differ
- * between `gkm dev`, a compose build and the AWS target.
- *
- * Each edge's `PUBLIC` roles, and, because a bucket and the file server over
- * it are one construct to a page:
- *
- * - an edge to a bucket (a full-stack site's `.dependsOn([assets.server])`)
- *   also reaches each file server over it — its objects are shown from there;
- * - an edge to a file server also reaches its bucket's public values — where
- *   the bucket signs the links to its private objects.
- *
- * A bucket's connection is never one: `PUBLIC.objects` does not list it.
- */
+/** Surface ids of the file servers serving objects from a bucket. */
+export function fileServersOf(
+	manifest: ConstructManifest,
+	bucket: string,
+): string[] {
+	return Object.values(manifest)
+		.filter(
+			(declaration) =>
+				declaration.kind === 'file-server' && declaration.of === bucket,
+		)
+		.map((declaration) => declaration.id);
+}
+
+/** The constructs a frontend asks for client-side values. */
+export function frontendProvidersOf(
+	declaration: PublicDeclaration,
+	manifest: ConstructManifest,
+): string[] {
+	const providers = new Set<string>();
+	for (const edge of dependenciesOf(declaration)) {
+		const target = manifest[edge.target];
+		if (!target) continue;
+		if (
+			edge.server &&
+			target.kind !== 'objects' &&
+			target.kind !== 'file-server'
+		)
+			continue;
+		providers.add(target.id);
+		if (target.kind === 'objects') {
+			for (const server of fileServersOf(manifest, target.id))
+				providers.add(server);
+		}
+		if (target.kind === 'file-server') providers.add(target.of);
+	}
+	return [...providers];
+}
+
+/** The named dependency values a frontend can inline. */
 export function publicValues(
 	declaration: PublicDeclaration,
 	manifest: ConstructManifest,
 ): PublicValue[] {
+	const answers = declaration.environment?.client;
+	if (answers) {
+		return Object.values(answers).flatMap(
+			({ from, name, public: shippable }) => {
+				if (!shippable || !from || from.construct === declaration.id) return [];
+				const target = manifest[from.construct];
+				return target
+					? [{ id: target.id, kind: target.kind, role: from.role, key: name }]
+					: [];
+			},
+		);
+	}
 	const values = new Map<string, PublicValue>();
 	const reach = (id: string) => {
 		const target = manifest[id];
@@ -276,19 +312,8 @@ export function publicValues(
 		}
 	};
 
-	for (const edge of declaration.dependencies) {
-		const target = manifest[edge.target];
-		if (!target || (target.kind === 'maps' && edge.server)) continue;
-		reach(edge.target);
-		if (target.kind === 'objects') {
-			for (const [id, other] of Object.entries(manifest)) {
-				if (other.kind === 'file-server' && other.of === edge.target) {
-					reach(id);
-				}
-			}
-		}
-		if (target.kind === 'file-server') reach(target.of);
-	}
+	for (const provider of frontendProvidersOf(declaration, manifest))
+		reach(provider);
 
 	return [...values.values()];
 }
@@ -348,22 +373,20 @@ export function publicEnvFor(
 export function publicEnvironmentReads(
 	declaration: PublicDeclaration,
 	manifest: ConstructManifest,
-	answer?: (construct: string, reader: Reader) => Environment | undefined,
 ): Environment {
+	if (declaration.environment?.client)
+		return { ...declaration.environment.client };
+
 	const reads: Environment = {};
 	const add = (construct: Declaration, role: string) => {
 		const name = providedKeyFor(construct.id, construct.kind, role);
-		const recorded = declaration.environment?.client?.[name];
-		reads[name] =
-			recorded?.from?.construct === construct.id && recorded.from.role === role
-				? recorded
-				: {
-						name,
-						public: true,
-						required: false,
-						source: 'derived',
-						from: { construct: construct.id, role },
-					};
+		reads[name] = {
+			name,
+			public: true,
+			required: false,
+			source: 'derived',
+			from: { construct: construct.id, role },
+		};
 	};
 
 	if (declaration.kind === 'site') add(declaration, 'url');
@@ -371,29 +394,17 @@ export function publicEnvironmentReads(
 		add(declaration, 'domain');
 		add(declaration, 'protectedSubdomains');
 	}
+
 	const reader = frontendReader(declaration);
 	const answered = new Set<string>();
 	for (const { id, role } of publicValues(declaration, manifest)) {
 		const construct = manifest[id];
 		if (!construct || answered.has(id)) continue;
-		const given =
-			answer?.(id, reader) ??
-			(construct.kind === 'maps' ? mapsEnvironment(id, reader) : undefined);
-		if (given) {
-			Object.assign(reads, given);
+		if (construct.kind === 'maps') {
+			Object.assign(reads, mapsEnvironment(id, reader));
 			answered.add(id);
 		} else {
 			add(construct, role);
-		}
-	}
-	const dependencies = new Set(
-		dependenciesOf(declaration)
-			.filter((edge) => !edge.server)
-			.map((edge) => edge.target),
-	);
-	for (const variable of Object.values(declaration.environment?.client ?? {})) {
-		if (variable.from && dependencies.has(variable.from.construct)) {
-			reads[variable.name] = variable;
 		}
 	}
 	return reads;

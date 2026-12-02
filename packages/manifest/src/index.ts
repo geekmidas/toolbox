@@ -87,6 +87,8 @@ export {
 	assertDerivations,
 	dependenciesOf,
 	dependentsOf,
+	fileServersOf,
+	frontendProvidersOf,
 	frontendReader,
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
@@ -150,6 +152,7 @@ export {
 export {
 	INBOX_EVENT,
 	INBOX_MESSAGES_PREFIX,
+	INBOX_RELAY_TOKEN_KEY,
 	type InboxAddressing,
 	type InboxRecipient,
 	inboxDomain,
@@ -172,6 +175,7 @@ export {
 	MIGRATIONS_ROOT,
 	type MigrationTarget,
 	migrationFolder,
+	migrationOwner,
 	migrationTargets,
 	seedFolder,
 } from './migrations';

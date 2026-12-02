@@ -68,10 +68,8 @@ export interface PublicBuildOptions {
  *   must, or a site that builds locally fails in CI. A mobile app has no
  *   address: its own value is its scheme (`APP_SCHEME`), which its
  *   `app.config.ts` reads when EAS builds it.
- * - **Every stage secret already named for the bundle**: a key carrying the
- *   variant's public prefix (`NEXT_PUBLIC_APP_STORE_URL` on a `next` site) was
- *   declared public by whoever named it, so it is passed. Anything else is
- *   not: a secret without the prefix never reaches a site's build.
+ * - **Declared bundle values** are looked up under the names their providers
+ *   give them. Earlier manifests can also carry stage values named for a bundle.
  * - **The stage it is built for**, under the prefix (`NEXT_PUBLIC_STAGE`):
  *   what a bundle gates production-only code on, as a process reads `STAGE`.
  *   A stage secret of that name wins, unlike every other derived value.
@@ -156,9 +154,12 @@ export function publicBuildValues(
 		);
 	if (images && origins) args[images.key] = origins;
 
-	for (const [key, value] of Object.entries(secrets)) {
-		if (key.startsWith(prefix) && args[key] === undefined && value) {
-			args[key] = value;
+	// Older manifests have no explicit answers for their bundles.
+	if (!site.environment?.client) {
+		for (const [key, value] of Object.entries(secrets)) {
+			if (key.startsWith(prefix) && args[key] === undefined && value) {
+				args[key] = value;
+			}
 		}
 	}
 	args[publicStageKey(site)] ??= options.stage;

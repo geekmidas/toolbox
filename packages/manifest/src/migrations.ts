@@ -10,7 +10,8 @@
 
 import type { ConstructId, ConstructManifest } from './declaration';
 import { provisionOrder } from './derive';
-import { kebabCase } from './naming';
+import type { EnvironmentVariable } from './environment';
+import { kebabCase, providedKeyFor } from './naming';
 
 /** Where every construct's folder lives, from the project root. */
 export const MIGRATIONS_ROOT = 'db';
@@ -30,6 +31,20 @@ export interface MigrationTarget {
 	seeds: string;
 	/** For a schema tenant, the database it lives in. */
 	of?: ConstructId;
+}
+
+/** The database credential a migrator and its seeder read. */
+export function migrationOwner(
+	target: Pick<MigrationTarget, 'id'>,
+): EnvironmentVariable {
+	const name = providedKeyFor(target.id, 'database', 'ownerUrl');
+	return {
+		name,
+		required: true,
+		public: false,
+		source: 'derived',
+		from: { construct: target.id, role: 'ownerUrl' },
+	};
 }
 
 /**

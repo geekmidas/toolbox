@@ -37,7 +37,7 @@ import {
 	type ConstructName,
 	canonicalId,
 	type Declaration,
-	environmentCase,
+	providedKeyFor,
 	type SecretFormat,
 	serviceKey,
 } from '@geekmidas/manifest';
@@ -70,7 +70,7 @@ export class RandomPassword<TName extends string = string>
 		}
 
 		this.id = canonical as TName;
-		this.key = environmentCase(canonical);
+		this.key = providedKeyFor(canonical, 'secret', 'value');
 
 		// A field, not a getter: consumers cache services by object identity.
 		this.service = {

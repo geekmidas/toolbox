@@ -25,7 +25,6 @@ import {
 	MAPS_ROLES,
 	type MapsRole,
 	mapsCredentialValue,
-	mapsKeyOf,
 	mapsRoleOf,
 	providedKeyFor,
 } from '@geekmidas/manifest';
@@ -51,6 +50,7 @@ function processKeys(
 ): Map<string, ReadonlySet<string>> {
 	const processes = new Map<string, ReadonlySet<string>>();
 	for (const [id, declaration] of Object.entries(manifest)) {
+		if (declaration.environment) continue;
 		switch (declaration.kind) {
 			case 'rest-api':
 			case 'websocket-api':
@@ -117,33 +117,29 @@ export function mapsHolders(
 	maps?: string,
 ): MapsHolder[] {
 	const holders: MapsHolder[] = [];
-	const processes = processKeys(manifest);
-	for (const [caller, keys] of processes) {
-		const environment = manifest[caller]?.environment;
-		if (environment) {
-			for (const value of [
-				...Object.values(environment.server ?? {}),
-				...Object.values(environment.client ?? {}),
-			]) {
-				if (value.source !== 'provisioned' || !value.from) continue;
-				const id = value.from.construct;
-				if (
-					manifest[id]?.kind !== 'maps' ||
-					(maps !== undefined && id !== maps)
-				)
-					continue;
-				const role = mapsRoleOf(id, value.name);
-				if (role)
-					holders.push({
-						maps: id,
-						role,
-						caller: value.holder.construct,
-						key: value.name,
-					});
+	for (const declaration of Object.values(manifest)) {
+		const environment = declaration.environment;
+		if (!environment) continue;
+		for (const value of [
+			...Object.values(environment.server ?? {}),
+			...Object.values(environment.client ?? {}),
+		]) {
+			if (value.source !== 'provisioned' || !value.from) continue;
+			const id = value.from.construct;
+			if (maps !== undefined && id !== maps) continue;
+			if (manifest[id]?.kind !== 'maps') continue;
+			const role = mapsRoleOf(id, value.name);
+			if (role) {
+				holders.push({
+					maps: id,
+					role,
+					caller: value.holder.construct,
+					key: value.name,
+				});
 			}
-			continue;
 		}
-
+	}
+	for (const [caller, keys] of processKeys(manifest)) {
 		for (const [id, declaration] of Object.entries(manifest)) {
 			if (declaration.kind !== 'maps' || (maps !== undefined && id !== maps))
 				continue;
@@ -164,25 +160,6 @@ export function mapsHolders(
 	);
 }
 
-/** Where the stage keeps `holder`'s own key: `MAPS_BROWSER_KEY_WEB`. */
-export function storedMapsKey(
-	holder: Pick<MapsHolder, 'maps' | 'role' | 'caller'>,
-): string {
-	return mapsKeyOf(holder.maps, holder.role, holder.caller);
-}
-
-/**
- * The key `holder` reads, from the stage's secrets: its own where the stage
- * holds one, and otherwise the role's — the one key set by hand for every
- * caller. `undefined` when the stage holds neither.
- */
-export function mapsValue(
-	stored: Readonly<Record<string, string>>,
-	holder: Pick<MapsHolder, 'maps' | 'role' | 'caller'>,
-): string | undefined {
-	return mapsCredentialValue(holder.maps, holder.role, holder.caller, stored);
-}
-
 /**
  * The stage's secrets as the process `caller` reads them: each Maps key it
  * holds under its role's name, and no other caller's own key — what a target
@@ -199,7 +176,12 @@ export function callerSecrets(
 	if (caller === undefined) return secrets;
 	for (const holder of mapsHolders(manifest)) {
 		if (holder.caller !== caller) continue;
-		const value = mapsValue(stored, holder);
+		const value = mapsCredentialValue(
+			holder.maps,
+			holder.role,
+			holder.caller,
+			stored,
+		);
 		if (value !== undefined) secrets[holder.key] = value;
 	}
 	return secrets;

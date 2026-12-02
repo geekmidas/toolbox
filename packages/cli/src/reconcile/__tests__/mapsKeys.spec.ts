@@ -1,13 +1,8 @@
 import type { ConstructManifest, SiteDeclaration } from '@geekmidas/manifest';
+import { mapsCredentialValue, mapsKeyOf } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { processEnv, processEnvKeys } from '../apps';
-import {
-	appCaller,
-	callerSecrets,
-	mapsHolders,
-	mapsValue,
-	storedMapsKey,
-} from '../mapsKeys';
+import { appCaller, callerSecrets, mapsHolders } from '../mapsKeys';
 
 /**
  * Who holds each `Maps` key, and what one of them reads: every caller its
@@ -106,7 +101,9 @@ describe("where a caller's key is kept", () => {
 	const web = { maps: 'Maps', role: 'browserKey', caller: 'Web' } as const;
 
 	it('is the caller’s own name, on every stage', () => {
-		expect(storedMapsKey(web)).toBe('MAPS_BROWSER_KEY_WEB');
+		expect(mapsKeyOf(web.maps, web.role, web.caller)).toBe(
+			'MAPS_BROWSER_KEY_WEB',
+		);
 	});
 
 	it.for([
@@ -118,7 +115,9 @@ describe("where a caller's key is kept", () => {
 		['the shared one', { MAPS_BROWSER_KEY: 'shared' }, 'shared'],
 		['nothing', {}, undefined],
 	] as const)('reads %s', ([, stored, value]) => {
-		expect(mapsValue(stored, web)).toBe(value);
+		expect(mapsCredentialValue(web.maps, web.role, web.caller, stored)).toBe(
+			value,
+		);
 	});
 });
 

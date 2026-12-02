@@ -16,7 +16,6 @@ import {
 	MigrationsOutsideFolder,
 	migrateAndSeed,
 	migrateDatabases,
-	NoOwnerCredential,
 	NoSuchMigrationTarget,
 	pendingMigrations,
 	SeedFailed,
@@ -260,7 +259,10 @@ create index "session_id_idx" on "session" ("id");
 				sources,
 				env: { ...env, DATABASE_OWNER_URL: undefined, DATABASE_URL: master },
 			}),
-		).rejects.toBeInstanceOf(NoOwnerCredential);
+		).rejects.toMatchObject({
+			name: 'StageValueMissing',
+			variable: { name: 'DATABASE_OWNER_URL' },
+		});
 	});
 
 	it('names the migration that failed', async () => {

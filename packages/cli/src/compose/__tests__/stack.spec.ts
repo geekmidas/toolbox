@@ -18,6 +18,7 @@ import {
 } from 'vitest';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
 import { deployIdentity } from '../../deploy/identity';
+import { StageValueMissing } from '../../environment';
 import { gkmHome } from '../../home';
 import { TEST_CREDENTIALS } from '../../reconcile/__tests__/__helpers__/credentials';
 import { localRolePassword } from '../../reconcile/env';
@@ -45,7 +46,6 @@ import {
 	ProcessorOriginSecretMissing,
 	PushSubscriptionMissing,
 	type StackInput,
-	StageSecretMissing,
 	StageSeedMissing,
 } from '../stack';
 import { loadComposeApp, writeComposeApp } from './__helpers__/composeApp';
@@ -80,9 +80,19 @@ function production(custom: Record<string, string> = {}): StageSecrets {
 
 function stack(overrides: Partial<StackInput> = {}): ComposeStack {
 	const stage = overrides.stage ?? 'development';
+	// Graph variants in this suite edit declarations by hand. Reuse discovery's
+	// environment answers only for the graph that discovery actually loaded.
+	const given =
+		overrides.manifest === undefined || overrides.manifest === manifest
+			? manifest
+			: Object.fromEntries(
+					Object.entries(overrides.manifest).map(([id, declaration]) => {
+						const { environment: _, ...graph } = declaration;
+						return [id, graph];
+					}),
+				);
 	return composeStack({
 		workspace,
-		manifest,
 		background,
 		stage,
 		identity: deployIdentity(workspace, stage),
@@ -90,6 +100,7 @@ function stack(overrides: Partial<StackInput> = {}): ComposeStack {
 		ports: { https: 8443, http: 8080 },
 		localCredentials: TEST_CREDENTIALS,
 		...overrides,
+		manifest: given,
 	});
 }
 
@@ -421,7 +432,7 @@ describe("a backend's env file", () => {
 		expect(app(s, 'api').env).not.toHaveProperty('AUTH_SECRET');
 	});
 
-	it("hands every app the stage's own secrets, as gkm dev does", () => {
+	it('keeps undeclared stage secrets out of discovered processes', () => {
 		const s = stack({
 			secrets: {
 				...initStageSecrets('development'),
@@ -429,14 +440,13 @@ describe("a backend's env file", () => {
 			},
 		});
 
-		// Read with get('STRIPE_KEY'), which no construct declares a reader of.
 		for (const name of ['api', 'auth']) {
-			expect(app(s, name).env!.STRIPE_KEY).toBe('sk_test_x');
+			expect(app(s, name).env).not.toHaveProperty('STRIPE_KEY');
 			// gkm's own key for the stack is no app's.
 			expect(app(s, name).env).not.toHaveProperty('GKM_SERVER_IPV4');
 		}
-		expect(s.workers.find((w) => w.name === 'jobs')!.env!.STRIPE_KEY).toBe(
-			'sk_test_x',
+		expect(s.workers.find((w) => w.name === 'jobs')!.env).not.toHaveProperty(
+			'STRIPE_KEY',
 		);
 		// A static site is a bundle: nothing at runtime.
 		expect(app(s, 'web').env).toBeUndefined();
@@ -492,7 +502,7 @@ describe('a static site', () => {
 		expect(dockerfileOf(s)).toContain('ARG WEB_URL=""');
 	});
 
-	it('is built with the stage secrets named for the bundle, and no others', () => {
+	it('keeps undeclared stage secrets out of a discovered bundle', () => {
 		const s = stack({
 			stage: 'production',
 			images: {
@@ -510,8 +520,8 @@ describe('a static site', () => {
 		});
 		const args = s.compose.services.web!.build!.args!;
 
-		expect(args.VITE_APP_STORE_URL).toBe('https://apps.apple.com/app/id1');
-		expect(dockerfileOf(s)).toContain('ARG VITE_APP_STORE_URL=""');
+		expect(args).not.toHaveProperty('VITE_APP_STORE_URL');
+		expect(dockerfileOf(s)).not.toContain('VITE_APP_STORE_URL');
 		expect(args).not.toHaveProperty('NEXT_PUBLIC_ANALYTICS_ID');
 		expect(args).not.toHaveProperty('STRIPE_KEY');
 		expect(args).not.toHaveProperty('AUTH_SECRET');
@@ -656,6 +666,7 @@ describe('a static site', () => {
 
 	it("leaves another service's host alone in its build", () => {
 		const s = stack({
+			manifest: { ...manifest },
 			stage: 'production',
 			images: {
 				mode: 'build',
@@ -862,7 +873,7 @@ describe('a deployed stage', () => {
 				},
 			});
 
-		expect(run).toThrow(StageSecretMissing);
+		expect(run).toThrow(StageValueMissing);
 		expect(run).toThrow(/AUTH_SECRET/);
 	});
 });
