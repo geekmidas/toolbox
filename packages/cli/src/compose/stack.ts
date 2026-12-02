@@ -47,10 +47,12 @@ import {
 import {
 	type ConstructManifest,
 	EDGE_TOKEN_KEY,
+	environmentReads,
 	inboxDomain,
 	isWildcardSite,
 	MAPS_ROLES,
 	mapsRoleOf,
+	mergeEnvironmentReads,
 	providedKeyFor,
 	provisionOrder,
 	type SiteDeclaration,
@@ -97,6 +99,7 @@ import {
 	TURBO_VERSION,
 	WORKER_PORT,
 } from '../docker/templates.js';
+import { environmentOf } from '../environment/index.js';
 import { GkmError } from '../errors';
 import {
 	objectsRoute,
@@ -1689,27 +1692,27 @@ export function composeStack(input: StackInput): ComposeStack {
 		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
 		keys: ReadonlySet<string>,
 	): Record<string, string> => {
-		const values: Record<string, string> = {};
-		for (const key of [...keys].sort()) {
-			// The node's keys are the stage's telemetry, added per process.
-			if (isTelemetryKey(key)) continue;
-			const owner = owners.get(key) ?? storageOwner(key, plan);
-			if ((STORAGE_KEYS as readonly string[]).includes(key)) {
-				// The stage's own key pair where it set one — an external bucket
-				// signs with it — and otherwise the stack's MinIO's.
-				const value = custom[key] ?? storageValue(key, storage);
-				if (value !== undefined) values[key] = value;
-				continue;
-			}
-
-			const value = valueFor(app, key, owner);
-			if (value !== undefined) values[key] = value;
-		}
-		return values;
+		const names = [...keys].filter((key) => !isTelemetryKey(key));
+		return environmentOf(
+			manifest,
+			{ construct: app.id, side: 'server', relation: 'self' },
+			({ name }) => {
+				if ((STORAGE_KEYS as readonly string[]).includes(name)) {
+					return custom[name] ?? storageValue(name, storage);
+				}
+				return valueFor(
+					app,
+					name,
+					owners.get(name) ?? storageOwner(name, plan),
+				);
+			},
+			mergeEnvironmentReads(
+				manifest[app.id]?.environment?.server ?? {},
+				environmentReads(names, names),
+			),
+		);
 	};
 
-	// The stage's own keys — set by hand, read with `get('X')` — which every
-	// process is handed, as `gkm dev` hands them (`processEnvKeys`).
 	const stageKeys = Object.keys(custom);
 
 	for (const app of apps) {

@@ -316,7 +316,7 @@ interface EntrySniffResult {
  * @param workspacePath - Absolute path to workspace root
  * @returns EntrySniffResult with env vars and optional error
  */
-async function sniffEntryFile(
+export async function sniffEntryFile(
 	entryPath: string,
 	appPath: string,
 	workspacePath: string,

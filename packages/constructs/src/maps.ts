@@ -33,13 +33,20 @@ import {
 	type ConstructName,
 	canonicalId,
 	type Declaration,
+	type Environment,
 	MAPS_ROLES,
 	type MapsApi,
+	mapsEnvironment,
 	providedKeyFor,
+	type Reader,
 	serviceKey,
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
-import type { Consumable } from './construct-interface';
+import {
+	type Consumable,
+	type ServerHalf,
+	serverHalfOf,
+} from './construct-interface';
 import { MAPS_HOST, type MapsClient, mapsClient } from './maps/client';
 import { traceClient } from './tracing';
 
@@ -137,6 +144,14 @@ export class Maps<
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (options) => this.connect(options),
 		};
+	}
+
+	get server(): ServerHalf {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		return mapsEnvironment(this.id, reader);
 	}
 
 	declare(): Declaration[] {

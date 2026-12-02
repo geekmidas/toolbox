@@ -87,6 +87,7 @@ export {
 	assertDerivations,
 	dependenciesOf,
 	dependentsOf,
+	frontendReader,
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
 	imageOrigins,
@@ -97,6 +98,7 @@ export {
 	type PublicValue,
 	provisionOrder,
 	publicEnvFor,
+	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
 	reachesServerHalf,
@@ -159,9 +161,10 @@ export {
 	MAPS_ROLES,
 	type MapsRole,
 	mapsCallerOf,
+	mapsCredentialValue,
+	mapsEnvironment,
 	mapsKeyOf,
 	mapsRoleOf,
-	mapsRolesFor,
 } from './maps';
 export {
 	DATABASE_FOLDERS,
@@ -193,6 +196,13 @@ export {
 	serviceKey,
 } from './naming';
 export { trustsOrigin, wildcardDomainOf } from './origins';
+export {
+	bindEnvironment,
+	environmentOf,
+	NonPublicEnvironmentVariable,
+	StageValueMissing,
+	UngivenEnvironmentVariable,
+} from './resolveEnvironment';
 export {
 	drawSecret,
 	SECRET_LENGTH,

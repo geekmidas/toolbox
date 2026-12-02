@@ -246,7 +246,7 @@ describe('FileServer.server', () => {
 		expect(cdn.server.id).toBe('Files');
 		expect(cdn.publicFace.id).toBe('CdnServer');
 		expect(
-			new StaticSite('Web', { path: 'apps/web' })
+			new StaticSite('Web', { path: 'apps/web', variant: 'next' })
 				.dependsOn([cdn.server])
 				.declare()[0],
 		).toMatchObject({

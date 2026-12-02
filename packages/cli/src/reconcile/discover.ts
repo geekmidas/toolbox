@@ -24,21 +24,40 @@ import { Subscriber } from '@geekmidas/constructs/subscribers';
 import { WebSocketRoute } from '@geekmidas/constructs/websocket-api';
 import {
 	assertDerivations,
+	bindEnvironment,
 	type ConstructManifest,
 	canonicalId,
 	type Declaration,
 	type Dependency,
+	dependenciesOf,
+	dependentsOf,
+	type Environment,
+	frontendReader,
+	IMAGE_ORIGINS_KEY,
+	imageOriginSources,
+	isPublicDeclaration,
+	mergeEnvironmentReads,
 	type ProcessorDeclaration,
+	PUBLIC_PREFIX,
 	providedKeyFor,
+	publicEnvironmentReads,
+	type Reader,
+	UngivenEnvironmentVariable,
 } from '@geekmidas/manifest';
 import fg from 'fast-glob';
 import { z } from 'zod';
+import { sniffEntryFile } from '../deploy/sniffer';
+import { NonPublicEnvironmentVariable } from '../environment/index';
 import { GkmError } from '../errors';
 import { clearZodGlobalRegistry } from '../generators/Generator';
 import { output } from '../output';
 import { activeSandbox, type Sandbox } from '../sandbox/sandbox';
 import { runWorker } from '../sandbox/worker';
-import { subscriberConnectionKey } from './edges';
+import {
+	eventsEdgeBucket,
+	subscriberConnectionKey,
+	workerEdges,
+} from './edges';
 
 /** `console`, or the deploy run discovering the manifest. */
 const logger = output;
@@ -47,6 +66,7 @@ const logger = output;
 interface Declarable {
 	id: string;
 	declare(): Declaration[];
+	environment?(reader: Reader): Environment;
 }
 
 /**
@@ -175,6 +195,15 @@ const DiscoverAnswer = z.discriminatedUnion('reason', [
 				message: z.string(),
 				id: z.string().optional(),
 				sources: z.array(z.string()).optional(),
+				reader: z
+					.object({
+						construct: z.string(),
+						side: z.enum(['server', 'client']),
+						relation: z.enum(['self', 'caller', 'callee', 'bound']),
+					})
+					.optional(),
+				variable: z.unknown().optional(),
+				providers: z.array(z.string()).optional(),
 			})
 			.loose(),
 	}),
@@ -224,6 +253,17 @@ async function discoverInSandbox(
 		case 'failed':
 			if (value.error.name === 'DuplicateConstruct' && value.error.id) {
 				throw new DuplicateConstruct(value.error.id, value.error.sources ?? []);
+			}
+			if (
+				value.error.name === 'UngivenEnvironmentVariable' &&
+				value.error.reader &&
+				typeof value.error.variable === 'string'
+			) {
+				throw new UngivenEnvironmentVariable(
+					value.error.reader,
+					value.error.variable,
+					value.error.providers ?? [],
+				);
 			}
 			throw new ConstructDiscoveryFailed(value.error.name, value.error.message);
 		case 'live':
@@ -329,6 +369,7 @@ export async function discover(
 	const manifest: Record<string, Declaration> = {};
 	/** Which file declared each id, for the error when two of them do. */
 	const sources: Record<string, string> = {};
+	const providers = new Map<string, Declarable>();
 	/**
 	 * Constructs already seen, by identity.
 	 *
@@ -402,6 +443,7 @@ export async function discover(
 
 				manifest[id] = { ...declaration, id };
 				sources[id] = source;
+				providers.set(id, exported);
 				if (out) out[id] = { file, exportName, construct: exported };
 			}
 		}
@@ -410,6 +452,15 @@ export async function discover(
 	nestProcessors(manifest, [...processors.values()], cwd);
 	nestRunnables(manifest, [...runnables.values()], cwd);
 
+	recordEnvironmentAnswers(manifest, providers);
+	await bindHandlerEnvironment(
+		manifest,
+		runnables.values(),
+		processors.values(),
+	);
+
+	await bindFrontendEnvironment(manifest, cwd);
+
 	// Reference integrity before anyone reads it — a schema tenant naming a
 	// database that was deleted is a manifest error, not a reconcile failure.
 	assertDerivations(manifest);
@@ -417,6 +468,195 @@ export async function discover(
 	warnIfNothingFound(globs, matched, Object.keys(manifest).length);
 
 	return manifest;
+}
+
+function recordEnvironmentAnswers(
+	manifest: Record<string, Declaration>,
+	providers: ReadonlyMap<string, Declarable>,
+): void {
+	const answer = (provider: string, reader: Reader) =>
+		providers.get(provider)?.environment?.(reader);
+
+	for (const [id, declaration] of Object.entries(manifest)) {
+		if (
+			(declaration.kind === 'cron' || declaration.kind === 'function') &&
+			declaration.owner
+		)
+			continue;
+		const server: Environment = {};
+		const ask = (provider: string, relation: Reader['relation']) => {
+			Object.assign(
+				server,
+				answer(provider, { construct: id, side: 'server', relation }),
+			);
+		};
+		ask(id, 'self');
+		for (const edge of dependenciesOf(declaration)) {
+			if (!isPublicDeclaration(declaration) || edge.server) {
+				ask(edge.target, 'caller');
+			}
+		}
+		if (
+			declaration.kind === 'rest-api' ||
+			declaration.kind === 'websocket-api'
+		) {
+			for (const caller of dependentsOf(manifest, id)) ask(caller, 'callee');
+		}
+		if (declaration.kind === 'worker') {
+			for (const edge of workerEdges(manifest, id)) {
+				const bucket = eventsEdgeBucket(edge);
+				if (bucket) ask(bucket, 'bound');
+				else ask(edge, 'caller');
+			}
+		}
+		if (declaration.kind === 'file-server' && declaration.processors?.length) {
+			ask(declaration.of, 'caller');
+			for (const processor of declaration.processors) {
+				for (const edge of dependenciesOf(processor))
+					ask(edge.target, 'caller');
+			}
+		}
+
+		let client: Environment | undefined;
+		if (isPublicDeclaration(declaration)) {
+			const reader = frontendReader(declaration);
+			const answers = new Map<string, Environment | undefined>();
+			const askClient = (provider: string) => {
+				if (!answers.has(provider)) {
+					const given = answer(provider, reader);
+					for (const variable of Object.values(given ?? {})) {
+						if (!variable.public)
+							throw new NonPublicEnvironmentVariable(reader, variable);
+					}
+					answers.set(provider, given);
+				}
+				return answers.get(provider);
+			};
+
+			client = publicEnvironmentReads(declaration, manifest, askClient);
+			for (const edge of dependenciesOf(declaration)) {
+				if (!edge.server) Object.assign(client, askClient(edge.target));
+			}
+		}
+		if (client || Object.keys(server).length > 0) {
+			manifest[id] = {
+				...declaration,
+				environment: {
+					...declaration.environment,
+					...(client ? { client } : {}),
+					...(Object.keys(server).length ? { server } : {}),
+				},
+			};
+		}
+	}
+}
+
+/** Record the requirements of handlers in the process that hosts them. */
+async function bindHandlerEnvironment(
+	manifest: Record<string, Declaration>,
+	runnables: Iterable<Found>,
+	processors: Iterable<{ processor: Processor<string> }>,
+): Promise<void> {
+	const reads = new Map<string, Environment[]>();
+	const collect = (id: string, environment: Environment) => {
+		const previous = reads.get(id) ?? [];
+		previous.push(environment);
+		reads.set(id, previous);
+	};
+
+	for (const { construct, exportName } of runnables) {
+		if (Endpoint.isEndpoint(construct) && construct.surface) {
+			collect(
+				canonicalId(construct.surface.id),
+				await construct.getEnvironment(),
+			);
+		} else if (Cron.isCron(construct) || Function.isFunction(construct)) {
+			const owner = construct.owner ? canonicalId(construct.owner) : exportName;
+			collect(owner, await construct.getEnvironment());
+		} else if (
+			(Queue.isQueue(construct) || Subscriber.isSubscriber(construct)) &&
+			construct.owner
+		) {
+			collect(canonicalId(construct.owner), await construct.getEnvironment());
+		}
+	}
+	for (const { processor } of processors) {
+		collect(processor.surfaceId, await processor.getEnvironment());
+	}
+
+	const candidates = Object.keys(manifest).sort();
+	for (const [id, environments] of reads) {
+		const declaration = manifest[id];
+		if (!declaration) continue;
+		const server = bindEnvironment(
+			{ construct: id, side: 'server', relation: 'self' },
+			declaration.environment?.server ?? {},
+			mergeEnvironmentReads(...environments),
+			candidates,
+		);
+		manifest[id] = {
+			...declaration,
+			environment: { ...declaration.environment, server },
+		};
+	}
+}
+
+/** Read each frontend config in the same sandbox used by application sniffing. */
+async function bindFrontendEnvironment(
+	manifest: Record<string, Declaration>,
+	cwd: string,
+): Promise<void> {
+	const candidates = Object.keys(manifest).sort();
+	for (const declaration of Object.values(manifest)) {
+		if (!isPublicDeclaration(declaration) || !declaration.app.config) continue;
+		const environment = { ...declaration.environment };
+		for (const side of ['client', 'server'] as const) {
+			const path = declaration.app.config[side];
+			if (!path) continue;
+			const result = await sniffEntryFile(path, declaration.app.path, cwd);
+			const given = { ...environment[side] };
+			const prefix =
+				side === 'client' ? PUBLIC_PREFIX[declaration.variant] : '';
+			const reads = Object.fromEntries(
+				Object.values(result.environment).map((read) => {
+					const name =
+						prefix && read.name.startsWith(prefix)
+							? read.name.slice(prefix.length)
+							: read.name;
+					return [name, { ...read, name }];
+				}),
+			);
+			const runtimeKeys =
+				side === 'server'
+					? ['PORT', 'NODE_ENV', 'STAGE']
+					: [
+							'STAGE',
+							...(imageOriginSources(declaration, manifest).length
+								? [IMAGE_ORIGINS_KEY]
+								: []),
+						];
+			for (const name of runtimeKeys) {
+				given[name] ??= {
+					name,
+					source: 'derived',
+					public: side === 'client',
+					required: false,
+				};
+			}
+			const bound = bindEnvironment(
+				{ construct: declaration.id, side, relation: 'self' },
+				given,
+				reads,
+				candidates,
+			);
+			for (const name of runtimeKeys) {
+				const value = bound[name];
+				if (value) bound[name] = { ...value, required: false };
+			}
+			environment[side] = bound;
+		}
+		manifest[declaration.id] = { ...declaration, environment };
+	}
 }
 
 /**

@@ -17,6 +17,7 @@ import type {
 	DeclarationKind,
 	Dependency,
 	DerivedDeclaration,
+	Fn,
 	PublicDeclaration,
 } from './declaration';
 import {
@@ -25,8 +26,9 @@ import {
 	isWildcardSite,
 	PUBLIC,
 } from './declaration';
+import type { Environment, Reader } from './environment';
 import { IllegalDerivation, UnknownParent } from './errors';
-import { type MapsRole, mapsRolesFor } from './maps';
+import { mapsEnvironment } from './maps';
 import { providedKeyFor } from './naming';
 
 /** Whether a declaration names a parent. */
@@ -110,8 +112,9 @@ export function provisionOrder(manifest: ConstructManifest): string[] {
  * the graph — reverse lookups, filtering, reference checks — ask one question.
  */
 export function dependenciesOf(
-	declaration: Declaration,
+	declaration: Declaration | Fn,
 ): readonly Dependency[] {
+	if (!('kind' in declaration)) return declaration.dependencies;
 	const own =
 		'dependencies' in declaration ? (declaration.dependencies ?? []) : [];
 
@@ -212,6 +215,23 @@ export interface PublicValue {
 	key: string;
 }
 
+/** The client side of a frontend dependency. */
+export function frontendReader(declaration: PublicDeclaration): Reader {
+	const reader: Reader = {
+		construct: declaration.id,
+		side: 'client',
+		relation: 'caller',
+	};
+	if (declaration.kind !== 'mobile-app') return reader;
+	return {
+		...reader,
+		mobile: [
+			...(declaration.android ? (['android'] as const) : []),
+			...(declaration.ios ? (['ios'] as const) : []),
+		],
+	};
+}
+
 /**
  * Every public value a site's or a mobile app's edges reach — the one walk of
  * its edges that every target makes, so what a bundle inlines cannot differ
@@ -235,15 +255,22 @@ export function publicValues(
 	const reach = (id: string) => {
 		const target = manifest[id];
 		if (!target) return;
-		for (const role of PUBLIC[target.kind] ?? []) {
-			// A Maps key is a caller's own: a site holds the browser key and
-			// never a phone's.
-			if (
-				target.kind === 'maps' &&
-				!mapsRolesFor(declaration.kind).includes(role as MapsRole)
-			) {
-				continue;
+		if (target.kind === 'maps') {
+			for (const value of Object.values(
+				mapsEnvironment(id, frontendReader(declaration)),
+			)) {
+				if (value.from) {
+					values.set(value.name, {
+						id,
+						kind: target.kind,
+						role: value.from.role,
+						key: value.name,
+					});
+				}
 			}
+			return;
+		}
+		for (const role of PUBLIC[target.kind] ?? []) {
 			const key = providedKeyFor(id, target.kind, role as string);
 			values.set(key, { id, kind: target.kind, role: role as string, key });
 		}
@@ -251,7 +278,7 @@ export function publicValues(
 
 	for (const edge of declaration.dependencies) {
 		const target = manifest[edge.target];
-		if (!target) continue;
+		if (!target || (target.kind === 'maps' && edge.server)) continue;
 		reach(edge.target);
 		if (target.kind === 'objects') {
 			for (const [id, other] of Object.entries(manifest)) {
@@ -309,31 +336,67 @@ export function publicEnvFor(
 	manifest: ConstructManifest,
 ): Record<string, string> {
 	const prefix = PUBLIC_PREFIX[declaration.variant];
-	const keys: Record<string, string> = {};
+	return Object.fromEntries(
+		Object.keys(publicEnvironmentReads(declaration, manifest)).map((name) => [
+			`${prefix}${name}`,
+			name,
+		]),
+	);
+}
 
-	// A site's own address, as its bundle reads it: what a page links to
-	// itself with — a canonical URL, an Open Graph image. A site with no edges
-	// still has one.
-	if (declaration.kind === 'site') {
-		const own = providedKeyFor(declaration.id, 'site', 'url');
-		keys[`${prefix}${own}`] = own;
-	}
+/** The input variables a frontend can inline, under their unprefixed names. */
+export function publicEnvironmentReads(
+	declaration: PublicDeclaration,
+	manifest: ConstructManifest,
+	answer?: (construct: string, reader: Reader) => Environment | undefined,
+): Environment {
+	const reads: Environment = {};
+	const add = (construct: Declaration, role: string) => {
+		const name = providedKeyFor(construct.id, construct.kind, role);
+		const recorded = declaration.environment?.client?.[name];
+		reads[name] =
+			recorded?.from?.construct === construct.id && recorded.from.role === role
+				? recorded
+				: {
+						name,
+						public: true,
+						required: false,
+						source: 'derived',
+						from: { construct: construct.id, role },
+					};
+	};
 
-	// A wildcard site's tenant is the leading label of the host it was
-	// reached on, so its bundle needs the domain to take it off against, and
-	// the labels no tenant may be.
+	if (declaration.kind === 'site') add(declaration, 'url');
 	if (isWildcardSite(declaration)) {
-		for (const role of ['domain', 'protectedSubdomains']) {
-			const key = providedKeyFor(declaration.id, 'site', role);
-			keys[`${prefix}${key}`] = key;
+		add(declaration, 'domain');
+		add(declaration, 'protectedSubdomains');
+	}
+	const reader = frontendReader(declaration);
+	const answered = new Set<string>();
+	for (const { id, role } of publicValues(declaration, manifest)) {
+		const construct = manifest[id];
+		if (!construct || answered.has(id)) continue;
+		const given =
+			answer?.(id, reader) ??
+			(construct.kind === 'maps' ? mapsEnvironment(id, reader) : undefined);
+		if (given) {
+			Object.assign(reads, given);
+			answered.add(id);
+		} else {
+			add(construct, role);
 		}
 	}
-
-	for (const { key } of publicValues(declaration, manifest)) {
-		keys[`${prefix}${key}`] = key;
+	const dependencies = new Set(
+		dependenciesOf(declaration)
+			.filter((edge) => !edge.server)
+			.map((edge) => edge.target),
+	);
+	for (const variable of Object.values(declaration.environment?.client ?? {})) {
+		if (variable.from && dependencies.has(variable.from.construct)) {
+			reads[variable.name] = variable;
+		}
 	}
-
-	return keys;
+	return reads;
 }
 
 /**

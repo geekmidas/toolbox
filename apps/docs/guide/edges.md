@@ -32,6 +32,13 @@ caller's.
 no separate internal URL. A sibling on the same stack calls the public
 address too, through the edge.
 
+## Maps credentials
+
+A frontend's plain Maps dependency gives the bundle its browser credential. A Next.js
+or TanStack Start site can also name `maps.server` to give its server an independent
+Maps API credential. The browser and server are separate holders. A static site or
+mobile app has no server side to receive that edge.
+
 ## What each side of an edge gets
 
 `caller.dependsOn([target])`:

@@ -12,3 +12,5 @@ record. Check each entry's `required` field to identify optional reads. The
 `markOptional` and `--mark-optional` options were removed.
 
 For handwritten SST configuration, use an `Environment` record when a read is optional. An array of names represents required reads.
+
+Custom implementations of the structural `Construct` interface now implement `environment(reader)`. Return the environment values the requesting side receives, or an empty record when it receives none.

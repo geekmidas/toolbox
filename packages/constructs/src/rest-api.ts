@@ -24,6 +24,7 @@
 import type { EnvironmentParser } from '@geekmidas/envkit';
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	assertHostLabels,
 	type ConstructName,
@@ -32,6 +33,8 @@ import {
 	providedKeyFor,
 	serviceKey,
 } from '@geekmidas/manifest';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues } from './environment';
 
 /** Thrown at construction for an alias or redirect that cannot be a host label. */
 export { InvalidHostLabel } from '@geekmidas/manifest';
@@ -486,6 +489,24 @@ export class RestApi<
 	 * resolves no origins is caught against this list instead of being noticed
 	 * when a browser is refused in production.
 	 */
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.relation === 'caller') {
+			return environmentValues(this.id, 'rest-api', ['url'], { public: true });
+		}
+		if (reader.side === 'server' && reader.relation === 'self') {
+			return environmentValues(this.id, 'rest-api', [
+				'url',
+				'trustedOrigins',
+				'cookieDomain',
+			]);
+		}
+		return {};
+	}
+
 	declare(): Declaration[] {
 		return [
 			{

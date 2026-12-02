@@ -24,7 +24,9 @@
 
 import {
 	type ConstructManifest,
+	environmentOf,
 	environmentReads,
+	mergeEnvironmentReads,
 	requiredEnvironmentNames,
 } from '@geekmidas/manifest';
 import {
@@ -128,7 +130,7 @@ import {
 	telemetryOf,
 	usesTelemetry,
 } from '../../telemetry/edges.js';
-import { appKey, derivedApps } from '../../workspace/derive.js';
+import { derivedApps } from '../../workspace/derive.js';
 import { getAppBuildOrder, getPublicEnvPrefix } from '../../workspace/index.js';
 import type {
 	DokployVerifyConfig,
@@ -153,7 +155,8 @@ import { isMainFrontendApp, resolveHost } from './domain.js';
 import {
 	type EnvResolverContext,
 	formatMissingVarsError,
-	validateEnvVars,
+	resolveEnvVar,
+	resolveFrontendBuildEnvironment,
 } from './env-resolver.js';
 import type { DokployCluster } from './fromManifest';
 import { verifyHealth } from './health';
@@ -1305,14 +1308,16 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				const requiredVars = [
 					...new Set(['PORT', 'NODE_ENV', 'STAGE', ...sniffedVars]),
 				];
-				const { valid, missing, resolved } = validateEnvVars(
-					requiredVars,
-					envContext,
+				const construct = appCaller(run.manifest, appName) ?? appName;
+				const resolved = environmentOf(
+					run.manifest,
+					{ construct, side: 'server', relation: 'self' },
+					({ name }) => declaredEnv[name] ?? resolveEnvVar(name, envContext),
+					mergeEnvironmentReads(
+						run.manifest[construct]?.environment?.server ?? {},
+						environmentReads(requiredVars),
+					),
 				);
-
-				if (!valid) {
-					throw new MissingEnvVars(appName, missing, stage);
-				}
 
 				// Declared URLs win over anything sniffed or stored, which is the
 				// same precedence the local target applies: the manifest is the
@@ -1694,19 +1699,26 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					dependencyUrls,
 				};
 
-				// Resolve all env vars BEFORE Docker build (public-prefixed vars
-				// must be present at bundler build time so they get inlined).
+				const id = appCaller(run.manifest, appName);
+				const site = id ? run.manifest[id] : undefined;
+				const nextSite = site?.kind === 'site' ? site : undefined;
+				const declaredPublic = nextSite
+					? resolveFrontendBuildEnvironment(nextSite, run.manifest, envContext)
+					: {};
 				const sniffedVars = requiredEnvironmentNames(
 					sniffedApps.get(appName)?.environment ?? {},
+				).filter((key) => !Object.hasOwn(declaredPublic, key));
+				const resolved = environmentOf(
+					run.manifest,
+					{
+						construct: nextSite?.id ?? appName,
+						side: 'server',
+						relation: 'self',
+					},
+					({ name }) => resolveEnvVar(name, envContext),
+					environmentReads(sniffedVars),
 				);
-				const { valid, missing, resolved } = validateEnvVars(
-					sniffedVars,
-					envContext,
-				);
-
-				if (!valid) {
-					throw new MissingEnvVars(appName, missing, stage);
-				}
+				Object.assign(resolved, declaredPublic);
 
 				if (Object.keys(resolved).length > 0) {
 					logger.log(
@@ -1731,10 +1743,6 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 
 				// A Next site is tagged with its release and built with the
 				// stage's server actions key — ARGs its Dockerfile declares.
-				const site = Object.entries(run.manifest).find(
-					([id, d]) => d.kind === 'site' && appKey(id) === appName,
-				)?.[1];
-				const nextSite = site?.kind === 'site' ? site : undefined;
 				const custom = stageSecrets.custom ?? {};
 				for (const [key, value] of Object.entries(
 					nextBuildValues(nextSite, imageTag, custom),

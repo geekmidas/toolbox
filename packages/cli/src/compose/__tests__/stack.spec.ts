@@ -2180,7 +2180,10 @@ describe('the cache', () => {
 
 	it('runs no Redis for a workspace that declares no cache', () => {
 		const { Sessions: _, ...without } = manifest;
-		const s = stack({ manifest: without as ConstructManifest });
+		const s = stack({
+			manifest: without as ConstructManifest,
+			buildOnly: true,
+		});
 
 		expect(s.infra).not.toContain('redis');
 		expect(s.redis).toBeUndefined();

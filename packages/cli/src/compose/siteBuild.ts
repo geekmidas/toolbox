@@ -6,10 +6,12 @@ import {
 	type PublicDeclaration,
 	providedKeyFor,
 	publicEnvFor,
+	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
 	type SiteDeclaration,
 } from '@geekmidas/manifest';
+import { environmentOf } from '../environment/index.js';
 import { GkmError } from '../errors.js';
 import { signedOrigins } from '../reconcile/signedOrigins.js';
 import { appKey } from '../workspace/derive.js';
@@ -49,6 +51,8 @@ export interface PublicBuildOptions {
 	 * A deployed stage's build; locally every one resolves.
 	 */
 	requireFileOrigins?: boolean;
+	/** The generated local compose file can be written before credentials exist. */
+	deferRequiredValues?: boolean;
 }
 
 /**
@@ -100,10 +104,21 @@ export function publicBuildValues(
 		Object.keys(manifest).filter((id) => manifest[id]?.kind === 'objects'),
 		resolve,
 	);
-	for (const [key, source] of Object.entries(publicEnvFor(site, manifest))) {
-		const value = resolve(source) ?? derived[source];
-		if (value) args[key] = value;
+	const reads = publicEnvironmentReads(site, manifest);
+	if (options.deferRequiredValues) {
+		for (const [name, read] of Object.entries(reads)) {
+			reads[name] = { ...read, required: false };
+		}
 	}
+	Object.assign(
+		args,
+		environmentOf(
+			manifest,
+			{ construct: site.id, side: 'client', relation: 'self' },
+			({ name }) => (resolve(name) ?? derived[name]) || undefined,
+			reads,
+		),
+	);
 
 	const prefix = PUBLIC_PREFIX[site.variant];
 	if (options.requireFileOrigins) {

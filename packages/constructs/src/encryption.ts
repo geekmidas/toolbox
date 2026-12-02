@@ -31,6 +31,7 @@
  * is decrypted, once per key per process.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -41,6 +42,7 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
 import {
 	type Cipher,
 	type CipherDriver,
@@ -48,6 +50,7 @@ import {
 	LOCAL_SCHEME,
 	UnknownEncryptionScheme,
 } from './encryption/cipher';
+import { environmentValues, serverCaller } from './environment';
 
 export type { Cipher, CipherDriver } from './encryption/cipher';
 export {
@@ -121,6 +124,15 @@ export class Encryption<TName extends string = string>
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (options) => this.connect(options),
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return environmentValues(this.id, 'encryption', ['url']);
 	}
 
 	declare(): Declaration[] {

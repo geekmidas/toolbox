@@ -4,9 +4,9 @@ import { publicEnvFor } from '../derive';
 import {
 	isMapsCallerKey,
 	mapsCallerOf,
+	mapsEnvironment,
 	mapsKeyOf,
 	mapsRoleOf,
-	mapsRolesFor,
 } from '../maps';
 
 const edge = { target: 'Maps', kind: 'maps' } as const;
@@ -21,6 +21,8 @@ const app = {
 	kind: 'mobile-app',
 	id: 'App',
 	variant: 'expo',
+	android: { package: 'com.shop.app' },
+	ios: { bundleIdentifier: 'com.shop.app' },
 	app: { path: 'apps/app' },
 	dependencies: [edge],
 } as unknown as PublicDeclaration;
@@ -38,13 +40,28 @@ const manifest = {
 } as unknown as ConstructManifest;
 
 describe("who holds a Maps construct's keys", () => {
-	it.for([
-		['site', ['browserKey']],
-		['mobile-app', ['androidKey', 'iosKey']],
-		['rest-api', ['apiKey']],
-		['cron', ['apiKey']],
-	] as const)('a %s holds %j', ([kind, roles]) => {
-		expect(mapsRolesFor(kind)).toEqual(roles);
+	it('records separate holders for a site bundle and its server', () => {
+		const client = mapsEnvironment('Maps', {
+			construct: 'Web',
+			side: 'client',
+			relation: 'caller',
+		});
+		const server = mapsEnvironment('Maps', {
+			construct: 'Web',
+			side: 'server',
+			relation: 'caller',
+		});
+
+		expect(client.MAPS_BROWSER_KEY).toMatchObject({
+			public: true,
+			source: 'provisioned',
+			holder: { construct: 'Web', side: 'client' },
+		});
+		expect(server.MAPS_API_KEY).toMatchObject({
+			public: false,
+			source: 'provisioned',
+			holder: { construct: 'Web', side: 'server' },
+		});
 	});
 
 	it("keeps each caller's own key under the role's name and the caller's", () => {

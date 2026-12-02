@@ -46,6 +46,8 @@ const manifest = {
 		kind: 'mobile-app',
 		id: 'App',
 		variant: 'expo',
+		android: { package: 'com.shop.app' },
+		ios: { bundleIdentifier: 'com.shop.app' },
 		app: { path: 'apps/app' },
 		dependencies: [edge],
 	},

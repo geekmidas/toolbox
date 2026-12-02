@@ -158,8 +158,10 @@ jobs:
         working-directory: apps/kitchen-sink
         run: |
           pnpm exec gkm setup --yes
+          pnpm exec gkm secrets:set MAPS_BROWSER_KEY_ADMIN kitchen-sink-smoke-test --stage development
+          pnpm exec gkm secrets:set MAPS_API_KEY kitchen-sink-smoke-test --stage development
           pnpm migrate
-          pnpm --dir ../.. run check:dev
+          GKM_FAKE=1 pnpm --dir ../.. run check:dev
 
       - name: Install Trivy for the Docker build
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

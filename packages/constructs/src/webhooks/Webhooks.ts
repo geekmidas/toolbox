@@ -1,3 +1,4 @@
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -7,6 +8,7 @@ import {
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Kysely } from 'kysely';
 import type { Consumable } from '../construct-interface';
+import { serverHalfOf } from '../construct-interface';
 import type { KyselyDatabase } from '../database/kysely';
 import type { Encryption } from '../encryption';
 import { WebhookEventNotOnTopic } from '../endpoints/webhooks';
@@ -164,6 +166,14 @@ export class Webhooks<
 				},
 			},
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(_reader: Reader): Environment {
+		return {};
 	}
 
 	declare(): Declaration[] {

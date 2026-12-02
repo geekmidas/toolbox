@@ -1,4 +1,8 @@
-import { dependentsOf, provisionOrder } from '@geekmidas/manifest';
+import {
+	dependentsOf,
+	provisionOrder,
+	UngivenEnvironmentVariable,
+} from '@geekmidas/manifest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	cleanupDir,
@@ -154,6 +158,35 @@ export const nightly = jobs
 			'Receipts',
 			'Uploads',
 		]);
+	});
+
+	it.for([
+		false,
+		true,
+	])('reports an unowned handler read (sandbox: %s)', async (sandboxed) => {
+		await createTestFile(
+			dir,
+			'endpoints/ungiven.ts',
+			`
+import { api } from '../constructs/index.js';
+
+export const ungiven = api.get('/ungiven').services([{
+	serviceName: 'missing',
+	register: ({ envParser }) =>
+		envParser.create((get) => ({ token: get('UNOWNED_TOKEN').string() })).parse(),
+}]).handle(async () => null);
+`,
+		);
+		const discovery = discover({
+			patterns: ['constructs/**/*.ts', 'endpoints/ungiven.ts'],
+			cwd: dir,
+			...(sandboxed ? { sandbox: new LocalSandbox({ root: dir }) } : {}),
+		});
+		await expect(discovery).rejects.toBeInstanceOf(UngivenEnvironmentVariable);
+		await expect(discovery).rejects.toMatchObject({
+			variable: 'UNOWNED_TOKEN',
+			reader: { construct: 'Api', side: 'server' },
+		});
 	});
 
 	it('counts an endpoint’s surface among the callers of what it uses', async () => {

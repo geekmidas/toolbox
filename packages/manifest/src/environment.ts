@@ -3,6 +3,8 @@ export interface Reader {
 	construct: string;
 	side: 'server' | 'client';
 	relation: 'self' | 'caller' | 'callee' | 'bound';
+	/** Declared platforms when the client is a mobile app. */
+	mobile?: readonly ('android' | 'ios')[];
 }
 
 /** The construct and side for which a credential is made. */

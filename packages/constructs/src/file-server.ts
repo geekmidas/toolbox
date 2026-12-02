@@ -31,6 +31,7 @@
 
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -51,6 +52,7 @@ import {
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
+import { environmentValues } from './environment';
 import { expiryDays, type ObjectExpiry } from './expire';
 import { loadCloudFront } from './optionalPeers';
 import type { Processor } from './processors/Processor';
@@ -482,6 +484,33 @@ export class FileServer<
 	 * the same guarantee `assertDerivations` already gives a reader and a schema
 	 * tenant.
 	 */
+	environment(reader: Reader): Environment {
+		const bucket = this.options.origin?.id ?? this.id;
+		if (reader.relation === 'bound' && reader.side === 'server') {
+			return environmentValues(bucket, 'objects', [
+				'eventsConnectionString',
+				'eventsToken',
+			]);
+		}
+		if (reader.relation !== 'caller') return {};
+		const addresses = {
+			...environmentValues(this.surfaceId, 'file-server', ['url'], {
+				public: true,
+			}),
+			...environmentValues(bucket, 'objects', ['signedOrigin'], {
+				public: true,
+			}),
+		};
+		if (reader.side === 'client') return addresses;
+		return {
+			...addresses,
+			...environmentValues(bucket, 'objects', ['connectionString']),
+			...environmentValues(this.surfaceId, 'file-server', [
+				'cdnDistributionId',
+			]),
+		};
+	}
+
 	declare(): Declaration[] {
 		const origin = this.options.origin;
 

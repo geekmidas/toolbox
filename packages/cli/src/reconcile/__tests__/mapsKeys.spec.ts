@@ -1,4 +1,4 @@
-import type { ConstructManifest } from '@geekmidas/manifest';
+import type { ConstructManifest, SiteDeclaration } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { processEnv, processEnvKeys } from '../apps';
 import {
@@ -176,6 +176,36 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 
 		expect(processEnv(manifest, { app: 'api' }, byHand, {})).toMatchObject({
 			MAPS_API_KEY: 'by-hand',
+		});
+	});
+
+	it('keeps a server-only Maps edge out of the bundle', () => {
+		const web = manifest.Web as SiteDeclaration;
+		const withServer = {
+			...manifest,
+			Web: {
+				...web,
+				variant: 'next' as const,
+				dependencies: [{ ...web.dependencies[0]!, server: true }],
+			},
+		};
+		const env = processEnv(
+			withServer,
+			{ app: 'web' },
+			{
+				...stored,
+				MAPS_API_KEY_WEB: 'web-server',
+			},
+			{},
+		);
+
+		expect(env.MAPS_API_KEY).toBe('web-server');
+		expect(env).not.toHaveProperty('NEXT_PUBLIC_MAPS_BROWSER_KEY');
+		expect(mapsHolders(withServer)).toContainEqual({
+			maps: 'Maps',
+			caller: 'Web',
+			role: 'apiKey',
+			key: 'MAPS_API_KEY',
 		});
 	});
 

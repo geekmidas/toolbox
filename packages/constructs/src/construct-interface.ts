@@ -16,7 +16,12 @@
  */
 
 import type { EnvironmentParser } from '@geekmidas/envkit';
-import type { Declaration, Dependency } from '@geekmidas/manifest';
+import type {
+	Declaration,
+	Dependency,
+	Environment,
+	Reader,
+} from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 
 /**
@@ -40,6 +45,9 @@ export interface Construct<TName extends string = string, TClient = never> {
 	 * and seeder. Most return one.
 	 */
 	declare(): Declaration[];
+
+	/** What this construct gives to the process represented by the reader. */
+	environment(reader: Reader): Environment;
 
 	/**
 	 * The consumable face — the address this construct owns, as a client.
@@ -130,14 +138,25 @@ export interface ServerHalf extends Declarable {
 	readonly serverHalf: true;
 }
 
+/** A frontend dependency usable from a bundle-only app. */
+export type ClientDependency = Declarable & { readonly serverHalf?: never };
+
 /** `construct`, as the server half a frontend's edge can name. */
-export function serverHalfOf(construct: Declarable): ServerHalf {
-	const declarations = construct.declare();
-	return {
+export function serverHalfOf(construct: Declarable): ServerHalf;
+export function serverHalfOf<T extends (...args: never[]) => unknown>(
+	construct: Declarable,
+	handler: T,
+): ServerHalf & T;
+export function serverHalfOf(
+	construct: Declarable,
+	handler?: (...args: never[]) => unknown,
+): ServerHalf {
+	const half: ServerHalf = {
 		id: construct.id,
-		declare: () => declarations,
+		declare: () => construct.declare(),
 		serverHalf: true,
 	};
+	return handler ? Object.assign(handler, half) : half;
 }
 
 /**

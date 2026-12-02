@@ -40,6 +40,7 @@
  * ```
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -49,7 +50,12 @@ import {
 	type MobileAppStage,
 	providedKeyFor,
 } from '@geekmidas/manifest';
-import { type Declarable, frontendEdgeTo } from './construct-interface';
+import {
+	type ClientDependency,
+	type Declarable,
+	frontendEdgeTo,
+} from './construct-interface';
+import { environmentValues } from './environment';
 
 export interface MobileAppConfig {
 	/**
@@ -141,11 +147,20 @@ export class MobileApp<TName extends string = string>
 	 * business holding a key to. A plain edge to an `ObjectStorage` is to where
 	 * its links are signed, and nothing else of it.
 	 */
-	dependsOn(constructs: readonly Declarable[]): MobileApp<TName> {
+	dependsOn(constructs: readonly ClientDependency[]): MobileApp<TName> {
 		return new MobileApp<TName>(this.id as ConstructName<TName>, this.config, [
 			...this.dependencies,
 			...constructs.map(frontendEdgeTo),
 		]);
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.relation === 'self' || reader.relation === 'callee') {
+			return environmentValues(this.id, 'mobile-app', ['scheme'], {
+				public: reader.side === 'client',
+			});
+		}
+		return {};
 	}
 
 	declare(): Declaration[] {

@@ -74,6 +74,7 @@
 import type { EnvironmentParser } from '@geekmidas/envkit';
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -87,6 +88,7 @@ import {
 	type Consumable,
 	type Declarable,
 	edgeTo,
+	serverHalfOf,
 } from './construct-interface';
 import type { ScheduleExpression } from './crons/Cron';
 import { CronBuilder } from './crons/CronBuilder';
@@ -519,6 +521,18 @@ export class Worker<
 		owned._scheduleStore = this.scheduleStore;
 
 		return owned;
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.side !== 'server' || reader.relation !== 'self') return {};
+		const name = 'EVENT_PUBLISHER_CONNECTION_STRING';
+		return {
+			[name]: { name, source: 'derived', public: false, required: false },
+		};
 	}
 
 	declare(): Declaration[] {

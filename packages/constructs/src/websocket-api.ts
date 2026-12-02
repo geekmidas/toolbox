@@ -32,6 +32,7 @@ import type { Server } from 'node:http';
 import type { EnvironmentParser } from '@geekmidas/envkit';
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	API_GATEWAY_WEBSOCKET_SCHEME,
 	assertHostLabels,
@@ -42,6 +43,8 @@ import {
 	serviceKey,
 	type WebSocketEdgeLimits,
 } from '@geekmidas/manifest';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues } from './environment';
 
 /** Thrown at construction for an alias or redirect that cannot be a host label. */
 export { InvalidHostLabel } from '@geekmidas/manifest';
@@ -397,7 +400,11 @@ export class WebSocketApi<
 	 * of it — and `attach` takes over the server's upgrades. The sockets are
 	 * closed with 1012 when the server shuts down.
 	 */
-	async server(
+	get server() {
+		return serverHalfOf(this, this.serve.bind(this));
+	}
+
+	private async serve(
 		options: ServiceRegisterOptions & { modules?: readonly object[] },
 	): Promise<{
 		app: Hono;
@@ -557,6 +564,29 @@ export class WebSocketApi<
 		return this.config.messages
 			? { surface: this.id, messages: this.config.messages }
 			: undefined;
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.relation === 'caller') {
+			return {
+				...environmentValues(this.id, 'websocket-api', ['url'], {
+					public: true,
+				}),
+				...(reader.side === 'server'
+					? environmentValues(this.id, 'websocket-api', [
+							'publisherConnectionString',
+						])
+					: {}),
+			};
+		}
+		if (reader.side === 'server' && reader.relation === 'self') {
+			return environmentValues(this.id, 'websocket-api', [
+				'url',
+				'trustedOrigins',
+				'publisherConnectionString',
+			]);
+		}
+		return {};
 	}
 
 	declare(): Declaration[] {

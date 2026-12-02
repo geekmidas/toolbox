@@ -24,7 +24,9 @@ import {
 	isMapsCallerKey,
 	MAPS_ROLES,
 	type MapsRole,
+	mapsCredentialValue,
 	mapsKeyOf,
+	mapsRoleOf,
 	providedKeyFor,
 } from '@geekmidas/manifest';
 import { appKey } from '../workspace/derive.js';
@@ -116,19 +118,44 @@ export function mapsHolders(
 ): MapsHolder[] {
 	const holders: MapsHolder[] = [];
 	const processes = processKeys(manifest);
-	for (const [id, declaration] of Object.entries(manifest)) {
-		if (declaration.kind !== 'maps') continue;
-		if (maps !== undefined && id !== maps) continue;
-		for (const role of MAPS_ROLES) {
-			const key = providedKeyFor(id, 'maps', role);
-			for (const [caller, keys] of processes) {
-				if (!keys.has(key) || !platformDeclared(manifest, caller, role)) {
+	for (const [caller, keys] of processes) {
+		const environment = manifest[caller]?.environment;
+		if (environment) {
+			for (const value of [
+				...Object.values(environment.server ?? {}),
+				...Object.values(environment.client ?? {}),
+			]) {
+				if (value.source !== 'provisioned' || !value.from) continue;
+				const id = value.from.construct;
+				if (
+					manifest[id]?.kind !== 'maps' ||
+					(maps !== undefined && id !== maps)
+				)
 					continue;
+				const role = mapsRoleOf(id, value.name);
+				if (role)
+					holders.push({
+						maps: id,
+						role,
+						caller: value.holder.construct,
+						key: value.name,
+					});
+			}
+			continue;
+		}
+
+		for (const [id, declaration] of Object.entries(manifest)) {
+			if (declaration.kind !== 'maps' || (maps !== undefined && id !== maps))
+				continue;
+			for (const role of MAPS_ROLES) {
+				const key = providedKeyFor(id, 'maps', role);
+				if (keys.has(key) && platformDeclared(manifest, caller, role)) {
+					holders.push({ maps: id, role, caller, key });
 				}
-				holders.push({ maps: id, role, caller, key });
 			}
 		}
 	}
+
 	return holders.sort(
 		(a, b) =>
 			a.maps.localeCompare(b.maps) ||
@@ -153,10 +180,7 @@ export function mapsValue(
 	stored: Readonly<Record<string, string>>,
 	holder: Pick<MapsHolder, 'maps' | 'role' | 'caller'>,
 ): string | undefined {
-	return (
-		stored[storedMapsKey(holder)] ??
-		stored[providedKeyFor(holder.maps, 'maps', holder.role)]
-	);
+	return mapsCredentialValue(holder.maps, holder.role, holder.caller, stored);
 }
 
 /**

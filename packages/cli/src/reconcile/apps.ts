@@ -23,14 +23,20 @@ import {
 	dependenciesOf,
 	dependentsOf,
 	EDGE_TOKEN_KEY,
+	type EnvironmentVariable,
+	environmentReads,
 	imageOriginsFor,
 	isMapsCallerKey,
 	isPublicDeclaration,
+	mapsCredentialValue,
 	mapsKeyOf,
 	mapsRoleOf,
+	mergeEnvironmentReads,
+	PUBLIC_PREFIX,
 	providedKeyFor,
 	provisionOrder,
 	publicEnvFor,
+	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
 	reachesServerHalf,
@@ -46,6 +52,7 @@ import {
 import { publicBuildValues } from '../compose/siteBuild.js';
 import { composeBuildPaths } from '../docker/layout.js';
 import { findBuildRoot } from '../docker/templates.js';
+import { environmentOf } from '../environment/index.js';
 import { isStackKey } from '../secrets/stackKeys.js';
 import { appTelemetry, scopeTelemetryEnv } from '../telemetry/edges.js';
 import { appKey } from '../workspace/derive.js';
@@ -153,17 +160,13 @@ export function sitePublicArgs(
 	)?.[1];
 	if (declaration?.kind !== 'site') return {};
 
-	// The image build's own rule, so a site built here gets what a stage's
-	// image does. No stage secrets: the local stage's reach a site through
-	// `gkm exec`, which hands it every one.
+	// This file is generated during setup, before any build or secret lookup.
 	return publicBuildValues(
 		declaration,
 		manifest,
 		(key) => env[key],
 		{},
-		{
-			stage,
-		},
+		{ stage, deferRequiredValues: true },
 	);
 }
 
@@ -311,6 +314,13 @@ export function appEnvKeys(
 		)
 		.map((edge) => edge.target);
 	addEdgeKeys(manifest, edges, keys, client);
+	if (client) {
+		for (const edge of dependenciesOf(declaration)) {
+			if (edge.server && manifest[edge.target]?.kind === 'maps') {
+				keys.add(providedKeyFor(edge.target, 'maps', 'apiKey'));
+			}
+		}
+	}
 
 	// The other direction: who calls this surface, by the identity it links
 	// and redirects back to (`APP_SCHEME`, `WEB_URL`).
@@ -510,37 +520,60 @@ export function processEnv(
 	const env = stageEnv(stored, resolved);
 	const keys = processEnvKeys(manifest, units, Object.keys(stored));
 	if (!keys) return env;
-	const own = Object.fromEntries(
-		Object.entries(env).filter(([key]) => keys.has(key)),
-	);
-	// A Maps key is read under the role's name, and its value is the
-	// caller's own where the stage keeps one (`gkm provision` makes them, the
-	// local stage included) — the app's first, then each worker's and
-	// processor's — and otherwise the role's, set by hand for every caller.
 	const callers = processCallers(manifest, units);
-	for (const key of keys) {
-		for (const [maps, declaration] of Object.entries(manifest)) {
-			if (declaration.kind !== 'maps') continue;
-			const role = mapsRoleOf(maps, key);
-			if (!role) continue;
-			const value = callers
-				.map((caller) => stored[mapsKeyOf(maps, role, caller)])
-				.find((v) => v !== undefined);
-			if (value !== undefined) own[key] = value;
-		}
-	}
 	const app =
 		units.app === undefined ? undefined : appCaller(manifest, units.app);
 	const declaration = app === undefined ? undefined : manifest[app];
+	const server = mergeEnvironmentReads(
+		...callers.map((caller) => manifest[caller]?.environment?.server ?? {}),
+		environmentReads(keys, keys),
+	);
+	const credential = (variable: EnvironmentVariable): string | undefined => {
+		if (variable.source !== 'provisioned' || !variable.from) return undefined;
+		const { construct } = variable.from;
+		if (manifest[construct]?.kind !== 'maps') return undefined;
+		const role = mapsRoleOf(construct, variable.name);
+		return (
+			role &&
+			mapsCredentialValue(construct, role, variable.holder.construct, stored)
+		);
+	};
+	const own = environmentOf(
+		manifest,
+		{ construct: app ?? callers[0] ?? '', side: 'server', relation: 'self' },
+		(variable) => {
+			const { name } = variable;
+			const value = credential(variable);
+			if (value !== undefined) return value;
+			// A Maps credential is stored per process, with a role-wide fallback.
+			for (const [maps, declaration] of Object.entries(manifest)) {
+				if (declaration.kind !== 'maps') continue;
+				const role = mapsRoleOf(maps, name);
+				if (!role) continue;
+				for (const caller of callers) {
+					const value = stored[mapsKeyOf(maps, role, caller)];
+					if (value !== undefined) return value;
+				}
+			}
+			return Object.hasOwn(env, name) ? env[name] : undefined;
+		},
+		server,
+	);
 	if (declaration && isPublicDeclaration(declaration)) {
-		for (const [alias, source] of Object.entries(
-			publicEnvFor(declaration, manifest),
-		)) {
-			// A resolved alias may carry the address reachable from a phone.
-			// Stored values, including per-caller Maps keys, are resolved here.
-			const value = resolved[alias] ?? own[source];
-			if (value !== undefined) own[alias] = value;
-		}
+		const prefix = PUBLIC_PREFIX[declaration.variant];
+		Object.assign(
+			own,
+			environmentOf(
+				manifest,
+				{ construct: declaration.id, side: 'client', relation: 'self' },
+				// The pre-resolved address can be specific to a phone's network.
+				(variable) =>
+					credential(variable) ??
+					resolved[`${prefix}${variable.name}`] ??
+					own[variable.name],
+				publicEnvironmentReads(declaration, manifest),
+			),
+		);
 	}
 	return own;
 }

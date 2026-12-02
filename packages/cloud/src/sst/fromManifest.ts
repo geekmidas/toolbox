@@ -28,6 +28,7 @@ import {
 	cookieDomain,
 	DEFAULT_POSTGRES_VERSION,
 	dependentsOf,
+	environmentOf,
 	hostLabels,
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
@@ -38,8 +39,8 @@ import {
 	PUBLIC_PREFIX,
 	providedKeyFor,
 	provisionOrder,
+	publicEnvironmentReads,
 	publicStageKey,
-	publicValues,
 	SECRET_LENGTH,
 	SECRET_SYMBOLS,
 	schemeBase,
@@ -485,53 +486,44 @@ export function siteEnvironment(
 	stack?: StackType,
 ): Record<string, $util.Input<string>> {
 	const prefix = PUBLIC_PREFIX[declaration.variant];
-	const environment: Record<string, $util.Input<string>> = {};
-
-	// The stage it is built for (`NEXT_PUBLIC_STAGE`), as every other target
-	// inlines it: what a bundle gates production-only code on.
-	if (stack?.stage) environment[publicStageKey(declaration)] = stack.stage;
-
-	// A wildcard site takes its tenant off the host it is reached on, so it
-	// inlines the domain to take the label off against, and the labels no
-	// tenant may be — the same two keys `publicEnvFor` names locally.
-	if (isWildcardSite(declaration) && stack?.domain) {
-		const own = {
-			domain: stack.domain,
-			protectedSubdomains: (context.protectedSubdomains ?? []).join(','),
-		};
-		for (const [role, value] of Object.entries(own)) {
-			environment[`${prefix}${providedKeyFor(declaration.id, 'site', role)}`] =
-				value;
-		}
-	}
-
-	// The one walk of a frontend's edges every target makes (`publicValues`):
-	// each value is read off the component that provides it.
-	for (const { id, kind, role, key } of publicValues(
-		declaration,
+	const environment = environmentOf<$util.Input<string>>(
 		context.manifest,
-	)) {
-		const component = context.provisioned[id];
-		if (!component) {
-			throw new UnresolvedDependency(id, Object.keys(context.provisioned));
-		}
+		{ construct: declaration.id, side: 'client', relation: 'self' },
+		({ from }) => {
+			if (!from) return undefined;
+			const { construct, role } = from;
+			if (construct === declaration.id) {
+				if (!isWildcardSite(declaration) || !stack?.domain) return undefined;
+				if (role === 'domain') return stack.domain;
+				if (role === 'protectedSubdomains') {
+					return (context.protectedSubdomains ?? []).join(',');
+				}
+				return undefined;
+			}
 
-		const provided = component.provides();
-		let value = provided[role];
-		// A bucket's signed origin is derived from its connection, not
-		// provided: where its presigned links point is a function of it.
-		if (
-			value === undefined &&
-			kind === 'objects' &&
-			role === 'signedOrigin' &&
-			provided.connectionString !== undefined
-		) {
-			value = $util
-				.output(provided.connectionString)
-				.apply((connection) => s3Url.signedOrigin(s3Url.parse(connection)));
-		}
-		if (value !== undefined) environment[`${prefix}${key}`] = value;
-	}
+			const component = context.provisioned[construct];
+			if (!component) {
+				throw new UnresolvedDependency(
+					construct,
+					Object.keys(context.provisioned),
+				);
+			}
+			const provided = component.provides();
+			if (
+				provided[role] === undefined &&
+				context.manifest[construct]?.kind === 'objects' &&
+				role === 'signedOrigin' &&
+				provided.connectionString !== undefined
+			) {
+				return $util
+					.output(provided.connectionString)
+					.apply((connection) => s3Url.signedOrigin(s3Url.parse(connection)));
+			}
+			return provided[role];
+		},
+		publicEnvironmentReads(declaration, context.manifest),
+	);
+	if (stack?.stage) environment[publicStageKey(declaration)] = stack.stage;
 
 	// The origins its pages load files from, as one list: composed from the
 	// values just inlined, under the names `imageOriginSources` gives them.

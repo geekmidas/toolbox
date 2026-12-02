@@ -7,7 +7,9 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import type { ConstructManifest, SiteDeclaration } from '@geekmidas/manifest';
 import { isReservedStageKey } from '../../compose/dnsConfig';
+import { publicBuildValues } from '../../compose/siteBuild';
 import {
 	type DokployStageState,
 	getGeneratedSecret,
@@ -197,6 +199,21 @@ export function resolveEnvVar(
 	return undefined;
 }
 
+/** The values Dokploy gives its site image, through the shared frontend resolver. */
+export function resolveFrontendBuildEnvironment(
+	site: SiteDeclaration,
+	manifest: ConstructManifest,
+	context: EnvResolverContext,
+): Record<string, string> {
+	return publicBuildValues(
+		site,
+		manifest,
+		(name) => resolveEnvVar(name, context),
+		{},
+		{ stage: context.stage },
+	);
+}
+
 /**
  * Resolve all environment variables for an app
  */
@@ -235,19 +252,4 @@ export function formatMissingVarsError(
 		`  gkm secrets:set <VAR_NAME> <value> --stage ${stage}\n\n` +
 		`Or add them to the app's requiredEnv in gkm.config.ts to have them auto-resolved.`
 	);
-}
-
-/**
- * Validate that all required environment variables can be resolved
- */
-export function validateEnvVars(
-	requiredVars: string[],
-	context: EnvResolverContext,
-): { valid: boolean; missing: string[]; resolved: Record<string, string> } {
-	const { resolved, missing } = resolveEnvVars(requiredVars, context);
-	return {
-		valid: missing.length === 0,
-		missing,
-		resolved,
-	};
 }

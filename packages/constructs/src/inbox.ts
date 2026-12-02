@@ -39,6 +39,7 @@
  */
 
 import { type ParsedEmail, parseEmail } from '@geekmidas/emailkit/inbound';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -54,6 +55,8 @@ import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import { createStorageClient } from '@geekmidas/storage';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Construct } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues, serverCaller } from './environment';
 import { Topic } from './topic/Topic';
 
 export interface InboxOptions {
@@ -301,6 +304,15 @@ export class Inbox<TName extends string = string>
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (register) => this.connect(register),
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return environmentValues(this.id, 'inbox', ['url', 'domain', 'smtpUrl']);
 	}
 
 	declare(): Declaration[] {

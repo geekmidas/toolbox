@@ -1,3 +1,4 @@
+import type { Environment, Reader } from './environment';
 import type { SecretFormat } from './secret';
 
 /**
@@ -44,6 +45,8 @@ export type ConstructName<S extends string> = S extends ''
 /** Shared by every declaration. */
 export interface Node {
 	id: ConstructId;
+	/** Environment answers, keyed by the side of the construct receiving them. */
+	environment?: Partial<Record<Reader['side'], Environment>>;
 	/**
 	 * Env keys this construct resolves onto anything that depends on it.
 	 * Names only — the values are composed by the adapter from the provisioned
@@ -317,7 +320,7 @@ export type MapsApi =
  * Who holds a key is read off the graph, never written down: each caller
  * gets a key of its own, restricted to these APIs and to it alone — a server
  * process a server key, a site one restricted to its host, a mobile app one
- * per platform restricted to its package and bundle id (`mapsRolesFor`).
+ * per platform restricted to its package and bundle id (`mapsEnvironment`).
  * Every caller reads it under the role's name; the stage keeps each caller's
  * apart (`mapsKeyOf`).
  */
@@ -1438,7 +1441,7 @@ export interface ProvidesByKind {
 	 * The name each caller reads its own key by: a server process's
 	 * (`apiKey`), a site's (`browserKey`, by referrer), a mobile app's on
 	 * Android and on iOS. Each caller holds a key of its own under its role's
-	 * name (`mapsRolesFor`, `mapsKeyOf`).
+	 * name (`mapsEnvironment`, `mapsKeyOf`).
 	 */
 	maps: {
 		apiKey: string;
@@ -1539,10 +1542,7 @@ export const PUBLIC: {
 	// Carries its token, and a cache a browser can write is a cache it can
 	// poison.
 	cache: [],
-	// A key a page or a phone calls Maps with is in its bundle by design, and
-	// restricted to the sites' hosts or the app's package instead. The
-	// server's key is not: nothing but its APIs restricts it.
-	maps: ['browserKey', 'androidKey', 'iosKey'],
+	maps: [],
 	// The whole point of one.
 	secret: [],
 	// A credential a browser can read is a credential anyone can read. A
