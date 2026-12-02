@@ -149,17 +149,16 @@ Every scaffold ships `.github/`:
 
 | File | Runs on | Does |
 |---|---|---|
-| `workflows/ci.yml` | every pull request | install → build → lint → typecheck → `test:once` |
+| `workflows/ci.yml` | pull requests and pushes to main | calls Toolbox CI for lint, build, typecheck, and tests |
 | `workflows/release-drafter.yml` + `release-drafter.yml` | pushes to main, pull requests | keeps a draft release, labelled from each PR title's `feat` / `fix` / `chore` prefix |
 | `workflows/deploy.yml` *(when a deploy target was picked)* | push to main, a published release, or a manual run | deploys stages, as below |
 
 Tests need no shared key: `gkm test` starts the containers the constructs
 declare and, with `GKM_AUTO_SETUP=1`, generates throwaway test-stage secrets.
 
-**Deploy** names no stage. Its first job runs the
-[stages action](./deployment.md#deploying-from-github-actions)
-(`geekmidas/toolbox/actions/stages`), which asks the project's own
-`gkm stages --github-output` which stages this run builds and deploys:
+The generated **CI** and **Deploy** files call Toolbox reusable workflows pinned
+to the CLI release commit. The deploy workflow resolves the selected commit and
+runs `gkm stages --github-output` there to decide which stages to build and deploy.
 
 | Event | Builds (compose) | Deploys |
 |---|---|---|

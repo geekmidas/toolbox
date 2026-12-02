@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GkmError } from '../errors';
 import { output } from '../output';
-import { CommandFailed, type RunOptions, run, runOutput } from '../run';
+import { CommandFailed, type RunOptions, run } from '../run';
 import { validateImageRef } from './imageRef';
 
-export const TRIVY_VERSION = '0.76.2';
+import { TRIVY_VERSION, trivyCommand } from './trivy';
+
+export { TRIVY_VERSION } from './trivy';
+
 const FINDINGS_EXIT_CODE = 42;
 
 export class ImageVulnerabilitiesFound extends GkmError {
@@ -37,7 +40,7 @@ export class ImageScanFailed extends GkmError {
 		cause: unknown,
 	) {
 		super(
-			`Could not scan Docker image '${imageRef}'. Install Trivy ${TRIVY_VERSION} on PATH and check Docker access and Trivy vulnerability database connectivity. ${cause instanceof Error ? cause.message : String(cause)}`,
+			`Could not scan Docker image '${imageRef}'. Check Docker access and network connectivity to GitHub and the Trivy vulnerability database. ${cause instanceof Error ? cause.message : String(cause)}`,
 			{ cause },
 		);
 		this.name = 'ImageScanFailed';
@@ -76,11 +79,7 @@ export async function scanImage(
 				),
 			),
 		};
-		const version = await runOutput('trivy', ['--version'], scannerOptions);
-		const installed = /^Version: (.+)$/m.exec(version)?.[1]?.trim();
-		if (installed !== TRIVY_VERSION) {
-			throw new TrivyVersionMismatch(installed);
-		}
+		const trivy = await trivyCommand(scannerOptions);
 
 		// Export through Docker so named contexts and SSH engines use the same
 		// image store as the builder, without falling back to a registry tag.
@@ -92,9 +91,12 @@ export async function scanImage(
 			stdio,
 		});
 		await run(
-			'trivy',
+			trivy,
 			[
 				'image',
+				...(process.env.GKM_TRIVY_CACHE_DIR
+					? [`--cache-dir=${process.env.GKM_TRIVY_CACHE_DIR}`]
+					: []),
 				`--input=${archive}`,
 				'--scanners=vuln',
 				'--pkg-types=os,library',
@@ -120,14 +122,5 @@ export async function scanImage(
 		throw new ImageScanFailed(imageRef, error);
 	} finally {
 		if (dir) await rm(dir, { recursive: true, force: true });
-	}
-}
-
-export class TrivyVersionMismatch extends Error {
-	constructor(readonly installed: string | undefined) {
-		super(
-			`Expected Trivy ${TRIVY_VERSION}, found ${installed ?? 'an unknown version'}.`,
-		);
-		this.name = 'TrivyVersionMismatch';
 	}
 }

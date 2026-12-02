@@ -3,6 +3,15 @@ name: Toolbox project CI
 on:
   workflow_call:
     inputs:
+      package-manager:
+        type: string
+      skip-cache:
+        type: boolean
+        default: false
+      workspace:
+        description: Prepare and run the generated gkm workspace harness
+        type: boolean
+        default: true
       node-version:
         type: string
         default: '26'
@@ -45,18 +54,49 @@ jobs:
           fi
           echo "shards=$(jq -cn --argjson count "$SHARDS" '[range(1; $count + 1)]')" >> "$GITHUB_OUTPUT"
 
+  lint:
+    name: Lint
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Toolbox actions
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: /actions/
+          sparse-checkout-cone-mode: false
+          path: .gkm/toolbox-actions
+          persist-credentials: false
+
+      - uses: ./.gkm/toolbox-actions/actions/project-setup
+        with:
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          skip-cache: ${{ inputs.skip-cache }}
+      - run: project-run lint
+
   build:
     name: Build
     runs-on: ${{ inputs.build-runner || inputs.runner }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
+      - name: Check out Toolbox actions
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: /actions/
+          sparse-checkout-cone-mode: false
+          path: .gkm/toolbox-actions
+          persist-credentials: false
+
+      - uses: ./.gkm/toolbox-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+          package-manager: ${{ inputs.package-manager }}
+          skip-cache: ${{ inputs.skip-cache }}
+      - run: project-run build
       - name: Archive generated files
         if: inputs.build-outputs != ''
         env:
@@ -77,12 +117,21 @@ jobs:
     runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
+      - name: Check out Toolbox actions
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: /actions/
+          sparse-checkout-cone-mode: false
+          path: .gkm/toolbox-actions
+          persist-credentials: false
+
+      - uses: ./.gkm/toolbox-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          package-manager: ${{ inputs.package-manager }}
+          skip-cache: ${{ inputs.skip-cache }}
       - uses: actions/download-artifact@v4
         if: inputs.build-outputs != ''
         with:
@@ -90,8 +139,9 @@ jobs:
           path: ${{ runner.temp }}
       - if: inputs.build-outputs != ''
         run: tar -xzf "$RUNNER_TEMP/toolbox-ci-build.tar.gz"
-      - run: pnpm exec gkm test --prepare
-      - run: pnpm run typecheck
+      - if: inputs.workspace
+        run: project-run gkm test --prepare
+      - run: project-run typecheck
 
   test:
     name: Test (${{ matrix.shard }}/${{ inputs.shards }})
@@ -104,12 +154,21 @@ jobs:
         shard: ${{ fromJSON(needs.matrix.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
+      - name: Check out Toolbox actions
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: /actions/
+          sparse-checkout-cone-mode: false
+          path: .gkm/toolbox-actions
+          persist-credentials: false
+
+      - uses: ./.gkm/toolbox-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          package-manager: ${{ inputs.package-manager }}
+          skip-cache: ${{ inputs.skip-cache }}
       - uses: actions/download-artifact@v4
         if: inputs.build-outputs != ''
         with:
@@ -120,6 +179,7 @@ jobs:
       - name: Run tests
         shell: bash
         env:
+          WORKSPACE: ${{ inputs.workspace }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ inputs.shards }}
         run: |
@@ -127,11 +187,15 @@ jobs:
           if (( SHARDS > 1 )); then
             args+=(--shard "$SHARD/$SHARDS")
           fi
-          pnpm exec gkm test "${args[@]}"
+          if [[ "$WORKSPACE" == true ]]; then
+            project-run gkm test "${args[@]}"
+          else
+            project-run test:once "${args[@]:1}"
+          fi
 
   passed:
     name: CI passed
-    needs: [matrix, build, typecheck, test]
+    needs: [matrix, lint, build, typecheck, test]
     if: ${{ always() }}
     runs-on: ${{ inputs.runner }}
     steps:
@@ -139,11 +203,12 @@ jobs:
         shell: bash
         env:
           MATRIX: ${{ needs.matrix.result }}
+          LINT: ${{ needs.lint.result }}
           BUILD: ${{ needs.build.result }}
           TYPECHECK: ${{ needs.typecheck.result }}
           TEST: ${{ needs.test.result }}
         run: |
-          if [[ "$MATRIX" != success || "$BUILD" != success || "$TYPECHECK" != success || "$TEST" != success ]]; then
-            printf 'Matrix: %s\nBuild: %s\nTypecheck: %s\nTest: %s\n' "$MATRIX" "$BUILD" "$TYPECHECK" "$TEST"
+          if [[ "$MATRIX" != success || "$LINT" != success || "$BUILD" != success || "$TYPECHECK" != success || "$TEST" != success ]]; then
+            printf 'Matrix: %s\nLint: %s\nBuild: %s\nTypecheck: %s\nTest: %s\n' "$MATRIX" "$LINT" "$BUILD" "$TYPECHECK" "$TEST"
             exit 1
           fi

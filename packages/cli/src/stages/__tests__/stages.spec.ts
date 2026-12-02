@@ -172,6 +172,8 @@ describe('gkm stages', () => {
 				'aws-region': '',
 				google: '[]',
 				registry: '',
+				target: 'dokploy',
+				'project-key': 'shop/shop',
 			});
 		});
 

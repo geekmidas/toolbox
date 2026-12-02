@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { OFFLINE_BUILD_ADDRESS } from '../compose/siteBuild.js';
 import { DockerBuildFailed, DockerPushFailed, dockerCommand } from '../docker';
+import { dockerBuildCache } from '../docker/buildCache';
 import { validateImageRef } from '../docker/imageRef';
 import { scanImage } from '../docker/imageScan';
 import { output } from '../output';
@@ -148,8 +149,15 @@ export function dockerBuildArgs(options: {
 		offlineHosts = [],
 		credentialsFile,
 	} = options;
+	const cache = dockerBuildCache(imageRef.replace(/:[^/:]+$/, ''));
+	const useBuildx =
+		cache.mode === 'gha' || cache.mode === 'builder' || cache.mode === 'none';
 	return [
-		'build',
+		...(useBuildx ? ['buildx', 'build', '--load'] : ['build']),
+		...(cache.mode === 'none' ? ['--no-cache'] : []),
+		...(cache.from
+			? [`--cache-from=${cache.from}`, `--cache-to=${cache.to}`]
+			: []),
 		// linux/amd64 is what most cloud servers run.
 		'--platform=linux/amd64',
 		`--file=${dockerfilePath}`,
