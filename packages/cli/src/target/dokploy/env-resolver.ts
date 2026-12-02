@@ -7,7 +7,14 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import type { ConstructManifest, SiteDeclaration } from '@geekmidas/manifest';
+import {
+	type ConstructManifest,
+	type EnvironmentVariable,
+	isMapsCallerKey,
+	mapsCredentialValue,
+	mapsHolderFor,
+	type SiteDeclaration,
+} from '@geekmidas/manifest';
 import { isReservedStageKey } from '../../compose/dnsConfig';
 import { publicBuildValues } from '../../compose/siteBuild';
 import {
@@ -199,6 +206,25 @@ export function resolveEnvVar(
 	return undefined;
 }
 
+/** Read an environment variable from Dokploy's stage, using its recorded holder. */
+export function resolveStageVariable(
+	manifest: ConstructManifest,
+	variable: EnvironmentVariable,
+	context: EnvResolverContext,
+): string | undefined {
+	const holder = mapsHolderFor(manifest, variable);
+	if (holder) {
+		return mapsCredentialValue(
+			holder.maps,
+			holder.role,
+			holder.caller,
+			context.userSecrets?.custom ?? {},
+		);
+	}
+	if (isMapsCallerKey(manifest, variable.name)) return undefined;
+	return resolveEnvVar(variable.name, context);
+}
+
 /** The values Dokploy gives its site image, through the shared frontend resolver. */
 export function resolveFrontendBuildEnvironment(
 	site: SiteDeclaration,
@@ -209,7 +235,11 @@ export function resolveFrontendBuildEnvironment(
 		site,
 		manifest,
 		(name) => resolveEnvVar(name, context),
-		{ stage: context.stage },
+		{
+			stage: context.stage,
+			lookupProvisioned: (variable) =>
+				resolveStageVariable(manifest, variable, context),
+		},
 	);
 }
 

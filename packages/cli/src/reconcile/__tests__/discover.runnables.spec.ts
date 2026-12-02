@@ -10,7 +10,7 @@ import {
 	createTestFile,
 } from '../../__tests__/test-helpers';
 import { LocalSandbox } from '../../sandbox/local';
-import { processorEnvKeys, workerEnvKeys } from '../apps';
+import { workerEnvKeys } from '../apps';
 import { portKeys } from '../containers';
 import {
 	type BoundSubscriber,
@@ -498,7 +498,7 @@ export const pages = media
 			});
 			expect(sandboxed).toEqual(local);
 			// Its unit reaches the bucket, as a worker reaches what its work does.
-			expect(processorEnvKeys(local, 'MediaServer')).toContain(
+			expect(local.MediaServer?.environment?.server).toHaveProperty(
 				'MEDIA_CONNECTION_STRING',
 			);
 		},

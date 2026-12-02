@@ -6,7 +6,7 @@ import {
 } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { processEnv, processServerEnvironment } from '../apps';
-import { appCaller, callerSecrets, mapsHolders } from '../mapsKeys';
+import { appCaller, mapsHolders } from '../mapsKeys';
 
 /**
  * Who holds each `Maps` key, and what one of them reads: every caller its
@@ -145,30 +145,7 @@ describe("where a caller's key is kept", () => {
 	});
 });
 
-describe("the stage's secrets as one process reads them", () => {
-	const stored = {
-		STRIPE_KEY: 'sk',
-		MAPS_API_KEY_API: 'api-own',
-		MAPS_API_KEY_JOBS: 'jobs-own',
-		MAPS_BROWSER_KEY_WEB: 'web-own',
-		MAPS_BROWSER_KEY_ADMIN: 'admin-own',
-	};
-
-	it.for([
-		['Api', { MAPS_API_KEY: 'api-own' }],
-		['Jobs', { MAPS_API_KEY: 'jobs-own' }],
-		['Admin', { MAPS_BROWSER_KEY: 'admin-own' }],
-		[undefined, {}],
-	] as const)('%s: its own keys under their roles, and no one else’s', ([
-		caller,
-		own,
-	]) => {
-		expect(callerSecrets(manifest, caller, stored)).toEqual({
-			STRIPE_KEY: 'sk',
-			...own,
-		});
-	});
-
+describe('process keys', () => {
 	it('hands no process a caller’s own key as a stage key', () => {
 		const keys = new Set(
 			Object.keys(processServerEnvironment(manifest, { app: 'api' })),

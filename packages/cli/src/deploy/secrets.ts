@@ -1,3 +1,9 @@
+import {
+	type ConstructManifest,
+	isMapsCallerKey,
+	mapsCredentialValue,
+	mapsHolderFor,
+} from '@geekmidas/manifest';
 import { encryptSecrets } from '../secrets/encryption.js';
 import { toEmbeddableSecrets } from '../secrets/storage.js';
 import type {
@@ -30,6 +36,7 @@ export interface FilteredAppSecrets {
 export function filterSecretsForApp(
 	stageSecrets: StageSecrets,
 	sniffedEnv: SniffedEnvironment,
+	manifest: ConstructManifest = {},
 ): FilteredAppSecrets {
 	// Convert stage secrets to flat embeddable format
 	const allSecrets = toEmbeddableSecrets(stageSecrets);
@@ -38,11 +45,23 @@ export function filterSecretsForApp(
 	const missing: string[] = [];
 
 	// Include all supplied reads and report only missing required reads
-	for (const { name: key, required } of Object.values(sniffedEnv.environment)) {
-		if (Object.hasOwn(allSecrets, key)) {
-			filtered[key] = allSecrets[key]!;
+	for (const read of Object.values(sniffedEnv.environment)) {
+		const key = read.name;
+		const holder = mapsHolderFor(manifest, read);
+		const value = holder
+			? mapsCredentialValue(
+					holder.maps,
+					holder.role,
+					holder.caller,
+					stageSecrets.custom,
+				)
+			: !isMapsCallerKey(manifest, key) && Object.hasOwn(allSecrets, key)
+				? allSecrets[key]
+				: undefined;
+		if (value !== undefined) {
+			filtered[key] = value;
 			found.push(key);
-		} else if (required) {
+		} else if (read.required) {
 			missing.push(key);
 		}
 	}
@@ -101,8 +120,9 @@ export function encryptSecretsForApp(
 export function prepareSecretsForApp(
 	stageSecrets: StageSecrets,
 	sniffedEnv: SniffedEnvironment,
+	manifest: ConstructManifest = {},
 ): EncryptedAppSecrets {
-	const filtered = filterSecretsForApp(stageSecrets, sniffedEnv);
+	const filtered = filterSecretsForApp(stageSecrets, sniffedEnv, manifest);
 	return encryptSecretsForApp(filtered);
 }
 
@@ -116,15 +136,18 @@ export function prepareSecretsForApp(
 export function prepareSecretsForAllApps(
 	stageSecrets: StageSecrets,
 	sniffedApps: Map<string, SniffedEnvironment>,
-	/** The stage's secrets as one app reads them — its own Maps keys. */
-	forApp: (appName: string) => StageSecrets = () => stageSecrets,
+	manifest: ConstructManifest = {},
 ): Map<string, EncryptedAppSecrets> {
 	const results = new Map<string, EncryptedAppSecrets>();
 
 	for (const [appName, sniffedEnv] of sniffedApps) {
 		// Only prepare secrets for apps that have required env vars
 		if (Object.keys(sniffedEnv.environment).length > 0) {
-			const encrypted = prepareSecretsForApp(forApp(appName), sniffedEnv);
+			const encrypted = prepareSecretsForApp(
+				stageSecrets,
+				sniffedEnv,
+				manifest,
+			);
 			results.set(appName, encrypted);
 		}
 	}

@@ -28,7 +28,7 @@ import {
 	imageOriginsFor,
 	isPublicDeclaration,
 	mapsCredentialValue,
-	mapsRoleOf,
+	mapsHolderFor,
 	mergeEnvironmentReads,
 	PUBLIC_PREFIX,
 	provisionOrder,
@@ -131,34 +131,6 @@ function localPlan(
 }
 
 /**
- * The values a site's bundler inlines, by the name it inlines them under —
- * `{ VITE_API_URL: 'http://localhost:3000' }`.
- *
- * Build arguments, not environment: a static bundle is finished when it is
- * built, so a value handed to its container at runtime reaches nothing. And
- * addresses a *browser* can open, since that is where the bundle runs — the
- * host's port for each app, never a name on the compose network.
- */
-export function sitePublicArgs(
-	manifest: ConstructManifest,
-	appName: string,
-	/** Every key the stage resolves, with surfaces at their public addresses. */
-	env: Readonly<Record<string, string>>,
-	stage: string,
-): Record<string, string> {
-	const declaration = Object.entries(manifest).find(
-		([id, d]) => d.kind === 'site' && appKey(id) === appName,
-	)?.[1];
-	if (declaration?.kind !== 'site') return {};
-
-	// This file is generated during setup, before any build or secret lookup.
-	return publicBuildValues(declaration, manifest, (key) => env[key], {
-		stage,
-		deferRequiredValues: true,
-	});
-}
-
-/**
  * Every key a plan resolves, with each container addressed by its service
  * name on the compose network — `postgres:5432` rather than the port
  * published for the host.
@@ -238,16 +210,6 @@ export function workerEnvKeys(
 	return new Set(Object.keys(declaration.environment?.server ?? {}));
 }
 
-export function processorEnvKeys(
-	manifest: ConstructManifest,
-	id: string,
-): Set<string> | undefined {
-	const declaration = manifest[id];
-	if (declaration?.kind !== 'file-server' || !declaration.processors?.length)
-		return undefined;
-	return new Set(Object.keys(declaration.environment?.server ?? {}));
-}
-
 /**
  * What one process runs: an app's surface or site, and the workers and file
  * servers' processors whose work it carries.
@@ -293,22 +255,27 @@ export function processEnv(
 	const app =
 		units.app === undefined ? undefined : appCaller(manifest, units.app);
 	const declaration = app === undefined ? undefined : manifest[app];
-	const credential = (variable: EnvironmentVariable): string | undefined => {
-		if (variable.source !== 'provisioned' || !variable.from) return undefined;
-		const { construct } = variable.from;
-		if (manifest[construct]?.kind !== 'maps') return undefined;
-		const role = mapsRoleOf(construct, variable.name);
+	const lookup = (
+		variable: EnvironmentVariable,
+		alias?: string,
+	): string | undefined => {
+		const holder = mapsHolderFor(manifest, variable);
+		if (holder)
+			return mapsCredentialValue(
+				holder.maps,
+				holder.role,
+				holder.caller,
+				stored,
+			);
 		return (
-			role &&
-			mapsCredentialValue(construct, role, variable.holder.construct, stored)
+			(alias ? resolved[alias] : undefined) ??
+			(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined)
 		);
 	};
 	const own = environmentOf(
 		manifest,
 		{ construct: app ?? callers[0] ?? '', side: 'server', relation: 'self' },
-		(variable) =>
-			credential(variable) ??
-			(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined),
+		lookup,
 		server,
 	);
 	if (declaration && isPublicDeclaration(declaration)) {
@@ -319,10 +286,7 @@ export function processEnv(
 				manifest,
 				{ construct: declaration.id, side: 'client', relation: 'self' },
 				// The pre-resolved address can be specific to a phone's network.
-				(variable) =>
-					credential(variable) ??
-					resolved[`${prefix}${variable.name}`] ??
-					(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined),
+				(variable) => lookup(variable, `${prefix}${variable.name}`),
 				publicEnvironmentReads(declaration),
 			),
 		);
@@ -461,7 +425,16 @@ export function appServices(
 		// they are build arguments, and it reads nothing at runtime — no server
 		// env, and nothing to wait for but its own server.
 		if (app.type === 'web') {
-			const args = sitePublicArgs(manifest, name, browser, plan.stage);
+			const id = appCaller(manifest, name);
+			const site = id ? manifest[id] : undefined;
+			// Setup writes the generated Compose file before credentials exist.
+			const args =
+				site?.kind === 'site'
+					? publicBuildValues(site, manifest, (key) => browser[key], {
+							stage: plan.stage,
+							deferRequiredValues: true,
+						})
+					: {};
 			services[key] = {
 				image: `${key}:\${TAG:-latest}`,
 				build: {

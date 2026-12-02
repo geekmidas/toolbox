@@ -7,7 +7,6 @@ import { StageValueMissing } from '../../environment';
 import { TEST_CREDENTIALS } from '../../reconcile/__tests__/__helpers__/credentials';
 import { processEnv } from '../../reconcile/apps';
 import { type BoundSubscriber, discover } from '../../reconcile/discover';
-import { callerSecrets } from '../../reconcile/mapsKeys';
 import { constructGlobs } from '../../reconcile/workspace';
 import { LocalSandbox } from '../../sandbox/local';
 import { initStageSecrets } from '../../secrets/storage';
@@ -166,7 +165,7 @@ describe('Kitchen Sink environment', () => {
 			frontendUrls: [],
 			userSecrets: {
 				...initStageSecrets(stage),
-				custom: callerSecrets(manifest, admin.id, custom),
+				custom,
 			},
 		});
 

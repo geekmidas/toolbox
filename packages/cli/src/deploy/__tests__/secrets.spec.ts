@@ -1,5 +1,6 @@
-import { environmentReads } from '@geekmidas/manifest';
+import { environmentReads, mapsEnvironment } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
+import { decryptSecrets } from '../../secrets/encryption';
 import type { StageSecrets } from '../../secrets/types';
 import {
 	encryptSecretsForApp,
@@ -251,28 +252,38 @@ describe('prepareSecretsForAllApps', () => {
 		expect(apiKey).not.toBe(authKey);
 	});
 
-	it("encrypts each app's own view of the stage's secrets", () => {
-		const sniffedApps = new Map<string, SniffedEnvironment>([
-			[
-				'api',
-				{ appName: 'api', environment: environmentReads(['MAPS_API_KEY']) },
-			],
-			[
-				'jobs',
-				{ appName: 'jobs', environment: environmentReads(['MAPS_API_KEY']) },
-			],
+	it("encrypts each server's recorded Maps credential", () => {
+		const sniffedApps = new Map<string, SniffedEnvironment>(
+			['Api', 'Jobs'].map((construct) => [
+				construct,
+				{
+					appName: construct,
+					environment: mapsEnvironment('Maps', {
+						construct,
+						side: 'server',
+						relation: 'caller',
+					}),
+				},
+			]),
+		);
+		const results = prepareSecretsForAllApps(
+			{
+				...secrets,
+				custom: { MAPS_API_KEY_API: 'api-own', MAPS_API_KEY_JOBS: 'jobs-own' },
+			},
+			sniffedApps,
+			{ Maps: { id: 'Maps', kind: 'maps', apis: ['geocoding'] } },
+		);
+
+		expect(
+			[...results].map(([app, { payload, masterKey }]) => [
+				app,
+				decryptSecrets(payload.encrypted, payload.iv, masterKey),
+			]),
+		).toEqual([
+			['Api', { MAPS_API_KEY: 'api-own' }],
+			['Jobs', { MAPS_API_KEY: 'jobs-own' }],
 		]);
-		const own: Record<string, string> = { api: 'api-own', jobs: 'jobs-own' };
-
-		const results = prepareSecretsForAllApps(secrets, sniffedApps, (app) => ({
-			...secrets,
-			custom: { MAPS_API_KEY: own[app]! },
-		}));
-
-		expect({
-			api: results.get('api')?.secretCount,
-			jobs: results.get('jobs')?.secretCount,
-		}).toEqual({ api: 1, jobs: 1 });
 	});
 });
 

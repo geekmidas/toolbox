@@ -19,11 +19,9 @@
 
 import {
 	type ConstructManifest,
-	isMapsCallerKey,
 	MAPS_ROLES,
 	type MapsRole,
-	mapsCredentialValue,
-	mapsRoleOf,
+	mapsHolderFor,
 } from '@geekmidas/manifest';
 
 export { appCaller } from './apps.js';
@@ -55,19 +53,9 @@ export function mapsHolders(
 			...Object.values(environment.server ?? {}),
 			...Object.values(environment.client ?? {}),
 		]) {
-			if (value.source !== 'provisioned' || !value.from) continue;
-			const id = value.from.construct;
-			if (maps !== undefined && id !== maps) continue;
-			if (manifest[id]?.kind !== 'maps') continue;
-			const role = mapsRoleOf(id, value.name);
-			if (role) {
-				holders.push({
-					maps: id,
-					role,
-					caller: value.holder.construct,
-					key: value.name,
-				});
-			}
+			const holder = mapsHolderFor(manifest, value);
+			if (holder && (maps === undefined || holder.maps === maps))
+				holders.push(holder);
 		}
 	}
 
@@ -77,31 +65,4 @@ export function mapsHolders(
 			MAPS_ROLES.indexOf(a.role) - MAPS_ROLES.indexOf(b.role) ||
 			a.caller.localeCompare(b.caller),
 	);
-}
-
-/**
- * The stage's secrets as the process `caller` reads them: each Maps key it
- * holds under its role's name, and no other caller's own key — what a target
- * that hands a process the stage's secrets by name hands it.
- */
-export function callerSecrets(
-	manifest: ConstructManifest,
-	caller: string | undefined,
-	stored: Readonly<Record<string, string>>,
-): Record<string, string> {
-	const secrets = Object.fromEntries(
-		Object.entries(stored).filter(([key]) => !isMapsCallerKey(manifest, key)),
-	);
-	if (caller === undefined) return secrets;
-	for (const holder of mapsHolders(manifest)) {
-		if (holder.caller !== caller) continue;
-		const value = mapsCredentialValue(
-			holder.maps,
-			holder.role,
-			holder.caller,
-			stored,
-		);
-		if (value !== undefined) secrets[holder.key] = value;
-	}
-	return secrets;
 }

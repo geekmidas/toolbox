@@ -110,12 +110,7 @@ import {
 	PROCESSOR_ORIGIN_SECRET_ENV,
 	processorOriginHost,
 } from '../../providers/processorOrigin.js';
-import {
-	appEnvKeys,
-	processorEnvKeys,
-	workerEnvKeys,
-} from '../../reconcile/apps.js';
-import { appCaller, callerSecrets } from '../../reconcile/mapsKeys.js';
+import { appCaller } from '../../reconcile/apps.js';
 import { backendsOf, constructGlobs } from '../../reconcile/workspace.js';
 import type { RunOptions } from '../../run';
 import { initStageSecrets } from '../../secrets/storage.js';
@@ -155,8 +150,8 @@ import { isMainFrontendApp, resolveHost } from './domain.js';
 import {
 	type EnvResolverContext,
 	formatMissingVarsError,
-	resolveEnvVar,
 	resolveFrontendBuildEnvironment,
+	resolveStageVariable,
 } from './env-resolver.js';
 import type { DokployCluster } from './fromManifest';
 import { verifyHealth } from './health';
@@ -520,21 +515,6 @@ export async function validateDokploy(
 	};
 }
 
-/**
- * The stage's secrets as the process `caller` reads them: its own Maps keys
- * under their roles' names, and no other caller's.
- */
-function secretsOf(
-	manifest: ConstructManifest,
-	stageSecrets: StageSecrets,
-	caller: string | undefined,
-): StageSecrets {
-	return {
-		...stageSecrets,
-		custom: callerSecrets(manifest, caller, stageSecrets.custom ?? {}),
-	};
-}
-
 /** What the preflight found: the stage's secrets and what each app reads. */
 interface Preflight {
 	stageSecrets: StageSecrets;
@@ -590,11 +570,33 @@ async function preflight({
 
 	// Prepare encrypted secrets for backend apps — each holding its own Maps
 	// keys under their roles' names.
-	const encryptedSecrets = stageSecrets
-		? prepareSecretsForAllApps(stageSecrets, sniffedApps, (appName) =>
-				secretsOf(manifest, stageSecrets, appCaller(manifest, appName)),
-			)
-		: new Map<string, EncryptedAppSecrets>();
+	const secretsReads = new Map(
+		[...sniffedApps].map(([appName, sniffed]) => {
+			const construct = appCaller(manifest, appName);
+			const server = construct
+				? manifest[construct]?.environment?.server
+				: undefined;
+			// Include provider values even when the read is inside a construct.
+			const stored = Object.fromEntries(
+				Object.entries(server ?? {}).filter(
+					([, read]) =>
+						read.source === 'stored' || read.source === 'provisioned',
+				),
+			);
+			return [
+				appName,
+				{
+					...sniffed,
+					environment: mergeEnvironmentReads(stored, sniffed.environment),
+				},
+			];
+		}),
+	);
+	const encryptedSecrets = prepareSecretsForAllApps(
+		stageSecrets,
+		secretsReads,
+		manifest,
+	);
 
 	// Report on secrets preparation
 	if (stageSecrets) {
@@ -1290,11 +1292,7 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					state,
 					appHostname: backendHost,
 					frontendUrls,
-					userSecrets: secretsOf(
-						run.manifest,
-						stageSecrets,
-						appCaller(run.manifest, appName),
-					),
+					userSecrets: stageSecrets,
 					masterKey: appSecrets?.masterKey,
 					dependencyUrls,
 				};
@@ -1312,47 +1310,20 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				const resolved = environmentOf(
 					run.manifest,
 					{ construct, side: 'server', relation: 'self' },
-					({ name }) => declaredEnv[name] ?? resolveEnvVar(name, envContext),
+					(variable) =>
+						declaredEnv[variable.name] ??
+						resolveStageVariable(run.manifest, variable, envContext),
 					mergeEnvironmentReads(
 						run.manifest[construct]?.environment?.server ?? {},
 						environmentReads(requiredVars),
 					),
 				);
 
-				// Declared URLs win over anything sniffed or stored, which is the
-				// same precedence the local target applies: the manifest is the
-				// statement of what exists, and a value left over from before it
-				// was declared is exactly the drift this replaces.
-				//
-				// They are merged *after* validation rather than added to the
-				// required list, because the sniffer cannot see them — a construct
-				// reads its own key inside `@geekmidas/constructs`, so requiring
-				// them would fail every app that declares anything.
-				//
-				// Only the declared keys this app's own edges reach: a surface's
-				// process runs its endpoints, never a worker's crons or consumers,
-				// so it is handed none of their keys. An app no construct
-				// describes states no edges, so nothing narrows what it is handed.
-				//
-				// The stage's telemetry goes to a backend with an edge to the
-				// `Telemetry` node, named for it, and to no other. A site never
-				// gets it — its environment ends up in a browser bundle.
-				const own = appEnvKeys(run.manifest, appName);
-				const withDeclared = scopeTelemetryEnv(
-					{
-						...resolved,
-						...Object.fromEntries(
-							Object.entries(declaredEnv).filter(
-								([key]) => own === undefined || own.has(key),
-							),
-						),
-					},
-					{
-						uses: appTelemetry(run.manifest, appName) !== undefined,
-						serviceName: appName,
-						...(telemetryValues ? { telemetry: telemetryValues } : {}),
-					},
-				);
+				const withDeclared = scopeTelemetryEnv(resolved, {
+					uses: appTelemetry(run.manifest, appName) !== undefined,
+					serviceName: appName,
+					...(telemetryValues ? { telemetry: telemetryValues } : {}),
+				});
 
 				// Build env vars string for Dokploy
 				const envVars: string[] = Object.entries(withDeclared).map(
@@ -1436,13 +1407,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				// Exactly what its constructs read: the stage's secrets among
 				// them embedded, encrypted, as a backend's are; the declared
 				// URLs among them as its environment.
-				const keys = [...(workerEnvKeys(run.manifest, worker.id) ?? [])].sort();
+				const server = run.manifest[worker.id]?.environment?.server ?? {};
 				const secrets = prepareSecretsForApp(
-					secretsOf(run.manifest, stageSecrets, worker.id),
-					{
-						appName: worker.name,
-						environment: environmentReads(keys),
-					},
+					stageSecrets,
+					{ appName: worker.name, environment: server },
+					run.manifest,
 				);
 				const credentials =
 					secrets.secretCount > 0
@@ -1472,7 +1441,9 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				const env: Record<string, string> = {
 					...scopeTelemetryEnv(
 						Object.fromEntries(
-							Object.entries(declaredEnv).filter(([key]) => keys.includes(key)),
+							Object.entries(declaredEnv).filter(([key]) =>
+								Object.hasOwn(server, key),
+							),
 						),
 						{
 							uses: telemetryOf(run.manifest, worker.id) !== undefined,
@@ -1554,15 +1525,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					applied,
 				);
 
-				const keys = [
-					...(processorEnvKeys(run.manifest, unit.id) ?? []),
-				].sort();
+				const server = run.manifest[unit.id]?.environment?.server ?? {};
 				const secrets = prepareSecretsForApp(
-					secretsOf(run.manifest, stageSecrets, unit.id),
-					{
-						appName: unit.name,
-						environment: environmentReads(keys),
-					},
+					stageSecrets,
+					{ appName: unit.name, environment: server },
+					run.manifest,
 				);
 				const credentials =
 					secrets.secretCount > 0
@@ -1592,7 +1559,9 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				const env: Record<string, string> = {
 					...scopeTelemetryEnv(
 						Object.fromEntries(
-							Object.entries(declaredEnv).filter(([key]) => keys.includes(key)),
+							Object.entries(declaredEnv).filter(([key]) =>
+								Object.hasOwn(server, key),
+							),
 						),
 						{
 							uses: telemetryOf(run.manifest, unit.id) !== undefined,
@@ -1691,11 +1660,7 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					state,
 					appHostname: frontendHost,
 					frontendUrls: [],
-					userSecrets: secretsOf(
-						run.manifest,
-						stageSecrets,
-						appCaller(run.manifest, appName),
-					),
+					userSecrets: stageSecrets,
 					dependencyUrls,
 				};
 
@@ -1715,8 +1680,13 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 						side: 'server',
 						relation: 'self',
 					},
-					({ name }) => resolveEnvVar(name, envContext),
-					environmentReads(sniffedVars),
+					(variable) =>
+						declaredEnv[variable.name] ??
+						resolveStageVariable(run.manifest, variable, envContext),
+					mergeEnvironmentReads(
+						nextSite?.environment?.server ?? {},
+						environmentReads(sniffedVars),
+					),
 				);
 				Object.assign(resolved, declaredPublic);
 

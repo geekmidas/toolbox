@@ -1,5 +1,6 @@
 import {
 	type ConstructManifest,
+	type EnvironmentVariable,
 	imageOrigins,
 	imageOriginsFor,
 	type PublicDeclaration,
@@ -51,6 +52,10 @@ export interface PublicBuildOptions {
 	requireFileOrigins?: boolean;
 	/** The generated local compose file can be written before credentials exist. */
 	deferRequiredValues?: boolean;
+	/** Resolve a credential using its recorded holder. */
+	lookupProvisioned?: (
+		variable: Extract<EnvironmentVariable, { source: 'provisioned' }>,
+	) => string | undefined;
 }
 
 /**
@@ -110,7 +115,10 @@ export function publicBuildValues(
 		environmentOf(
 			manifest,
 			{ construct: site.id, side: 'client', relation: 'self' },
-			({ name }) => (resolve(name) ?? derived[name]) || undefined,
+			(variable) =>
+				variable.source === 'provisioned' && options.lookupProvisioned
+					? options.lookupProvisioned(variable)
+					: (resolve(variable.name) ?? derived[variable.name]) || undefined,
 			reads,
 		),
 	);

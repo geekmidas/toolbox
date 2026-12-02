@@ -164,6 +164,7 @@ export {
 	mapsCallerOf,
 	mapsCredentialValue,
 	mapsEnvironment,
+	mapsHolderFor,
 	mapsKeyOf,
 	mapsRoleOf,
 } from './maps';

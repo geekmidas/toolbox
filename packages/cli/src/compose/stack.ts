@@ -47,12 +47,13 @@ import {
 import {
 	type ConstructManifest,
 	EDGE_TOKEN_KEY,
+	type EnvironmentVariable,
 	inboxDomain,
 	isWildcardSite,
 	MAPS_ROLES,
 	mapsCredentialValue,
+	mapsHolderFor,
 	mapsKeyOf,
-	mapsRoleOf,
 	providedKeyFor,
 	provisionOrder,
 	type SiteDeclaration,
@@ -136,7 +137,6 @@ import {
 	type LocalCredentials,
 	postgresSuperuser,
 } from '../reconcile/localCredentials.js';
-import { mapsHolders } from '../reconcile/mapsKeys.js';
 import {
 	minioWebhookEnv,
 	type ObjectWebhook,
@@ -1219,11 +1219,6 @@ export function composeStack(input: StackInput): ComposeStack {
 
 	const domain = workspace.domains?.[stage];
 
-	// Who holds which Maps key: what each caller's own is read for.
-	const mapsHeld = new Set(
-		mapsHolders(manifest).map((h) => `${h.maps}:${h.role}:${h.caller}`),
-	);
-
 	// Where the stage's telemetry goes, when a process uses a `Telemetry`
 	// node: the local stage always to OpenObserve, a deployed one where
 	// `deploy.telemetry` says — and OpenObserve when it says nothing.
@@ -1622,33 +1617,6 @@ export function composeStack(input: StackInput): ComposeStack {
 			return outside[key];
 		}
 
-		// A Maps key is its caller's own: the one the stage keeps for it, under
-		// the role's name it reads.
-		const mapsRole =
-			owner?.kind === 'maps' ? mapsRoleOf(owner.id, key) : undefined;
-		if (owner && mapsRole) {
-			const holder = { maps: owner.id, role: mapsRole, caller: app.id };
-			// A phone's key for a platform its app does not declare: none.
-			if (!mapsHeld.has(`${owner.id}:${mapsRole}:${app.id}`)) {
-				return undefined;
-			}
-			const value = mapsCredentialValue(
-				holder.maps,
-				holder.role,
-				holder.caller,
-				custom,
-			);
-			if (value === undefined) {
-				throw new StageSecretMissing(
-					app.name,
-					mapsKeyOf(holder.maps, holder.role, holder.caller),
-					stage,
-					provisionHint(workspace, 'maps', stage, owner.id),
-				);
-			}
-			return value;
-		}
-
 		// Set by hand wins over derived: it is the stage saying what it is.
 		if (custom[key] !== undefined) return custom[key];
 
@@ -1665,6 +1633,29 @@ export function composeStack(input: StackInput): ComposeStack {
 		// A surface's or a site's address is its public one for every process
 		// — a backend, a worker, a site's server — as `gkm dev` hands it.
 		return outside[key];
+	};
+
+	const lookupProvisioned = (
+		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
+		variable: Extract<EnvironmentVariable, { source: 'provisioned' }>,
+	): string | undefined => {
+		const holder = mapsHolderFor(manifest, variable);
+		if (!holder) return valueFor(app, variable.name, owners.get(variable.name));
+		const value = mapsCredentialValue(
+			holder.maps,
+			holder.role,
+			holder.caller,
+			custom,
+		);
+		if (value === undefined) {
+			throw new StageSecretMissing(
+				app.name,
+				mapsKeyOf(holder.maps, holder.role, holder.caller),
+				stage,
+				provisionHint(workspace, 'maps', stage, holder.maps),
+			);
+		}
+		return value;
 	};
 
 	// What the stage resolves for its `Telemetry` node, before a process is
@@ -1690,7 +1681,9 @@ export function composeStack(input: StackInput): ComposeStack {
 		return environmentOf(
 			manifest,
 			{ construct: app.id, side: 'server', relation: 'self' },
-			({ name, source }) => {
+			(variable) => {
+				const { name, source } = variable;
+				if (source === 'provisioned') return lookupProvisioned(app, variable);
 				if (source === 'drawn' && !local) return custom[name];
 				if ((STORAGE_KEYS as readonly string[]).includes(name)) {
 					return custom[name] ?? storageValue(name, storage);
@@ -1716,7 +1709,11 @@ export function composeStack(input: StackInput): ComposeStack {
 				(key) => valueFor(app, key, owners.get(key)) ?? plannedOrigins.get(key),
 				// Built here for a deployed stage, an image that cannot say where
 				// its pages load files from is refused — not shipped without it.
-				{ stage, requireFileOrigins: !local && app.build !== undefined },
+				{
+					stage,
+					requireFileOrigins: !local && app.build !== undefined,
+					lookupProvisioned: (variable) => lookupProvisioned(app, variable),
+				},
 			);
 			if (app.prerender && input.prerenderRun) {
 				args[PRERENDER_RUN_ARG] = input.prerenderRun;
@@ -1782,7 +1779,10 @@ export function composeStack(input: StackInput): ComposeStack {
 				declaration,
 				manifest,
 				(key) => valueFor(app, key, owners.get(key)) ?? plannedOrigins.get(key),
-				{ stage },
+				{
+					stage,
+					lookupProvisioned: (variable) => lookupProvisioned(app, variable),
+				},
 			),
 		});
 	}

@@ -58,6 +58,20 @@ export function mapsEnvironment(maps: string, reader: Reader): Environment {
 	);
 }
 
+/** The stored credential identified by a recorded Maps read. */
+export function mapsHolderFor(
+	manifest: ConstructManifest,
+	read: EnvironmentVariable,
+) {
+	if (read.source !== 'provisioned' || !read.from) return undefined;
+	const maps = read.from.construct;
+	if (manifest[maps]?.kind !== 'maps') return undefined;
+	const role = mapsRoleOf(maps, read.name);
+	return role
+		? { maps, role, caller: read.holder.construct, key: read.name }
+		: undefined;
+}
+
 /** Between a role's name and the caller a stored key is its: `_`. */
 const CALLER_SEPARATOR = '_';
 
