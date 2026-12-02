@@ -789,9 +789,11 @@ vulnerabilities after the build and before push or deployment. This applies to
 Dokploy. A standalone `gkm docker --push` also scans the local images before
 pushing them.
 
-Install [Trivy 0.76.2](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2)
-for your platform and put the `trivy` binary on the PATH of the machine running
-`gkm`. The scanner needs access to its vulnerability database and temporary
+`gkm` uses [Trivy 0.76.2](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2)
+from PATH when available. On Linux and macOS (x64 and arm64), it downloads
+and verifies the pinned release on first use and caches it under `GKM_HOME`
+(`~/.gkm` by default). On other platforms, put that version on PATH. The
+scanner needs access to its vulnerability database and temporary
 disk space for the exported image. The report identifies the image and lists
 each affected package, advisory ID, installed version, and fixed version when
 available. High or critical findings and scanner errors make the command exit
@@ -1054,8 +1056,11 @@ across runners, pass a different `--shard <index/total>` on each runner. For
 example, `pnpm exec gkm test --run --shard 1/4` runs the first of four shards.
 Each runner prepares its own test stage.
 
-The Toolbox reusable workflow runs the consumer's `build` and `typecheck`
-scripts and builds the shard matrix from the supplied count. Pin the workflow
+The Toolbox reusable workflow runs the consumer's `lint`, `build`, and
+`typecheck` scripts and builds the shard matrix from the supplied count. It
+chooses the package manager from the root lockfile. Use `package-manager` for
+a repository with multiple lockfiles, `skip-cache: true` for a fresh install,
+or `workspace: false` to run the project’s `test:once` script. Pin the workflow
 to a Toolbox Git ref and use a CLI version that supports `--shard`.
 
 ```yaml

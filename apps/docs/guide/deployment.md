@@ -1335,52 +1335,38 @@ Each stage builds and deploys in the GitHub **environment** of the same name.
 Put a required reviewer on a protected one if a release should also need
 approval.
 
-### The stages action
+### Call the reusable workflow
+
+Keep the triggers and permissions in your project's `.github/workflows/deploy.yml`.
+The generated file calls Toolbox and passes through the manual stage and ref.
+Replace `TOOLBOX_COMMIT_SHA` with the commit of the Toolbox release you use.
 
 ```yaml
-jobs:
-  stages:
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.stages.outputs.build }}
-      deploy: ${{ steps.stages.outputs.deploy }}
-      has-build: ${{ steps.stages.outputs.has-build }}
-      has-deploy: ${{ steps.stages.outputs.has-deploy }}
-      aws-region: ${{ steps.stages.outputs.aws-region }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 26, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - id: stages
-        uses: geekmidas/toolbox/actions/stages@<commit> # @geekmidas/cli <version>
-        with:
-          stage: ${{ inputs.stage }}   # only read on workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+  packages: write
+  id-token: write
 
-  deploy:
-    needs: stages
-    if: needs.stages.outputs.has-deploy == 'true'
-    strategy:
-      matrix:
-        stage: ${{ fromJSON(needs.stages.outputs.deploy) }}
-    environment: ${{ matrix.stage }}
-    # …
+jobs:
+  toolbox:
+    uses: geekmidas/toolbox/.github/workflows/project-deploy.yml@TOOLBOX_COMMIT_SHA
+    with:
+      stage: ${{ inputs.stage }}
+      ref: ${{ inputs.ref }}
+    secrets: inherit
 ```
 
-The action needs the project checked out and its dependencies installed: it
-runs `gkm` from them (the package manager is read from the lockfile, or the
-`package-manager` input). Its inputs are `event` (default the run's event),
-`stage` and `working-directory`; its outputs, all strings `fromJSON()` reads,
-are `local`, `deployed`, `protected`, `build`, `deploy`, `has-build`,
-`has-deploy` and `aws-region`. A manual run naming a stage that is not deployed
-fails in this job, with an `::error::` saying which stages are. Every output,
-and how to pin the action, is in its
-[README](https://github.com/geekmidas/toolbox/tree/main/actions/stages).
+Toolbox detects the package manager from the root lockfile. Set `package-manager`
+when there are multiple lockfiles. The default runner is `ubuntu-latest` and its
+Docker builds use the GitHub Actions BuildKit cache. Set `runner` to your
+Blacksmith runner label to use its persistent builder. Set `skip-cache: true`
+for a run with fresh dependencies, image layers, and Trivy data. Set
+`skip-image-scan: true` to pass the CLI's Trivy opt-out.
 
-`gkm init` pins it to the commit its CLI was released from, so the action and
-the CLI it calls were released together. Upgrading the CLI does not move the
-pin; update both when you want the newer action.
+The workflow uses the stage matrix from the project's installed CLI and checks
+out that same commit for the build and deploy jobs. For manually composed
+workflows, see the [stages action README](https://github.com/geekmidas/toolbox/tree/main/actions/stages).
 
 ### Compose: build and deploy on the runner, run on the server
 

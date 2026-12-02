@@ -1,0 +1,48 @@
+name: Set up Toolbox Docker build
+description: Select the Docker cache backend and restore Trivy's cache
+inputs:
+  runner:
+    description: Runner label
+    required: true
+  stage:
+    description: Deployment stage
+    required: true
+  skip-cache:
+    description: Build without restoring or saving caches
+    default: 'false'
+  skip-image-scan:
+    description: Skip Trivy
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - if: inputs.skip-cache != 'true' && startsWith(inputs.runner, 'blacksmith-')
+      uses: useblacksmith/setup-docker-builder@9657a6e02ca6445e6d6ce5ffaf370f4828dea50d # v2
+      with:
+        cache-key: ${{ github.repository }}/gkm-${{ inputs.stage }}
+    - if: inputs.skip-cache == 'true' || !startsWith(inputs.runner, 'blacksmith-')
+      uses: docker/setup-buildx-action@v3
+    - if: inputs.skip-cache != 'true' && !startsWith(inputs.runner, 'blacksmith-')
+      uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3
+    - shell: bash
+      env:
+        RUNNER_LABEL: ${{ inputs.runner }}
+        SKIP_CACHE: ${{ inputs.skip-cache }}
+        STAGE: ${{ inputs.stage }}
+      run: |
+        if [[ "$SKIP_CACHE" == true ]]; then
+          echo 'GKM_DOCKER_CACHE=none' >> "$GITHUB_ENV"
+        elif [[ "$RUNNER_LABEL" == blacksmith-* ]]; then
+          echo 'GKM_DOCKER_CACHE=builder' >> "$GITHUB_ENV"
+        else
+          echo 'GKM_DOCKER_CACHE=gha' >> "$GITHUB_ENV"
+        fi
+        echo "GKM_DOCKER_CACHE_STAGE=$STAGE" >> "$GITHUB_ENV"
+        echo "GKM_TRIVY_CACHE_DIR=$RUNNER_TEMP/gkm-trivy/database" >> "$GITHUB_ENV"
+        echo "GKM_TRIVY_INSTALL_DIR=$RUNNER_TEMP/gkm-trivy/install" >> "$GITHUB_ENV"
+    - if: inputs.skip-cache != 'true' && inputs.skip-image-scan != 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/gkm-trivy
+        key: gkm-trivy-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}
+        restore-keys: gkm-trivy-${{ runner.os }}-${{ runner.arch }}-

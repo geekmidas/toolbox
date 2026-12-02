@@ -12,6 +12,10 @@ import { existsSync } from 'node:fs';
  */
 
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { dockerBuildCache } from '../docker/buildCache';
 import { scanImage } from '../docker/imageScan';
 import { GkmError } from '../errors';
 import { type RunOptions, run, runOutput } from '../run';
@@ -465,11 +469,44 @@ async function buildComposeImages(
 			return image;
 		}),
 	);
-	await run(
-		'docker',
-		compose(stack, ['build', ...services]),
-		runOptions(stack, { DOCKER_BUILDKIT: '1' }),
-	);
+	const mode = process.env.GKM_DOCKER_CACHE;
+	let directory: string | undefined;
+	try {
+		let buildStack = stack;
+		if (mode === 'gha' || mode === 'none') {
+			directory = await mkdtemp(join(tmpdir(), 'gkm-compose-cache-'));
+			const override = join(directory, 'cache.yml');
+			const entries = services.map((service) => {
+				const cache = dockerBuildCache(service);
+				const from = cache.from ? JSON.stringify([cache.from]) : '!reset []';
+				const to = cache.to ? JSON.stringify([cache.to]) : '!reset []';
+				return [
+					`  ${JSON.stringify(service)}:`,
+					'    build:',
+					`      cache_from: ${from}`,
+					`      cache_to: ${to}`,
+				].join('\n');
+			});
+			await writeFile(override, `services:\n${entries.join('\n')}\n`);
+			buildStack = {
+				...stack,
+				overrides: [...(stack.overrides ?? []), override],
+			};
+		}
+		const flags = mode === 'none' ? ['--no-cache'] : [];
+		await run(
+			'docker',
+			compose(buildStack, ['build', ...flags, ...services]),
+			runOptions(stack, {
+				DOCKER_BUILDKIT: '1',
+				...(mode === 'gha' || mode === 'builder' || mode === 'none'
+					? { COMPOSE_BAKE: 'true' }
+					: {}),
+			}),
+		);
+	} finally {
+		if (directory) await rm(directory, { recursive: true, force: true });
+	}
 	for (const image of images) {
 		await scanImage(image, runOptions(stack), stack.skipImageScan);
 	}

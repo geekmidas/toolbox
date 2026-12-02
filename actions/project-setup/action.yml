@@ -1,0 +1,95 @@
+name: Set up Toolbox project
+description: Install the project's locked Node dependencies
+inputs:
+  node-version:
+    description: Node.js version
+    default: '26'
+  package-manager:
+    description: Package manager override for repositories with several lockfiles
+    default: ''
+  skip-cache:
+    description: Skip restoring and saving the dependency download cache
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: manager
+      shell: bash
+      env:
+        MANAGER: ${{ inputs.package-manager }}
+        SKIP_CACHE: ${{ inputs.skip-cache }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$MANAGER" ]]; then
+          managers=()
+          if [[ -f pnpm-lock.yaml ]]; then managers+=(pnpm); fi
+          if [[ -f yarn.lock ]]; then managers+=(yarn); fi
+          if [[ -f package-lock.json || -f npm-shrinkwrap.json ]]; then managers+=(npm); fi
+          if [[ -f bun.lock || -f bun.lockb ]]; then managers+=(bun); fi
+          if [[ ${#managers[@]} -ne 1 ]]; then
+            echo "::error::Expected one package manager lockfile. Set package-manager to choose explicitly."
+            exit 1
+          fi
+          MANAGER=${managers[0]}
+        fi
+        case "$MANAGER" in
+          pnpm|yarn|npm|bun) ;;
+          *) echo "::error::Unsupported package manager"; exit 1 ;;
+        esac
+        echo "name=$MANAGER" >> "$GITHUB_OUTPUT"
+        echo "GKM_PACKAGE_MANAGER=$MANAGER" >> "$GITHUB_ENV"
+        echo "$GITHUB_ACTION_PATH" >> "$GITHUB_PATH"
+        if [[ "$SKIP_CACHE" == true ]]; then
+          cache="$(mktemp -d "$RUNNER_TEMP/gkm-dependencies.XXXXXX")"
+          {
+            echo "npm_config_cache=$cache/npm"
+            echo "npm_config_store_dir=$cache/pnpm"
+            echo "YARN_ENABLE_GLOBAL_CACHE=false"
+            echo "YARN_CACHE_FOLDER=$cache/yarn"
+            echo "BUN_INSTALL_CACHE_DIR=$cache/bun"
+          } >> "$GITHUB_ENV"
+        fi
+    - uses: actions/setup-node@v6
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - if: steps.manager.outputs.name == 'pnpm'
+      id: pnpm
+      shell: bash
+      run: |
+        if ! node -e 'process.exit(require("./package.json").packageManager?.startsWith("pnpm@") ? 0 : 1)'; then
+          echo 'fallback=10' >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.manager.outputs.name == 'pnpm'
+      uses: pnpm/action-setup@v5
+      with:
+        version: ${{ steps.pnpm.outputs.fallback }}
+    - if: steps.manager.outputs.name == 'yarn'
+      shell: bash
+      run: |
+        npm install --global corepack
+        corepack enable yarn
+    - if: steps.manager.outputs.name == 'bun'
+      uses: oven-sh/setup-bun@v2
+    - if: inputs.skip-cache != 'true' && steps.manager.outputs.name != 'bun'
+      uses: actions/setup-node@v6
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ steps.manager.outputs.name }}
+    - if: inputs.skip-cache != 'true' && steps.manager.outputs.name == 'bun'
+      uses: actions/cache@v4
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+    - shell: bash
+      env:
+        MANAGER: ${{ steps.manager.outputs.name }}
+      run: |
+        case "$MANAGER" in
+          pnpm) pnpm install --frozen-lockfile ;;
+          npm) npm ci ;;
+          yarn)
+            if [[ "$(yarn --version)" == 1.* ]]; then yarn install --frozen-lockfile
+            else yarn install --immutable; fi ;;
+          bun) bun install --frozen-lockfile ;;
+        esac

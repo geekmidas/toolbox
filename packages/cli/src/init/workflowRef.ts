@@ -1,9 +1,9 @@
 /**
- * How a scaffolded workflow names the `stages` action.
+ * How a scaffolded workflow calls a Toolbox reusable workflow.
  *
  * A published CLI pins it to the commit it was released from: the release
  * build is given that commit as `GKM_RELEASE_COMMIT`, which the build writes
- * into the bundle (`define` in tsdown.config.ts). The action at that commit is
+ * into the bundle (`define` in tsdown.config.ts). The workflow at that commit is
  * the one released beside this CLI, and a commit SHA cannot be moved under a
  * project the way a branch or a tag can.
  *
@@ -23,20 +23,16 @@ function cliVersion(): string {
 	}
 }
 
-/** The action, as a workflow's `uses:` names it before the `@`. */
-export const STAGES_ACTION = 'geekmidas/toolbox/actions/stages';
-
 const COMMIT = /^[0-9a-f]{40}$/;
 
-/**
- * The `uses:` value for the stages action, with a comment saying which CLI
- * release the pinned commit is.
- */
-export function stagesActionUses(
+/** Pin a generated reusable workflow to the CLI's released commit. */
+export function toolboxWorkflowUses(
+	workflow: 'project-ci' | 'project-deploy',
 	commit: string | undefined = process.env.GKM_RELEASE_COMMIT,
 	version: string = cliVersion(),
 ): string {
+	const path = `geekmidas/toolbox/.github/workflows/${workflow}.yml`;
 	return commit && COMMIT.test(commit)
-		? `${STAGES_ACTION}@${commit} # @geekmidas/cli ${version}`
-		: `${STAGES_ACTION}@main # pin to a commit SHA: see the action's README`;
+		? `${path}@${commit} # @geekmidas/cli ${version}`
+		: `${path}@main # pin to a Toolbox release commit`;
 }

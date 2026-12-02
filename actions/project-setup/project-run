@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == gkm ]]; then
+  case "$GKM_PACKAGE_MANAGER" in
+    pnpm) exec pnpm exec "$@" ;;
+    npm) exec npx --no-install "$@" ;;
+    yarn) exec yarn "$@" ;;
+    bun) exec bun x "$@" ;;
+  esac
+fi
+script=$1
+shift
+if [[ "$GKM_PACKAGE_MANAGER" == npm && $# -gt 0 ]]; then
+  exec npm run "$script" -- "$@"
+fi
+exec "$GKM_PACKAGE_MANAGER" run "$script" "$@"

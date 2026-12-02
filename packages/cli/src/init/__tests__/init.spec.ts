@@ -433,6 +433,7 @@ describe('initCommand', () => {
 					.replaceAll('@geekmidas', '')
 					.replaceAll('geekmidas.github.io', '')
 					.replaceAll('github.com/geekmidas/', '')
+					.replaceAll('geekmidas/toolbox/.github/workflows/', '')
 					.replace(/^\s*"geekmidas",?$/m, '');
 				if (/geekmidas/i.test(text)) offending.push(path);
 			}
@@ -751,9 +752,8 @@ describe('initCommand', () => {
 				"compose: { server: { production: { user: 'deploy' } } },",
 			);
 			expect(workflow).toContain(
-				'gkm compose --stage "$STAGE" --build "${check[@]}" --push',
+				'uses: geekmidas/toolbox/.github/workflows/project-deploy.yml@',
 			);
-			expect(workflow).toContain('uses: geekmidas/toolbox/actions/stages@');
 		});
 
 		it('pushes a compose deploy to ghcr.io under the project without --registry', async () => {

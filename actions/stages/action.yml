@@ -74,6 +74,12 @@ outputs:
       The host to log in to for deploy.registry: ghcr.io, another registry's
       host, docker.io for a bare Docker Hub namespace, or '' when none is set.
     value: ${{ steps.stages.outputs.registry }}
+  target:
+    description: The default deployment target from gkm.config.ts.
+    value: ${{ steps.stages.outputs.target }}
+  project-key:
+    description: The deploy identity used to locate this workspace's stage keys.
+    value: ${{ steps.stages.outputs.project-key }}
 
 runs:
   using: composite

@@ -17,6 +17,7 @@ import { appendFile } from 'node:fs/promises';
 import { loadWorkspaceSettings } from '../config.js';
 import { GkmError } from '../errors';
 import { stageClouds } from '../providers/clouds.js';
+import { projectKey } from '../secrets/keystore.js';
 import { s3SecretsLocation } from '../secrets/providers.js';
 import type { NormalizedWorkspace, StagesConfig } from '../workspace/types.js';
 import { planStages } from './plan.js';
@@ -117,6 +118,8 @@ export function githubOutputs(
 			stages.deployed.filter((stage) => stageClouds(workspace, stage).google),
 		),
 		registry: registryHost(workspace),
+		target: workspace.deploy?.default ?? 'dokploy',
+		'project-key': projectKey(workspace),
 	};
 }
 

@@ -50,8 +50,8 @@ jobs:
           STAGE: ${{ matrix.stage }}
 ```
 
-`gkm init` writes a complete deploy workflow built on it for each deploy
-target. See
+`gkm init` writes a caller for the Toolbox reusable deploy workflow, which
+uses this action to plan the build and deploy jobs. See
 [Deploying from GitHub Actions](https://geekmidas.github.io/toolbox/guide/deployment#deploying-from-github-actions).
 
 ## Inputs
@@ -76,7 +76,9 @@ Every output is a string `fromJSON()` reads.
 | `deploy` | `["staging"]` | the stages this run deploys |
 | `has-build` | `true` | whether `build` is not empty |
 | `has-deploy` | `true` | whether `deploy` is not empty |
-| `aws-region` | `eu-west-1` | the region of an `ssm` or `secrets-manager` `secrets.store`, else `''` |
+| `aws-region` | `eu-west-1` | the region of an AWS-backed secrets store, else `''` |
+| `target` | `compose` | the workspace's default deploy target |
+| `project-key` | `shop/shop` | the workspace identity used for stage keys |
 
 GitHub fails a matrix over `[]`, so gate each matrix job on `has-build` or
 `has-deploy`.
