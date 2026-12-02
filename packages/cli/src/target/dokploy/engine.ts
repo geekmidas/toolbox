@@ -80,9 +80,10 @@ import {
 } from '../../deploy/StateStore.js';
 import {
 	type EncryptedAppSecrets,
+	encryptSecretsForApp,
+	filterSecretsForApp,
 	generateSecretsReport,
 	prepareSecretsForAllApps,
-	prepareSecretsForApp,
 } from '../../deploy/secrets.js';
 import { type SniffedEnvironment, sniffAllApps } from '../../deploy/sniffer.js';
 import {
@@ -512,6 +513,38 @@ export async function validateDokploy(
 		atomic: phase.atomic,
 		releasing: { switched: new Map(), failed: new Set() },
 		published: new Map(),
+	};
+}
+
+/**
+ * A background process uses the same manifest resolver as an app. Values in
+ * its encrypted payload are available at startup alongside provisioned URLs.
+ */
+function backgroundEnvironment(
+	manifest: ConstructManifest,
+	unit: { id: string; name: string },
+	stageSecrets: StageSecrets,
+	declared: Readonly<Record<string, string>>,
+) {
+	const server = manifest[unit.id]?.environment?.server ?? {};
+	const filtered = filterSecretsForApp(
+		stageSecrets,
+		{ appName: unit.name, environment: server },
+		manifest,
+	);
+	const resolved = environmentOf(
+		manifest,
+		{ construct: unit.id, side: 'server', relation: 'self' },
+		({ name }) => declared[name] ?? filtered.secrets[name],
+		server,
+	);
+	return {
+		secrets: encryptSecretsForApp(filtered),
+		environment: Object.fromEntries(
+			Object.entries(resolved).filter(([name]) =>
+				Object.hasOwn(declared, name),
+			),
+		),
 	};
 }
 
@@ -1407,11 +1440,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				// Exactly what its constructs read: the stage's secrets among
 				// them embedded, encrypted, as a backend's are; the declared
 				// URLs among them as its environment.
-				const server = run.manifest[worker.id]?.environment?.server ?? {};
-				const secrets = prepareSecretsForApp(
-					stageSecrets,
-					{ appName: worker.name, environment: server },
+				const { secrets, environment } = backgroundEnvironment(
 					run.manifest,
+					worker,
+					stageSecrets,
+					declaredEnv,
 				);
 				const credentials =
 					secrets.secretCount > 0
@@ -1439,18 +1472,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				built(worker.name, image, imageRef);
 
 				const env: Record<string, string> = {
-					...scopeTelemetryEnv(
-						Object.fromEntries(
-							Object.entries(declaredEnv).filter(([key]) =>
-								Object.hasOwn(server, key),
-							),
-						),
-						{
-							uses: telemetryOf(run.manifest, worker.id) !== undefined,
-							serviceName: worker.name,
-							...(telemetryValues ? { telemetry: telemetryValues } : {}),
-						},
-					),
+					...scopeTelemetryEnv(environment, {
+						uses: telemetryOf(run.manifest, worker.id) !== undefined,
+						serviceName: worker.name,
+						...(telemetryValues ? { telemetry: telemetryValues } : {}),
+					}),
 					...(credentials ? { GKM_MASTER_KEY: secrets.masterKey } : {}),
 					NODE_ENV: 'production',
 					PORT: String(WORKER_PORT),
@@ -1525,11 +1551,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					applied,
 				);
 
-				const server = run.manifest[unit.id]?.environment?.server ?? {};
-				const secrets = prepareSecretsForApp(
-					stageSecrets,
-					{ appName: unit.name, environment: server },
+				const { secrets, environment } = backgroundEnvironment(
 					run.manifest,
+					unit,
+					stageSecrets,
+					declaredEnv,
 				);
 				const credentials =
 					secrets.secretCount > 0
@@ -1557,18 +1583,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				built(unit.name, image, imageRef);
 
 				const env: Record<string, string> = {
-					...scopeTelemetryEnv(
-						Object.fromEntries(
-							Object.entries(declaredEnv).filter(([key]) =>
-								Object.hasOwn(server, key),
-							),
-						),
-						{
-							uses: telemetryOf(run.manifest, unit.id) !== undefined,
-							serviceName: unit.name,
-							...(telemetryValues ? { telemetry: telemetryValues } : {}),
-						},
-					),
+					...scopeTelemetryEnv(environment, {
+						uses: telemetryOf(run.manifest, unit.id) !== undefined,
+						serviceName: unit.name,
+						...(telemetryValues ? { telemetry: telemetryValues } : {}),
+					}),
 					...(credentials ? { GKM_MASTER_KEY: secrets.masterKey } : {}),
 					// Dokploy's Traefik routes by host alone: the unit checks the
 					// CDN's header itself.
