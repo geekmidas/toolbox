@@ -88,7 +88,9 @@ describe('generateGithubFiles', () => {
 				ref: '${{ inputs.ref }}',
 				...(deployTarget === 'sst' ? { 'aws-region': 'af-south-1' } : {}),
 			},
-			secrets: 'inherit',
+			secrets: expect.objectContaining({
+				DEPLOY_SSH_KEY: '${{ secrets.DEPLOY_SSH_KEY }}',
+			}),
 		});
 	});
 
@@ -140,6 +142,22 @@ describe('Toolbox reusable workflows', () => {
 			);
 			expect(checkout.with.ref).toBe('${{ needs.stages.outputs.commit }}');
 			expect(jobs[name].environment).toBe('${{ matrix.stage }}');
+		}
+	});
+
+	it('declares every secret the reusable deploy jobs use and the caller forwards', () => {
+		const deploy = workflow('project-deploy');
+		const used = [
+			...JSON.stringify(deploy.jobs).matchAll(/secrets\.([A-Z_]+)/g),
+		]
+			.map(([, name]) => name)
+			.filter((name) => name !== 'GITHUB_TOKEN');
+		const declared = Object.keys(deploy.on.workflow_call.secrets).sort();
+		const caller = parse(files()['.github/workflows/deploy.yml']!).jobs.toolbox;
+		expect(declared).toEqual([...new Set(used)].sort());
+		expect(Object.keys(caller.secrets).sort()).toEqual(declared);
+		for (const name of declared) {
+			expect(caller.secrets[name]).toBe('${{ secrets.' + name + ' }}');
 		}
 	});
 

@@ -162,7 +162,15 @@ jobs:
       aws-region: ${options.region}`
 					: ''
 			}
-    secrets: inherit
+    secrets:
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DEPLOY_SSH_KEY: \${{ secrets.DEPLOY_SSH_KEY }}
+      DOKPLOY_API_TOKEN: \${{ secrets.DOKPLOY_API_TOKEN }}
+      EXPO_TOKEN: \${{ secrets.EXPO_TOKEN }}
+      GKM_SECRETS_KEY: \${{ secrets.GKM_SECRETS_KEY }}
+      GODADDY_API_TOKEN: \${{ secrets.GODADDY_API_TOKEN }}
+      HOSTINGER_API_TOKEN: \${{ secrets.HOSTINGER_API_TOKEN }}
+      REGISTRY_PASSWORD: \${{ secrets.REGISTRY_PASSWORD }}
 `;
 }
 
