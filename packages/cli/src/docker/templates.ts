@@ -39,6 +39,10 @@ export const DEFAULT_BASE_IMAGE = 'node:26.14.0-alpine';
 const NODE_RUNNER_PACKAGES =
 	'apk upgrade --no-cache && apk add --no-cache tini';
 
+// Runners that start with node only need the runtime. npm and npx are
+// installed in the build stages and otherwise ship their bundled packages.
+const NODE_RUNNER_WITHOUT_NPM = `${NODE_RUNNER_PACKAGES} && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx`;
+
 /**
  * How an image is built: every template prunes the build root to the app's
  * slice, installs it, builds it and copies the result into a runner.
@@ -814,7 +818,7 @@ FROM \${NODE_IMAGE} AS runner
 WORKDIR /app
 
 # Install tini for proper signal handling
-RUN ${NODE_RUNNER_PACKAGES}
+RUN ${NODE_RUNNER_WITHOUT_NPM}
 
 # Create non-root user
 RUN addgroup --system --gid 1001 nodejs && \\
@@ -963,7 +967,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN ${NODE_RUNNER_PACKAGES}
+RUN ${NODE_RUNNER_WITHOUT_NPM}
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
@@ -1041,7 +1045,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN ${NODE_RUNNER_PACKAGES}
+RUN ${NODE_RUNNER_WITHOUT_NPM}
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app

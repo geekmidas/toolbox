@@ -62,6 +62,7 @@ describe('Dockerfiles for npm', () => {
 
 		expect(dockerfile).toContain('npx --yes turbo@');
 		expect(dockerfile).toContain('npm start');
+		expect(dockerfile).not.toContain('rm -rf /usr/local/lib/node_modules/npm');
 	});
 
 	it('pins npm itself when the build root names a version', () => {

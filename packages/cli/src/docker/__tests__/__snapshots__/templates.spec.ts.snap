@@ -66,7 +66,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN apk upgrade --no-cache && apk add --no-cache tini
+RUN apk upgrade --no-cache && apk add --no-cache tini && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
@@ -155,7 +155,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN apk upgrade --no-cache && apk add --no-cache tini
+RUN apk upgrade --no-cache && apk add --no-cache tini && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app
