@@ -48,13 +48,13 @@ import { type UpgradeOptions, upgradeCommand } from './upgrade/index';
 
 const program = new Command();
 
-/**
- * `--profile`, the same on every command that reaches AWS. The profile named
- * is used on its own — over `AWS_PROFILE`, exported keys and any profile in
- * gkm.config.ts — for every AWS client the command makes.
- */
-const profileOption = () =>
-	new Option('--profile <profile>', "AWS profile for the stage's account");
+function requireStage(command: Command): void {
+	if (command.opts().stage === undefined) {
+		command.error("error: required option '--stage <stage>' not specified", {
+			code: 'commander.missingMandatoryOptionValue',
+		});
+	}
+}
 
 program
 	.name('gkm')
@@ -62,9 +62,28 @@ program
 	.version(pkg.version)
 	.option('--cwd <path>', 'Change working directory')
 	.option('--debug', 'Enable debug mode (verbose errors with stack traces)')
-	.hook('preAction', () => {
-		const opts = program.opts();
-		if (opts.debug) enableDebug();
+	.option('--profile <profile>', "AWS profile for the stage's account")
+	.option(
+		'--project <project>',
+		"Google Cloud project for the stage's Google providers",
+	)
+	.option(
+		'--stage <stage>',
+		'Stage to use (required by deployment and other stage-specific commands)',
+	)
+	.configureHelp({ showGlobalOptions: true })
+	.hook('preAction', (root, command) => {
+		const { debug, profile, project, stage } = root.opts<{
+			debug?: boolean;
+			profile?: string;
+			project?: string;
+			stage?: string;
+		}>();
+		if (debug) enableDebug();
+		// Commander keeps global options off the subcommand's action options.
+		if (profile !== undefined) command.setOptionValue('profile', profile);
+		if (project !== undefined) command.setOptionValue('project', project);
+		if (stage !== undefined) command.setOptionValue('stage', stage);
 	});
 
 program
@@ -140,10 +159,6 @@ program
 	.description(
 		"Set this machine up for the workspace, once: the local stage's secrets and containers. A deployed stage's resources are created by its deploy",
 	)
-	.option(
-		'--stage <stage>',
-		'Stage name (default: stages.local); never a deployed stage',
-	)
 	.option('--force', 'Regenerate secrets even if they exist')
 	.option('--skip-docker', 'Skip starting Docker services')
 	.option('-y, --yes', 'Skip prompts')
@@ -172,7 +187,6 @@ program
 	)
 	.option('--production', 'Build for production (no dev tools, bundled output)')
 	.option('--skip-bundle', 'Skip bundling step in production build')
-	.option('--stage <stage>', 'Inject encrypted secrets for deployment stage')
 	.option(
 		'--app <name>',
 		'Build this workspace app, where its directory holds more than one',
@@ -189,7 +203,6 @@ program
 			'Register the drivers for this cache backend rather than the target default',
 		).hideHelp(),
 	)
-	.addOption(profileOption())
 	.action(
 		async (options: {
 			provider?: string;
@@ -319,11 +332,6 @@ program
 	.command('exec')
 	.description('Run a command with secrets injected into Credentials')
 	.argument('<command...>', 'Command to run (use -- before command)')
-	.option(
-		'--stage <stage>',
-		'A deployed compose stage to run as, through SSH tunnels to its server (default: the local stage)',
-	)
-	.addOption(profileOption())
 	.option('-y, --yes', 'Run against a protected stage without asking')
 	.option(
 		'--ssh-user <user>',
@@ -357,8 +365,7 @@ program
 		"Open an SSH tunnel to a deployed compose stage's Postgres and print each database's owner login, until Ctrl-C",
 	)
 	.argument('[construct]', 'Only this database construct, by name')
-	.requiredOption('--stage <stage>', 'A deployed compose stage')
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.option('-y, --yes', 'Open it on a protected stage without asking')
 	.option(
 		'--ssh-user <user>',
@@ -390,12 +397,11 @@ program
 	.description(
 		"Set up a mobile app's EAS project for a deployed stage: its eas.json profiles, and its public values in the stage's EAS environment",
 	)
-	.requiredOption('--stage <stage>', 'A deployed compose stage')
+	.hook('preAction', requireStage)
 	.option(
 		'--app <app>',
 		'The mobile app (default: the one here, or the only one)',
 	)
-	.addOption(profileOption())
 	.option('--dry-run', 'Say what would be written, and write nothing')
 	.action(
 		async (options: {
@@ -420,7 +426,7 @@ program
 	.description(
 		'Ship a mobile app for a deployed stage: sync its EAS project, then an update when a store build has its native code, a store build submitted to the stores when none does',
 	)
-	.requiredOption('--stage <stage>', 'A deployed compose stage')
+	.hook('preAction', requireStage)
 	.option(
 		'--app <app>',
 		'The mobile app (default: the one here, or the only one)',
@@ -433,7 +439,6 @@ program
 		'--message <message>',
 		"An update's message (default: the commit's subject)",
 	)
-	.addOption(profileOption())
 	.option('--dry-run', 'Say what would be released, and release nothing')
 	.action(
 		async (options: {
@@ -469,10 +474,6 @@ program
 program
 	.command('test')
 	.description('Run tests with secrets loaded from environment')
-	.option(
-		'--stage <stage>',
-		'Stage to load secrets from (default: stages.local)',
-	)
 	.option('--run', 'Run tests once without watch mode')
 	.option('--shard <index/total>', 'Run one Vitest file shard')
 	.option('--watch', 'Enable watch mode')
@@ -495,7 +496,6 @@ program
 		"Drop the test stage's databases the last setup created, then stop — what @geekmidas/cli/vitest runs when the suite ends",
 	)
 	.argument('[pattern]', 'Pattern to filter tests')
-	.addOption(profileOption())
 	.action(async (pattern: string | undefined, options: TestOptions) => {
 		try {
 			const globalOptions = program.opts();
@@ -514,10 +514,6 @@ program
 		"Apply each database construct's migrations from db/<construct>/migrations/, as its owner",
 	)
 	.argument('[construct]', 'Only this construct, by name')
-	.option(
-		'--stage <stage>',
-		'The local stage (default) or test — a deploy migrates its own stage',
-	)
 	.action(
 		async (construct: string | undefined, options: { stage?: string }) => {
 			try {
@@ -542,10 +538,6 @@ program
 		"Migrate, then run each database construct's seeds from db/<construct>/seeds/, as its owner",
 	)
 	.argument('[construct]', 'Only this construct, by name')
-	.option(
-		'--stage <stage>',
-		'The local stage (default) or test — a deploy seeds its own stage',
-	)
 	.action(
 		async (construct: string | undefined, options: { stage?: string }) => {
 			try {
@@ -669,10 +661,7 @@ program
 	.description(
 		"Run the workspace's APIs and sites for a stage as one Docker Compose stack behind Caddy",
 	)
-	.requiredOption(
-		'--stage <stage>',
-		'Stage to run — always named, so a stack is never a deployed stage by accident',
-	)
+	.hook('preAction', requireStage)
 	.option(
 		'--tag <tag>',
 		'Run the images CI pushed at this tag (sites: <tag>-<stage>); nothing is built',
@@ -717,11 +706,6 @@ program
 	.option(
 		'--retire-old-keys',
 		'Deployed stage: delete a rotated-out key now instead of on the next deploy',
-	)
-	.addOption(profileOption())
-	.option(
-		'--project <project>',
-		"Google Cloud project for the stage's Google providers (default: deploy.<kind>.<stage>.project, else <workspace>-<stage>)",
 	)
 	.action(async (options: ComposeOptions) => {
 		try {
@@ -774,9 +758,8 @@ program
 program
 	.command('secrets:init')
 	.description('Initialize secrets for a deployment stage')
-	.requiredOption('--stage <stage>', 'Stage name (e.g., production, staging)')
+	.hook('preAction', requireStage)
 	.option('--force', 'Overwrite existing secrets')
-	.addOption(profileOption())
 	.action(
 		async (options: { stage: string; profile?: string; force?: boolean }) => {
 			try {
@@ -796,8 +779,7 @@ program
 	.description('Set a custom secret for a stage')
 	.argument('<key>', 'Secret key (e.g., API_KEY)')
 	.argument('[value]', 'Secret value (reads from stdin if omitted)')
-	.requiredOption('--stage <stage>', 'Stage name')
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(
 		async (
 			key: string,
@@ -820,8 +802,7 @@ program
 	.command('secrets:unset')
 	.description('Remove a custom secret from a stage')
 	.argument('<key>', 'Secret key (e.g., API_KEY)')
-	.requiredOption('--stage <stage>', 'Stage name')
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(async (key: string, options: { stage: string; profile?: string }) => {
 		try {
 			const globalOptions = program.opts();
@@ -839,10 +820,9 @@ program
 	.description(
 		"Build the keys a stage must be given — buckets, mail, file servers, third parties' credentials — across every app",
 	)
-	.requiredOption('--stage <stage>', 'Stage name')
+	.hook('preAction', requireStage)
 	.option('--missing', 'Only the keys the stage has not set')
 	.option('--json', 'Print the keys as JSON and ask nothing')
-	.addOption(profileOption())
 	.action(
 		async (options: {
 			stage: string;
@@ -866,19 +846,25 @@ program
 program
 	.command('secrets:pull')
 	.description('Copy credentials from a deployed stage to the local stage')
-	.requiredOption('--stage <stage>', 'Source deployed stage')
+	.hook('preAction', requireStage)
 	.option('--overwrite', 'Replace existing local credential values')
-	.action(async (options: { stage: string; overwrite?: boolean }) => {
-		try {
-			const { secretsPullCommand } = await import('./secrets/pull');
-			await secretsPullCommand({
-				...options,
-				cwd: program.opts().cwd ?? process.cwd(),
-			});
-		} catch (error) {
-			exitWithError(error);
-		}
-	});
+	.action(
+		async (options: {
+			stage: string;
+			overwrite?: boolean;
+			profile?: string;
+		}) => {
+			try {
+				const { secretsPullCommand } = await import('./secrets/pull');
+				await secretsPullCommand({
+					...options,
+					cwd: program.opts().cwd ?? process.cwd(),
+				});
+			} catch (error) {
+				exitWithError(error);
+			}
+		},
+	);
 
 program
 	.command('encryption:rotate')
@@ -886,8 +872,7 @@ program
 		"Add a new current key to an Encryption construct's keyring on a server stage",
 	)
 	.argument('<construct>', 'The Encryption construct (e.g. Pii)')
-	.requiredOption('--stage <stage>', 'A deployed stage')
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(
 		async (construct: string, options: { stage: string; profile?: string }) => {
 			try {
@@ -912,8 +897,7 @@ program
 	)
 	.argument('<construct>', 'The Encryption construct (e.g. Pii)')
 	.argument('<key>', 'The key to retire (e.g. k1)')
-	.requiredOption('--stage <stage>', 'A deployed stage')
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(
 		async (
 			construct: string,
@@ -938,9 +922,8 @@ program
 program
 	.command('secrets:show')
 	.description('Show secrets for a stage')
-	.requiredOption('--stage <stage>', 'Stage name')
+	.hook('preAction', requireStage)
 	.option('--reveal', 'Show actual secret values (not masked)')
-	.addOption(profileOption())
 	.action(
 		async (options: { stage: string; profile?: string; reveal?: boolean }) => {
 			try {
@@ -958,12 +941,11 @@ program
 program
 	.command('secrets:rotate')
 	.description('Rotate service passwords')
-	.requiredOption('--stage <stage>', 'Stage name')
+	.hook('preAction', requireStage)
 	.option(
 		'--service <service>',
 		'Specific service to rotate (postgres, redis, minio, …)',
 	)
-	.addOption(profileOption())
 	.action(
 		async (options: {
 			stage: string;
@@ -986,9 +968,8 @@ program
 	.command('secrets:import')
 	.description('Import secrets from a JSON file')
 	.argument('<file>', 'JSON file path (e.g., secrets.json)')
-	.requiredOption('--stage <stage>', 'Stage name')
+	.hook('preAction', requireStage)
 	.option('--no-merge', 'Replace all custom secrets instead of merging')
-	.addOption(profileOption())
 	.action(
 		async (
 			file: string,
@@ -1009,8 +990,6 @@ program
 program
 	.command('secrets:reconcile')
 	.description('Backfill missing custom secrets from workspace config')
-	.option('--stage <stage>', 'Stage name (default: stages.local)')
-	.addOption(profileOption())
 	.action(async (options: { stage?: string; profile?: string }) => {
 		try {
 			const globalOptions = program.opts();
@@ -1067,13 +1046,12 @@ program
 	.description(
 		"Copy a deployed stage's secrets from the configured store to another (s3, ssm, secrets-manager, file), verify the copy, and print how to delete the source",
 	)
-	.requiredOption('--stage <stage>', 'A deployed stage')
+	.hook('preAction', requireStage)
 	.requiredOption('--to <provider>', 's3, ssm, secrets-manager or file')
 	.option(
 		'--region <region>',
 		"The target's AWS region (default: the S3 state's for s3, else the configured store's)",
 	)
-	.addOption(profileOption())
 	.option('--force', 'Replace different secrets the target already holds')
 	.action(
 		async (options: {
@@ -1106,10 +1084,7 @@ program
 		'Deploy target: dokploy, compose, sst, or one named in deploy.targets (default: deploy.default)',
 	)
 	.option('--provider <provider>', '[DEPRECATED] Use --target instead')
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
+	.hook('preAction', requireStage)
 	.option(
 		'--tag <tag>',
 		'Release tag (default: a timestamp; compose: the commit). Each image is tagged <tag>-<stage>. Compose pulls a given tag',
@@ -1144,11 +1119,6 @@ program
 	.option(
 		'--retire-old-keys',
 		'Deployed stage: delete a rotated-out key now instead of on the next deploy',
-	)
-	.addOption(profileOption())
-	.option(
-		'--project <project>',
-		"Google Cloud project for the stage's Google providers (default: deploy.<kind>.<stage>.project, else <workspace>-<stage>)",
 	)
 	.action(
 		async (options: {
@@ -1199,7 +1169,7 @@ program
 	.description(
 		"Create what a stage's providers back — buckets, mail, store access, Maps keys — and write their keys into its secrets, without building or releasing. The local stage provisions only what has no local stand-in",
 	)
-	.requiredOption('--stage <stage>', 'A deployed stage, or the local one')
+	.hook('preAction', requireStage)
 	.option(
 		'--json',
 		'Write events as JSON lines instead of progress; never prompts',
@@ -1212,11 +1182,6 @@ program
 	.option(
 		'--retire-old-keys',
 		'Delete a rotated-out key now instead of on the next run',
-	)
-	.addOption(profileOption())
-	.option(
-		'--project <project>',
-		"Google Cloud project for the stage's Google providers (default: deploy.<kind>.<stage>.project, else <workspace>-<stage>)",
 	)
 	.option(
 		'--id <id>',
@@ -1257,10 +1222,9 @@ program
 	.description(
 		"Put a stage's app back on its previous release (Dokploy): one app with --app, every app with --atomic",
 	)
-	.requiredOption('--stage <stage>', 'A deployed stage')
+	.hook('preAction', requireStage)
 	.option('--app <app>', 'The app to roll back')
 	.option('--atomic', 'Roll back every app that has an earlier release')
-	.addOption(profileOption())
 	.action(
 		async (options: {
 			stage: string;
@@ -1293,7 +1257,7 @@ program
 	.description(
 		"Set up a stage's server for compose deploys: harden it (SSH keys only, no root login, firewall, security updates, fail2ban), install Docker, create the deploy user, and give its key to GitHub",
 	)
-	.requiredOption('--stage <stage>', 'A deployed stage from gkm.config.ts')
+	.hook('preAction', requireStage)
 	.option(
 		'--admin <user>',
 		"The sudo user you log in to the server as — never root (default: ssh's own user for the host)",
@@ -1315,7 +1279,6 @@ program
 	)
 	.option('--yes', 'Set the server up without asking first')
 	.option('--dry-run', 'Print the plan and the script; connect to nothing')
-	.addOption(profileOption())
 	.action(async (options) => {
 		try {
 			const globalOptions = program.opts();
@@ -1379,12 +1342,7 @@ program
 	.description(
 		"Let GitHub Actions deploy a stage: an OIDC role in the stage's AWS account, Workload Identity in its Google Cloud project when it uses Google, and the GitHub environment the deploy workflow uses",
 	)
-	.requiredOption('--stage <stage>', 'A deployed stage from gkm.config.ts')
-	.addOption(profileOption())
-	.option(
-		'--project <project>',
-		"The stage's Google Cloud project (default: the one its Google providers use)",
-	)
+	.hook('preAction', requireStage)
 	.option('--repo <owner/name>', 'GitHub repository (default: this one)')
 	.option(
 		'--policy-arn <arn>',
@@ -1418,7 +1376,6 @@ program
 		'--event <name>',
 		'The event to plan for (default: $GITHUB_EVENT_NAME)',
 	)
-	.option('--stage <stage>', 'The stage a workflow_dispatch deploys')
 	.action(async (options) => {
 		try {
 			const globalOptions = program.opts();
@@ -1591,11 +1548,7 @@ program
 program
 	.command('state:pull')
 	.description('Pull deployment state from remote to local')
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(async (options: { stage: string; profile?: string }) => {
 		try {
 			const globalOptions = program.opts();
@@ -1611,11 +1564,7 @@ program
 program
 	.command('state:push')
 	.description('Push deployment state from local to remote')
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(async (options: { stage: string; profile?: string }) => {
 		try {
 			const globalOptions = program.opts();
@@ -1631,12 +1580,8 @@ program
 program
 	.command('state:show')
 	.description('Show deployment state for a stage')
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
+	.hook('preAction', requireStage)
 	.option('--json', 'Output as JSON')
-	.addOption(profileOption())
 	.action(
 		async (options: { stage: string; profile?: string; json?: boolean }) => {
 			try {
@@ -1656,12 +1601,8 @@ program
 	.description(
 		"Show who wrote a stage's deploy state, newest first, and what each app runs",
 	)
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
+	.hook('preAction', requireStage)
 	.option('--json', 'Output as JSON')
-	.addOption(profileOption())
 	.action(
 		async (options: { stage: string; profile?: string; json?: boolean }) => {
 			try {
@@ -1679,11 +1620,7 @@ program
 program
 	.command('state:unlock')
 	.description('Release a stage deploy lock left behind by a run that crashed')
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(async (options: { stage: string; profile?: string }) => {
 		try {
 			const globalOptions = program.opts();
@@ -1699,11 +1636,7 @@ program
 program
 	.command('state:diff')
 	.description('Compare local and remote deployment state')
-	.requiredOption(
-		'--stage <stage>',
-		'Deployment stage (e.g., production, staging)',
-	)
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.action(async (options: { stage: string; profile?: string }) => {
 		try {
 			const globalOptions = program.opts();
@@ -1721,8 +1654,7 @@ program
 	.description(
 		"List a compose stage's backups, newest first: when, which databases, how big — and its point-in-time restore window",
 	)
-	.requiredOption('--stage <stage>', 'Deployed stage')
-	.addOption(profileOption())
+	.hook('preAction', requireStage)
 	.option('--json', 'Output as JSON')
 	.action(
 		async (options: { stage: string; profile?: string; json?: boolean }) => {
@@ -1741,12 +1673,11 @@ program
 	.description(
 		"Back up a compose stage now: runs its stack's backups container (docker exec)",
 	)
-	.requiredOption('--stage <stage>', 'Deployed stage')
+	.hook('preAction', requireStage)
 	.option(
 		'--base',
 		'A base backup for point-in-time recovery (wal-g backup-push), rather than the dumps',
 	)
-	.addOption(profileOption())
 	.action(
 		async (options: { stage: string; profile?: string; base?: boolean }) => {
 			try {
@@ -1764,7 +1695,7 @@ program
 	.description(
 		"Restore a compose stage's databases from a backup, or to a moment (--to) — after taking a fresh one",
 	)
-	.requiredOption('--stage <stage>', 'Deployed stage')
+	.hook('preAction', requireStage)
 	.option(
 		'--at <time>',
 		'A run (2026-10-10/02-00-00Z), or a time: the newest run at or before it',
@@ -1786,7 +1717,6 @@ program
 		'--into <name>',
 		'With --to: copy each database beside the live one, as <name>_<database>, instead of replacing it',
 	)
-	.addOption(profileOption())
 	.option('-y, --yes', 'Restore without asking')
 	.action(
 		async (options: {

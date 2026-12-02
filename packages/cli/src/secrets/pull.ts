@@ -11,6 +11,7 @@ export interface SecretsPullOptions {
 	stage: string;
 	cwd?: string;
 	overwrite?: boolean;
+	profile?: string;
 }
 
 export async function secretsPullCommand(
@@ -22,7 +23,10 @@ export async function secretsPullCommand(
 	assertDeployedStage(workspace.stages, stage);
 	const local = workspace.stages.local;
 
-	const source = await (await secretsStoreFor(workspace, stage)).read(stage);
+	const sourceStore = await secretsStoreFor(workspace, stage, {
+		...(options.profile ? { profile: options.profile } : {}),
+	});
+	const source = await sourceStore.read(stage);
 	if (!source)
 		throw new GkmError(`The stage '${stage}' has no stored secrets.`);
 

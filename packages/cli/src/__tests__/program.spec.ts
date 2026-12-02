@@ -114,48 +114,18 @@ describe(
 	},
 );
 
-/** Every command that can reach AWS: each one is told the account by flag. */
-const AWS_COMMANDS = [
-	'build',
-	'test',
-	'compose',
-	'compose:server',
-	'deploy',
-	'deploy:rollback',
-	'deploy:github',
-	'exec',
-	'db:tunnel',
-	'eas:sync',
-	'publish',
-	'secrets:init',
-	'secrets:set',
-	'secrets:unset',
-	'secrets:add',
-	'secrets:show',
-	'secrets:rotate',
-	'secrets:import',
-	'secrets:reconcile',
-	'secrets:migrate',
-	'encryption:rotate',
-	'encryption:retire',
-	'state:pull',
-	'state:push',
-	'state:show',
-	'state:history',
-	'state:unlock',
-	'state:diff',
-	'backup:list',
-	'backup:now',
-	'backup:restore',
-];
-
-describe('--profile', { timeout: PROCESS_TIMEOUT }, () => {
-	it.concurrent.for(AWS_COMMANDS)('is an option of %s', (command) => {
-		const help = execFileSync(process.execPath, [bin, command, '--help'], {
+describe('global stage and cloud options', { timeout: PROCESS_TIMEOUT }, () => {
+	it.for([
+		[],
+		['secrets:pull'],
+		['stages'],
+	])('shows the options in help for %j', (args) => {
+		const help = execFileSync(process.execPath, [bin, ...args, '--help'], {
 			encoding: 'utf-8',
 		});
-
 		expect(help).toContain('--profile <profile>');
+		expect(help).toContain('--project <project>');
+		expect(help).toContain('--stage <stage>');
 	});
 
 	/**
@@ -209,7 +179,7 @@ describe('--profile', { timeout: PROCESS_TIMEOUT }, () => {
 
 		it('reads and writes the stage through the named profile', () => {
 			const profile = ['--profile', 'stage-account'];
-			const init = gkm(['secrets:init', '--stage', 'prod', ...profile]);
+			const init = gkm([...profile, '--stage=prod', 'secrets:init']);
 			const set = gkm([
 				'secrets:set',
 				'STRIPE_KEY',
@@ -234,6 +204,36 @@ describe('--profile', { timeout: PROCESS_TIMEOUT }, () => {
 				shown: shown.status,
 			}).toEqual({ init: 0, set: 0, shown: 0 });
 			expect(shown.stdout).toContain('sk_live_profile');
+
+			const pulled = gkm([
+				'secrets:pull',
+				'--profile=stage-account',
+				'--stage=prod',
+			]);
+			expect(pulled.stderr).toBe('');
+			expect(pulled.status).toBe(0);
+			expect(pulled.stdout).toContain('has no stored credentials');
+		});
+
+		it('accepts cloud options on a command that does not use them', () => {
+			const stages = gkm([
+				'--project=example-project',
+				'stages',
+				'--profile=stage-account',
+				'--json',
+			]);
+			expect(stages.stderr).toBe('');
+			expect(stages.status).toBe(0);
+			expect(JSON.parse(stages.stdout)).toMatchObject({ local: 'dev' });
+		});
+
+		it('still requires a stage for commands that need one', () => {
+			const result = gkm(['secrets:pull']);
+
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain(
+				"required option '--stage <stage>' not specified",
+			);
 		});
 
 		it('fails without it, on the profile the shell named', () => {

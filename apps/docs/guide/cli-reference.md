@@ -61,6 +61,10 @@ export default defineConfig({
 
 ## Commands
 
+`--stage <name>`, `--profile <name>` and `--project <id>` can appear before
+or after any subcommand. Commands such as `deploy` require an explicit stage.
+Commands that use AWS or Google Cloud use the selected profile or project.
+
 ### `gkm dev`
 
 Start development server with hot-reload.
@@ -949,6 +953,7 @@ deployed stage kept in S3, SSM or Secrets Manager, `secrets:set` writes there an
 
 ```bash
 gkm secrets:pull --stage staging
+gkm secrets:pull --stage staging --profile rsm
 gkm secrets:pull --stage staging --overwrite
 ```
 
@@ -957,6 +962,7 @@ stored credentials for the `Credential` and `ExternalApi` constructs used by
 the workspace's apps and workers. It writes to the encrypted store for
 `stages.local` and prints only credential names. Existing local values take
 precedence unless you pass `--overwrite`.
+Use `--profile <name>` to select the AWS profile for the source stage's store.
 
 ### State Management
 
