@@ -107,7 +107,12 @@ describe("a deployed compose stage's stack", () => {
 		expect(service?.networks).toBeUndefined();
 
 		expect(s.backups?.files.Dockerfile).toContain('FROM postgres:18-alpine');
-		expect(s.backups?.files.Dockerfile).toContain('apk add --no-cache nodejs');
+		expect(s.backups?.files.Dockerfile).toContain(
+			'apk upgrade --no-cache && apk add --no-cache nodejs && rm -f /usr/local/bin/gosu',
+		);
+		expect(s.backups?.files.Dockerfile).toContain(
+			'USER postgres\nENTRYPOINT []',
+		);
 		// The runner, as JavaScript: no type is left in it.
 		expect(s.backups?.files['backup.mjs']).toContain('function backupOnce');
 		expect(s.backups?.files['backup.mjs']).not.toMatch(/: Promise<boolean>/);
