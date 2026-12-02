@@ -60,7 +60,7 @@ export function mapsEnvironment(maps: string, reader: Reader): Environment {
 
 /** The stored credential identified by a recorded Maps read. */
 export function mapsHolderFor(
-	manifest: ConstructManifest,
+	manifest: Readonly<Record<string, { kind: string }>>,
 	read: EnvironmentVariable,
 ) {
 	if (read.source !== 'provisioned' || !read.from) return undefined;

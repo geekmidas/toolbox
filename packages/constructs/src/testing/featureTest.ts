@@ -30,7 +30,7 @@ import {
 	INBOX_EVENT,
 	MAPS_ROLES,
 	mapsCredentialValue,
-	mapsRoleOf,
+	mapsHolderFor,
 	providedKeyFor,
 	WILDCARD_SUBDOMAIN,
 } from '@geekmidas/manifest';
@@ -1313,23 +1313,18 @@ function testProcessParser(
 		{},
 		{ construct, side: 'server', relation: 'self' },
 		(variable) => {
-			const { from, name } = variable;
-			if (
-				variable.source === 'provisioned' &&
-				from &&
-				manifest.constructs[from.construct]?.kind === 'maps'
-			) {
-				const role = mapsRoleOf(from.construct, name);
-				if (role) {
-					return mapsCredentialValue(
-						from.construct,
-						role,
-						variable.holder.construct,
-						manifest.env,
-					);
-				}
+			const holder = mapsHolderFor(manifest.constructs, variable);
+			if (holder) {
+				return mapsCredentialValue(
+					holder.maps,
+					holder.role,
+					holder.caller,
+					manifest.env,
+				);
 			}
-			return Object.hasOwn(manifest.env, name) ? manifest.env[name] : undefined;
+			return Object.hasOwn(manifest.env, variable.name)
+				? manifest.env[variable.name]
+				: undefined;
 		},
 		environment,
 	);
