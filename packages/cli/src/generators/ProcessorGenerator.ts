@@ -92,7 +92,6 @@ export const handler = adapter.handler;
 						/\.ts$/,
 						'.handler',
 					),
-					context,
 				),
 			);
 		}
@@ -359,7 +358,6 @@ export async function processorInfo(
 	name: string,
 	processor: AnyProcessor,
 	handler: string,
-	context: Pick<BuildContext, 'markOptional'>,
 ): Promise<ProcessorInfo> {
 	return {
 		name,
@@ -372,9 +370,7 @@ export async function processorInfo(
 		...(processor.memorySize !== undefined
 			? { memorySize: processor.memorySize }
 			: {}),
-		environment: await processor.getEnvironment({
-			markOptional: context.markOptional,
-		}),
+		environment: await processor.getEnvironment(),
 		dependencies: processor.constructs,
 	};
 }

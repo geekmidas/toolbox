@@ -59,9 +59,7 @@ export class FunctionGenerator extends ConstructGenerator<
 				),
 				timeout: construct.timeout,
 				memorySize: construct.memorySize,
-				environment: await construct.getEnvironment({
-					markOptional: context.markOptional,
-				}),
+				environment: await construct.getEnvironment(),
 				dependencies: construct.constructs,
 			});
 

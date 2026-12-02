@@ -74,9 +74,7 @@ export class QueueGenerator extends ConstructGenerator<
 				batchSize: construct.batchSize,
 				fifo: construct.fifo,
 				timeout: construct.timeout,
-				environment: await construct.getEnvironment({
-					markOptional: context.markOptional,
-				}),
+				environment: await construct.getEnvironment(),
 				dependencies: construct.constructs,
 			});
 

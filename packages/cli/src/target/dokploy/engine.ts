@@ -22,7 +22,7 @@
  * @module deploy
  */
 
-import type { ConstructManifest } from '@geekmidas/manifest';
+import { type ConstructManifest, environmentReads } from '@geekmidas/manifest';
 import {
 	type ProcessorUnit,
 	processorUnits,
@@ -209,31 +209,12 @@ export function deployUnits(
 	return derivedApps(manifest, workspace);
 }
 
-/**
- * The variables an app cannot start without.
- *
- * The sniffer reports every key it saw in `requiredEnvVars` and says which of
- * them were read through `.optional()` or `.default()` in `optionalEnvVars`.
- * Reading only the first treats a key that is *absent by design* as a missing
- * secret — `AUTH_COOKIE_DOMAIN` is published only when a surface has a domain
- * to widen a cookie to, and one host has nothing to share it with.
- *
- * The same distinction `bundleServer` draws. It is drawn twice because the
- * bundle and the deploy each validate, and the deploy was the half still
- * failing on an answer that was correct.
- */
-function requiredOf(
-	requirements:
-		| { requiredEnvVars: string[]; optionalEnvVars: string[] }
-		| undefined,
-): string[] {
-	if (!requirements) return [];
-
-	const optional = new Set(requirements.optionalEnvVars);
-
-	return requirements.requiredEnvVars
-		.map((name) => (name.endsWith('?') ? name.slice(0, -1) : name))
-		.filter((name) => !optional.has(name));
+/** The reads that must resolve before the process can start. */
+function requiredOf(requirements: SniffedEnvironment | undefined): string[] {
+	return Object.values(requirements?.environment ?? {})
+		.filter((read) => read.required)
+		.map((read) => read.name)
+		.sort();
 }
 
 /**
@@ -1457,8 +1438,7 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					secretsOf(run.manifest, stageSecrets, worker.id),
 					{
 						appName: worker.name,
-						requiredEnvVars: keys,
-						optionalEnvVars: [],
+						environment: environmentReads(keys),
 					},
 				);
 				const credentials =
@@ -1578,8 +1558,7 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					secretsOf(run.manifest, stageSecrets, unit.id),
 					{
 						appName: unit.name,
-						requiredEnvVars: keys,
-						optionalEnvVars: [],
+						environment: environmentReads(keys),
 					},
 				);
 				const credentials =

@@ -1,3 +1,5 @@
+import type { Environment } from './environment';
+
 /**
  * The construct manifest — every construct the application declares, keyed by
  * id, with its dependency edges — is the shape `gkm build` writes to
@@ -12,14 +14,6 @@
  * folds them into the declarations they belong to — a route into its surface,
  * a queue's worker into its queue.
  */
-
-export type {
-	Environment,
-	EnvironmentReference,
-	EnvironmentVariable,
-	Holder,
-	Reader,
-} from './environment';
 
 export type {
 	AllProvidedKeys,
@@ -114,6 +108,15 @@ export {
 } from './derived';
 export { DEFAULT_SENDER, senderAddress, senderDomain } from './email';
 export { KMS_SCHEME, kmsUrl } from './encryption';
+export {
+	type Environment,
+	type EnvironmentReference,
+	type EnvironmentVariable,
+	environmentReads,
+	type Holder,
+	mergeEnvironmentReads,
+	type Reader,
+} from './environment';
 export {
 	IllegalDerivation,
 	InvalidConstructId,
@@ -213,8 +216,8 @@ export interface RouteInfo {
 	handler: string;
 	timeout?: number;
 	memorySize?: number;
-	/** Required environment variables (a trailing `?` marks an optional var). */
-	environment?: readonly string[];
+	/** Environment variables read by the handler. */
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -247,7 +250,7 @@ export interface FunctionInfo {
 	handler: string;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -267,7 +270,7 @@ export interface CronInfo {
 	schedule: string;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -303,7 +306,7 @@ export interface SubscriberInfo {
 	inbox?: string;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -340,7 +343,7 @@ export interface ProcessorInfo {
 	native?: readonly string[];
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/** See {@link RouteInfo.dependencies} — same field, same reason. */
 	dependencies?: readonly string[];
 }
@@ -355,7 +358,7 @@ export interface QueueInfo {
 	fifo?: boolean;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs the worker declared an edge to, by id.
 	 *

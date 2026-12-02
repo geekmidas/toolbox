@@ -154,7 +154,7 @@ describe('QueueGenerator', () => {
 
 			// The Lambda runs the queue alone, so the database has to be in its
 			// own environment and grant — the worker's are not deployed with it.
-			expect(info?.environment).toContain('ORDERS_URL');
+			expect(info?.environment?.ORDERS_URL?.required).toBe(true);
 			expect(info?.dependencies).toEqual(['Orders']);
 		});
 

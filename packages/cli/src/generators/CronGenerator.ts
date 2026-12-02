@@ -65,9 +65,7 @@ export class CronGenerator extends ConstructGenerator<
 				schedule: construct.schedule || 'rate(1 hour)',
 				timeout: construct.timeout,
 				memorySize: construct.memorySize,
-				environment: await construct.getEnvironment({
-					markOptional: context.markOptional,
-				}),
+				environment: await construct.getEnvironment(),
 				dependencies: construct.constructs,
 			});
 

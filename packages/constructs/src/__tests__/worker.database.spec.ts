@@ -137,7 +137,7 @@ describe('worker.database(db)', () => {
 				.message(message)
 				.handle(async () => {});
 
-			expect(await queue.getEnvironment()).toContain('ORDERS_URL');
+			expect(Object.keys(await queue.getEnvironment())).toContain('ORDERS_URL');
 		});
 
 		it('gives nothing a db when the worker names no database', () => {

@@ -5,18 +5,18 @@ import {
 	sniffWithFireAndForget,
 } from '@geekmidas/envkit/sniffer';
 import type { Logger } from '@geekmidas/logger';
+import {
+	type Environment,
+	environmentReads,
+	mergeEnvironmentReads,
+} from '@geekmidas/manifest';
 import type { Service, ServiceContext } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import compact from 'lodash.compact';
 import type { TopicEvent } from './publisher';
 
-// Cache for service environment variables to handle singleton services
-// Stores both the full list and the optional subset so the same sniff result
-// can satisfy both getEnvironment() and getEnvironment({ markOptional: true }).
-const serviceEnvCache = new Map<
-	Service,
-	{ envVars: string[]; optionalEnvVars: string[] }
->();
+// Services may short-circuit registration after their first call.
+const serviceEnvCache = new Map<Service, Environment>();
 
 /**
  * Noop context for environment sniffing.
@@ -104,35 +104,9 @@ export abstract class Construct<
 		public readonly constructs: string[] = [],
 	) {}
 
-	/**
-	 * Returns an array of environment variable names required by this construct's services.
-	 * This is determined by running a "sniffer" EnvironmentParser through each service's
-	 * register method to track which environment variables are accessed.
-	 *
-	 * Results are cached per service class to handle singleton patterns where
-	 * subsequent register() calls may short-circuit and not access env vars.
-	 *
-	 * @param markOptional - When true, optional vars (those accessed via `.optional()` or
-	 *   `.default()`) are suffixed with `?` in the returned array (e.g. `'PORT?'`).
-	 * @returns Promise that resolves to array of environment variable names, sorted alphabetically
-	 *
-	 * @example
-	 * ```typescript
-	 * const endpoint = e
-	 *   .services([databaseService, authService])
-	 *   .get('/users')
-	 *   .handle(async () => []);
-	 *
-	 * await endpoint.getEnvironment();               // ['AUTH_SECRET', 'DATABASE_URL']
-	 * await endpoint.getEnvironment({ markOptional: true }); // ['AUTH_SECRET', 'DATABASE_URL', 'PORT?']
-	 * ```
-	 */
-	async getEnvironment(
-		opts: { markOptional?: boolean } = {},
-	): Promise<string[]> {
-		const { markOptional = false } = opts;
-		const envVars = new Set<string>();
-		const optionalVars = new Set<string>();
+	/** Sniff the environment reads made by this handler's services. */
+	async getEnvironment(): Promise<Environment> {
+		const environments: Environment[] = [];
 		const services: Service[] = compact([
 			...this.services,
 			// Each topic an event names is a dependency like any other.
@@ -143,11 +117,9 @@ export abstract class Construct<
 
 		try {
 			for (const service of services) {
-				// Check cache first - handles singleton services that short-circuit
-				if (serviceEnvCache.has(service)) {
-					const cached = serviceEnvCache.get(service)!;
-					cached.envVars.forEach((v) => envVars.add(v));
-					cached.optionalEnvVars.forEach((v) => optionalVars.add(v));
+				const cached = serviceEnvCache.get(service);
+				if (cached) {
+					environments.push(cached);
 					continue;
 				}
 
@@ -171,25 +143,18 @@ export abstract class Construct<
 					);
 				}
 
-				// Cache and collect env vars (both required and optional)
-				serviceEnvCache.set(service, {
-					envVars: result.envVars,
-					optionalEnvVars: result.optionalEnvVars,
-				});
-				result.envVars.forEach((v) => envVars.add(v));
-				result.optionalEnvVars.forEach((v) => optionalVars.add(v));
+				const reads = environmentReads(result.envVars, result.optionalEnvVars);
+				serviceEnvCache.set(service, reads);
+				environments.push(reads);
 			}
-
-			const sorted = Array.from(envVars).sort();
-			if (!markOptional || optionalVars.size === 0) return sorted;
-			return sorted.map((v) => (optionalVars.has(v) ? `${v}?` : v));
+			return mergeEnvironmentReads(...environments);
 		} catch (error) {
 			this.logger.error(
 				{ err: error },
 				'Error determining environment variables for construct',
 			);
 
-			return [];
+			return {};
 		}
 	}
 }

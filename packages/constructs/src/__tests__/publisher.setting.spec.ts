@@ -85,7 +85,7 @@ describe('event topic combinations', () => {
 				})
 				.handle(async () => ({ id: '123' }));
 
-			expect(await endpoint.getEnvironment()).toContain(
+			expect(Object.keys(await endpoint.getEnvironment())).toContain(
 				'TESTS_PUBLISHER_CONNECTION_STRING',
 			);
 		});

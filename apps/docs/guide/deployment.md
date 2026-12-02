@@ -263,12 +263,12 @@ That difference is worth knowing when a variable goes missing: a construct's key
 is a fact in the manifest, while a sniffed key is an observation, and an
 observation can be wrong if the service throws before it reads.
 
-### Detection Strategy (Priority Order)
+Sniffing loads the app's environment config, entry file, routes, or environment
+parser. Routes report their reads through `getEnvironment()`. Frontend apps
+can specify client and server config files to sniff.
 
-1. **Explicit `requiredEnv`** - Direct list in app config takes priority
-2. **Entry-based apps** - Imports entry file to capture `envParser.parse()` calls
-3. **Route-based apps** - Calls `getEnvironment()` on endpoint constructs
-4. **Frontend apps** - Returns empty array (no server secrets)
+The result is an `Environment` record keyed by variable name. A variable has
+`required: false` when every read uses an optional schema or a default.
 
 ### How It Works
 
@@ -283,7 +283,7 @@ const config = new EnvironmentParser(process.env)
   }))
   .parse();
 
-// Sniffer detects: ['DATABASE_URL', 'PORT']
+// The sniffer records DATABASE_URL and PORT as required reads.
 ```
 
 ### Auto-Supported Variables

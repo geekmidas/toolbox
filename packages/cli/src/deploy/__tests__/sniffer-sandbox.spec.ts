@@ -83,7 +83,7 @@ describe('sniffing in a sandbox', () => {
 			root,
 		);
 
-		expect(result.requiredEnvVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(seen()).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
 		expect(seen()).not.toHaveProperty('DOKPLOY_API_TOKEN');
 		expect(Object.values(seen()).join('\n')).not.toContain('from-the-deploy');
@@ -100,7 +100,7 @@ export default (parser) =>
 
 		const result = await _sniffEnvParser('./env.ts', 'apps/api', root);
 
-		expect(result.envVars).toEqual(['DATABASE_URL']);
+		expect(Object.keys(result.environment)).toEqual(['DATABASE_URL']);
 		expect(seen()).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
 		// Not this process, which the test runner marks: it was imported here,
 		// with everything the deploy held, before.
@@ -126,7 +126,7 @@ await new Promise(() => {});`,
 		);
 
 		expect(Date.now() - started).toBeLessThan(10_000);
-		expect(result.requiredEnvVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		const pid = Number(readFileSync(join(appDir(), 'pid'), 'utf8'));
 		expect(isRunning(pid)).toBe(false);
 	});
@@ -185,7 +185,7 @@ await new Promise(() => {});`,
 				{ logWarnings: false },
 			);
 
-			expect(result.requiredEnvVars).toEqual([]);
+			expect(Object.keys(result.environment)).toEqual([]);
 			expect(existsSync(join(outside, 'seen.json'))).toBe(false);
 		} finally {
 			rmSync(outside, { recursive: true, force: true });

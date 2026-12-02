@@ -115,9 +115,7 @@ export class SubscriberGenerator extends ConstructGenerator<
 				...(construct.inboxName ? { inbox: construct.inboxName } : {}),
 				timeout: construct.timeout,
 				memorySize: construct.memorySize,
-				environment: await construct.getEnvironment({
-					markOptional: context.markOptional,
-				}),
+				environment: await construct.getEnvironment(),
 				dependencies: construct.constructs,
 			});
 

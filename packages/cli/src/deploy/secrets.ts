@@ -37,12 +37,12 @@ export function filterSecretsForApp(
 	const found: string[] = [];
 	const missing: string[] = [];
 
-	// Filter to only required env vars
-	for (const key of sniffedEnv.requiredEnvVars) {
-		if (key in allSecrets) {
+	// Include all supplied reads and report only missing required reads
+	for (const { name: key, required } of Object.values(sniffedEnv.environment)) {
+		if (Object.hasOwn(allSecrets, key)) {
 			filtered[key] = allSecrets[key]!;
 			found.push(key);
-		} else {
+		} else if (required) {
 			missing.push(key);
 		}
 	}
@@ -123,7 +123,7 @@ export function prepareSecretsForAllApps(
 
 	for (const [appName, sniffedEnv] of sniffedApps) {
 		// Only prepare secrets for apps that have required env vars
-		if (sniffedEnv.requiredEnvVars.length > 0) {
+		if (Object.keys(sniffedEnv.environment).length > 0) {
 			const encrypted = prepareSecretsForApp(forApp(appName), sniffedEnv);
 			results.set(appName, encrypted);
 		}
@@ -162,7 +162,7 @@ export function generateSecretsReport(
 		[];
 
 	for (const [appName, sniffedEnv] of sniffedApps) {
-		if (sniffedEnv.requiredEnvVars.length === 0) {
+		if (Object.keys(sniffedEnv.environment).length === 0) {
 			appsWithoutSecrets.push(appName);
 			continue;
 		}

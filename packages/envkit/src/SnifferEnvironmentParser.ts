@@ -25,15 +25,17 @@ import {
  * ```
  */
 export class SnifferEnvironmentParser<_T extends EmptyObject = EmptyObject> {
-	private readonly accessedVars: Set<string> = new Set();
-	private readonly optionalVars: Set<string> = new Set();
+	private readonly reads = new Map<string, { optional: boolean }[]>();
 
 	/**
 	 * Wraps a Zod schema to always return mock values.
 	 * This ensures .parse() and .safeParse() never fail.
 	 * Also detects when .optional() or .default() is called to track optional vars.
 	 */
-	private wrapSchema = (schema: z.ZodType, name: string): z.ZodType => {
+	private wrapSchema = (
+		schema: z.ZodType,
+		read: { optional: boolean },
+	): z.ZodType => {
 		return new Proxy(schema, {
 			get: (target, prop) => {
 				if (prop === 'parse') {
@@ -47,17 +49,14 @@ export class SnifferEnvironmentParser<_T extends EmptyObject = EmptyObject> {
 					});
 				}
 
-				// Detect .optional() or .default() — mark the variable as optional
-				if (prop === 'optional' || prop === 'default') {
-					this.optionalVars.add(name);
-				}
-
 				const originalProp = target[prop as keyof typeof target];
 				if (typeof originalProp === 'function') {
 					return (...args: any[]) => {
 						const result = originalProp.apply(target, args);
 						if (result && typeof result === 'object' && 'parse' in result) {
-							return this.wrapSchema(result, name);
+							if (prop === 'optional' || prop === 'default')
+								read.optional = true;
+							return this.wrapSchema(result, read);
 						}
 						return result;
 					};
@@ -98,7 +97,10 @@ export class SnifferEnvironmentParser<_T extends EmptyObject = EmptyObject> {
 	 * Creates a proxied Zod getter that tracks environment variable access.
 	 */
 	private getZodGetter = (name: string) => {
-		this.accessedVars.add(name);
+		const read = { optional: false };
+		const reads = this.reads.get(name);
+		if (reads) reads.push(read);
+		else this.reads.set(name, [read]);
 
 		return new Proxy(
 			{ ...z },
@@ -110,7 +112,7 @@ export class SnifferEnvironmentParser<_T extends EmptyObject = EmptyObject> {
 					if (typeof value === 'function') {
 						return (...args: any[]) => {
 							const schema = value(...args);
-							return this.wrapSchema(schema, name);
+							return this.wrapSchema(schema, read);
 						};
 					}
 
@@ -122,7 +124,7 @@ export class SnifferEnvironmentParser<_T extends EmptyObject = EmptyObject> {
 								if (typeof nestedValue === 'function') {
 									return (...args: any[]) => {
 										const schema = nestedValue(...args);
-										return this.wrapSchema(schema, name);
+										return this.wrapSchema(schema, read);
 									};
 								}
 								return nestedValue;
@@ -143,29 +145,19 @@ export class SnifferEnvironmentParser<_T extends EmptyObject = EmptyObject> {
 		builder: (get: EnvFetcher) => TReturn,
 	): ConfigParser<TReturn> {
 		const config = builder(this.getZodGetter);
-		return new SnifferConfigParser(config, this.accessedVars);
+		return new SnifferConfigParser(config, new Set(this.reads.keys()));
 	}
 
-	/**
-	 * Returns all environment variable names that were accessed.
-	 *
-	 * @param opts.markOptional - When true, optional variables (those accessed
-	 *   via `.optional()` or `.default()`) are suffixed with `?` (e.g. `PORT?`).
-	 */
-	getEnvironmentVariables(opts?: { markOptional?: boolean }): string[] {
-		const vars = Array.from(this.accessedVars).sort();
-		if (!opts?.markOptional) return vars;
-		return vars.map((name) =>
-			this.optionalVars.has(name) ? `${name}?` : name,
-		);
+	/** All environment variable names accessed during sniffing. */
+	getEnvironmentVariables(): string[] {
+		return [...this.reads.keys()].sort();
 	}
 
-	/**
-	 * Returns all environment variable names that were accessed via
-	 * `.optional()` or `.default()` — i.e. variables that are not required.
-	 */
+	/** Variables for which every recorded read is optional. */
 	getOptionalVariables(): string[] {
-		return Array.from(this.optionalVars).sort();
+		return this.getEnvironmentVariables().filter((name) =>
+			this.reads.get(name)?.every((read) => read.optional),
+		);
 	}
 }
 

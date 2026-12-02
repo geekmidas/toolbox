@@ -28,3 +28,48 @@ export type EnvironmentVariable = Common &
 	);
 
 export type Environment = Record<string, EnvironmentVariable>;
+
+/** Record discovered reads before discovery joins them to their providers. */
+export function environmentReads(
+	names: Iterable<string>,
+	optional: Iterable<string> = [],
+	isPublic = false,
+): Environment {
+	const optionalNames = new Set(optional);
+	return Object.fromEntries(
+		[...new Set(names)].sort().map((name) => [
+			name,
+			{
+				name,
+				required: !optionalNames.has(name),
+				public: isPublic,
+				source: 'drawn',
+			},
+		]),
+	);
+}
+
+/** Merge reads of one process, retaining the strictest requirement. */
+export function mergeEnvironmentReads(
+	...environments: Environment[]
+): Environment {
+	const reads = new Map<string, EnvironmentVariable>();
+	for (const environment of environments) {
+		for (const read of Object.values(environment)) {
+			const prior = reads.get(read.name);
+			reads.set(
+				read.name,
+				prior
+					? {
+							...prior,
+							required: prior.required || read.required,
+							public: prior.public || read.public,
+						}
+					: read,
+			);
+		}
+	}
+	return Object.fromEntries(
+		[...reads].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+	);
+}

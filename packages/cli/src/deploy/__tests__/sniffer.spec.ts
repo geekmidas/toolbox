@@ -1,5 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { environmentReads } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import type { NormalizedAppConfig } from '../../workspace/types';
 import {
@@ -37,7 +38,7 @@ describe('sniffAppEnvironment', () => {
 			const result = await sniffAppEnvironment(app, 'web', workspacePath);
 
 			expect(result.appName).toBe('web');
-			expect(result.requiredEnvVars).toEqual([]);
+			expect(Object.keys(result.environment)).toEqual([]);
 		});
 
 		it('should return NEXT_PUBLIC_{DEP}_URL for frontend dependencies', async () => {
@@ -49,12 +50,12 @@ describe('sniffAppEnvironment', () => {
 			const result = await sniffAppEnvironment(app, 'web', workspacePath);
 
 			expect(result.appName).toBe('web');
-			expect(result.requiredEnvVars).toContain('NEXT_PUBLIC_API_URL');
-			expect(result.requiredEnvVars).toContain('NEXT_PUBLIC_AUTH_URL');
-			expect(result.requiredEnvVars).toHaveLength(2);
+			expect(Object.keys(result.environment)).toContain('NEXT_PUBLIC_API_URL');
+			expect(Object.keys(result.environment)).toContain('NEXT_PUBLIC_AUTH_URL');
+			expect(Object.keys(result.environment)).toHaveLength(2);
 		});
 
-		it('should generate uppercase dep names in NEXT_PUBLIC_{DEP}_URL', async () => {
+		it('uses the construct naming rule for frontend dependency keys', async () => {
 			const app = createApp({
 				type: 'web',
 				dependencies: ['payments-service', 'notification_api'],
@@ -62,10 +63,10 @@ describe('sniffAppEnvironment', () => {
 
 			const result = await sniffAppEnvironment(app, 'web', workspacePath);
 
-			expect(result.requiredEnvVars).toContain(
-				'NEXT_PUBLIC_PAYMENTS-SERVICE_URL',
+			expect(Object.keys(result.environment)).toContain(
+				'NEXT_PUBLIC_PAYMENTS_SERVICE_URL',
 			);
-			expect(result.requiredEnvVars).toContain(
+			expect(Object.keys(result.environment)).toContain(
 				'NEXT_PUBLIC_NOTIFICATION_API_URL',
 			);
 		});
@@ -83,9 +84,9 @@ describe('sniffAppEnvironment', () => {
 
 				const result = await sniffAppEnvironment(app, 'web', fixturesPath);
 
-				expect(result.requiredEnvVars).toContain('PORT');
-				expect(result.requiredEnvVars).toContain('DATABASE_URL');
-				expect(result.requiredEnvVars).toContain('REDIS_URL');
+				expect(Object.keys(result.environment)).toContain('PORT');
+				expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+				expect(Object.keys(result.environment)).toContain('REDIS_URL');
 			});
 
 			it('should sniff env vars from config.server path', async () => {
@@ -100,9 +101,9 @@ describe('sniffAppEnvironment', () => {
 
 				const result = await sniffAppEnvironment(app, 'web', fixturesPath);
 
-				expect(result.requiredEnvVars).toContain('PORT');
-				expect(result.requiredEnvVars).toContain('HOST');
-				expect(result.requiredEnvVars).toContain('DATABASE_URL');
+				expect(Object.keys(result.environment)).toContain('PORT');
+				expect(Object.keys(result.environment)).toContain('HOST');
+				expect(Object.keys(result.environment)).toContain('DATABASE_URL');
 			});
 
 			it('should combine vars from both config.client and config.server', async () => {
@@ -119,12 +120,14 @@ describe('sniffAppEnvironment', () => {
 				const result = await sniffAppEnvironment(app, 'web', fixturesPath);
 
 				// Dependency var
-				expect(result.requiredEnvVars).toContain('NEXT_PUBLIC_API_URL');
+				expect(Object.keys(result.environment)).toContain(
+					'NEXT_PUBLIC_API_URL',
+				);
 				// From simple-entry.ts
-				expect(result.requiredEnvVars).toContain('REDIS_URL');
+				expect(Object.keys(result.environment)).toContain('REDIS_URL');
 				// From nested-config-entry.ts
-				expect(result.requiredEnvVars).toContain('HOST');
-				expect(result.requiredEnvVars).toContain('BETTER_AUTH_SECRET');
+				expect(Object.keys(result.environment)).toContain('HOST');
+				expect(Object.keys(result.environment)).toContain('BETTER_AUTH_SECRET');
 			});
 
 			it('should deduplicate vars from both config files', async () => {
@@ -141,10 +144,10 @@ describe('sniffAppEnvironment', () => {
 				const result = await sniffAppEnvironment(app, 'web', fixturesPath);
 
 				// Both files have PORT and DATABASE_URL, should only appear once
-				const portCount = result.requiredEnvVars.filter(
+				const portCount = Object.keys(result.environment).filter(
 					(v) => v === 'PORT',
 				).length;
-				const dbUrlCount = result.requiredEnvVars.filter(
+				const dbUrlCount = Object.keys(result.environment).filter(
 					(v) => v === 'DATABASE_URL',
 				).length;
 
@@ -166,7 +169,7 @@ describe('sniffAppEnvironment', () => {
 				logWarnings: false,
 			});
 
-			expect(result.requiredEnvVars).toEqual([]);
+			expect(Object.keys(result.environment)).toEqual([]);
 		});
 
 		it('should gracefully handle errors without failing the build', async () => {
@@ -180,7 +183,7 @@ describe('sniffAppEnvironment', () => {
 			});
 
 			expect(result.appName).toBe('api');
-			expect(result.requiredEnvVars).toEqual([]);
+			expect(Object.keys(result.environment)).toEqual([]);
 		});
 	});
 
@@ -192,13 +195,15 @@ describe('sniffAppEnvironment', () => {
 
 			const result = await sniffAppEnvironment(app, 'api', workspacePath);
 
-			expect(result.requiredEnvVars).toEqual([]);
-			expect(result.optionalEnvVars).toEqual([]);
+			expect(Object.keys(result.environment)).toEqual([]);
+			expect(
+				Object.values(result.environment).every((read) => read.required),
+			).toBe(true);
 		});
 	});
 
-	describe('markOptional option', () => {
-		it('returns optionalEnvVars populated from envParser with optional/default vars', async () => {
+	describe('required environment reads', () => {
+		it('records optional and defaulted reads from an env parser', async () => {
 			const app = createApp({
 				path: envParserFixturesPath,
 				envParser: './optional-env-parser#envParser',
@@ -213,75 +218,20 @@ describe('sniffAppEnvironment', () => {
 				},
 			);
 
-			// All vars present regardless of markOptional
-			expect(result.requiredEnvVars).toContain('DATABASE_URL');
-			expect(result.requiredEnvVars).toContain('API_KEY');
-			expect(result.requiredEnvVars).toContain('LOG_LEVEL');
-			expect(result.requiredEnvVars).toContain('PORT');
-			expect(result.requiredEnvVars).toContain('TIMEOUT');
+			expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+			expect(Object.keys(result.environment)).toContain('API_KEY');
+			expect(Object.keys(result.environment)).toContain('LOG_LEVEL');
+			expect(Object.keys(result.environment)).toContain('PORT');
+			expect(Object.keys(result.environment)).toContain('TIMEOUT');
 
-			// Optional vars populated (no ? suffix since markOptional not set)
-			expect(result.optionalEnvVars).toContain('LOG_LEVEL');
-			expect(result.optionalEnvVars).toContain('PORT');
-			expect(result.optionalEnvVars).toContain('TIMEOUT');
-			expect(result.optionalEnvVars).not.toContain('DATABASE_URL');
-			expect(result.optionalEnvVars).not.toContain('API_KEY');
+			expect(result.environment.LOG_LEVEL?.required).toBe(false);
+			expect(result.environment.PORT?.required).toBe(false);
+			expect(result.environment.TIMEOUT?.required).toBe(false);
+			expect(result.environment.DATABASE_URL?.required).toBe(true);
+			expect(result.environment.API_KEY?.required).toBe(true);
 		});
 
-		it('suffixes optional vars with ? in requiredEnvVars when markOptional is true', async () => {
-			const app = createApp({
-				path: envParserFixturesPath,
-				envParser: './optional-env-parser#envParser',
-			});
-
-			const result = await sniffAppEnvironment(
-				app,
-				'api',
-				envParserFixturesPath,
-				{
-					logWarnings: false,
-					markOptional: true,
-				},
-			);
-
-			// Required vars unchanged
-			expect(result.requiredEnvVars).toContain('DATABASE_URL');
-			expect(result.requiredEnvVars).toContain('API_KEY');
-
-			// Optional vars suffixed with ?
-			expect(result.requiredEnvVars).toContain('LOG_LEVEL?');
-			expect(result.requiredEnvVars).toContain('PORT?');
-			expect(result.requiredEnvVars).toContain('TIMEOUT?');
-
-			// Plain names not present for optional vars
-			expect(result.requiredEnvVars).not.toContain('LOG_LEVEL');
-			expect(result.requiredEnvVars).not.toContain('PORT');
-			expect(result.requiredEnvVars).not.toContain('TIMEOUT');
-		});
-
-		it('does not add ? suffix when markOptional is false (default)', async () => {
-			const app = createApp({
-				path: envParserFixturesPath,
-				envParser: './optional-env-parser#envParser',
-			});
-
-			const result = await sniffAppEnvironment(
-				app,
-				'api',
-				envParserFixturesPath,
-				{
-					logWarnings: false,
-					markOptional: false,
-				},
-			);
-
-			// No ? suffixes regardless of optionality
-			for (const v of result.requiredEnvVars) {
-				expect(v).not.toMatch(/\?$/);
-			}
-		});
-
-		it('returns empty optionalEnvVars for apps with no optional vars', async () => {
+		it('marks every read required when the parser has no optional vars', async () => {
 			const app = createApp({
 				path: envParserFixturesPath,
 				envParser: './valid-env-parser#envParser',
@@ -293,18 +243,15 @@ describe('sniffAppEnvironment', () => {
 				envParserFixturesPath,
 				{
 					logWarnings: false,
-					markOptional: true,
 				},
 			);
 
-			expect(result.optionalEnvVars).toEqual([]);
-			// No ? suffixes when nothing is optional
-			for (const v of result.requiredEnvVars) {
-				expect(v).not.toMatch(/\?$/);
-			}
+			expect(
+				Object.values(result.environment).every((read) => read.required),
+			).toBe(true);
 		});
 
-		it('returns empty optionalEnvVars for frontend apps', async () => {
+		it('marks frontend dependency reads required', async () => {
 			const app = createApp({
 				type: 'web',
 				dependencies: ['api'],
@@ -312,7 +259,9 @@ describe('sniffAppEnvironment', () => {
 
 			const result = await sniffAppEnvironment(app, 'web', workspacePath);
 
-			expect(result.optionalEnvVars).toEqual([]);
+			expect(
+				Object.values(result.environment).every((read) => read.required),
+			).toBe(true);
 		});
 	});
 });
@@ -353,20 +302,21 @@ describe('sniffAllApps', () => {
 
 		expect(results.get('api')).toEqual({
 			appName: 'api',
-			requiredEnvVars: [],
-			optionalEnvVars: [],
+			environment: {},
 		});
 
 		expect(results.get('auth')).toEqual({
 			appName: 'auth',
-			requiredEnvVars: [],
-			optionalEnvVars: [],
+			environment: {},
 		});
 
 		expect(results.get('web')).toEqual({
 			appName: 'web',
-			requiredEnvVars: ['NEXT_PUBLIC_API_URL', 'NEXT_PUBLIC_AUTH_URL'],
-			optionalEnvVars: [],
+			environment: environmentReads(
+				['NEXT_PUBLIC_API_URL', 'NEXT_PUBLIC_AUTH_URL'],
+				[],
+				true,
+			),
 		});
 	});
 
@@ -396,7 +346,7 @@ describe('sniffAllApps', () => {
 		});
 
 		expect(results.size).toBe(1);
-		expect(results.get('api')?.requiredEnvVars).toEqual([]);
+		expect(Object.keys(results.get('api')?.environment ?? {})).toEqual([]);
 	});
 });
 
@@ -419,7 +369,7 @@ describe('fire-and-forget handling', () => {
 
 		// Should return gracefully without throwing
 		expect(result.appName).toBe('api');
-		expect(Array.isArray(result.requiredEnvVars)).toBe(true);
+		expect(Array.isArray(Object.keys(result.environment))).toBe(true);
 	});
 });
 
@@ -434,10 +384,10 @@ describe('entry app sniffing via subprocess', () => {
 			fixturesPath,
 		);
 
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('REDIS_URL');
-		expect(result.envVars).toHaveLength(3);
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('REDIS_URL');
+		expect(Object.keys(result.environment)).toHaveLength(3);
 	});
 
 	it('should sniff environment variables from nested config entry app', async () => {
@@ -448,14 +398,16 @@ describe('entry app sniffing via subprocess', () => {
 		);
 
 		// Should capture all nested env vars
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('HOST');
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('DB_POOL_SIZE');
-		expect(result.envVars).toContain('BETTER_AUTH_SECRET');
-		expect(result.envVars).toContain('BETTER_AUTH_URL');
-		expect(result.envVars).toContain('BETTER_AUTH_TRUSTED_ORIGINS');
-		expect(result.envVars).toHaveLength(7);
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('HOST');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('DB_POOL_SIZE');
+		expect(Object.keys(result.environment)).toContain('BETTER_AUTH_SECRET');
+		expect(Object.keys(result.environment)).toContain('BETTER_AUTH_URL');
+		expect(Object.keys(result.environment)).toContain(
+			'BETTER_AUTH_TRUSTED_ORIGINS',
+		);
+		expect(Object.keys(result.environment)).toHaveLength(7);
 	});
 
 	it('should capture env vars even when entry throws', async () => {
@@ -466,9 +418,9 @@ describe('entry app sniffing via subprocess', () => {
 		);
 
 		// Should still capture env vars accessed before the throw
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('API_KEY');
-		expect(result.envVars).toHaveLength(2);
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('API_KEY');
+		expect(Object.keys(result.environment)).toHaveLength(2);
 
 		// Should report the error
 		expect(result.error).toBeDefined();
@@ -482,7 +434,7 @@ describe('entry app sniffing via subprocess', () => {
 			fixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(result.error).toBeUndefined();
 	});
 
@@ -493,9 +445,9 @@ describe('entry app sniffing via subprocess', () => {
 			fixturesPath,
 		);
 
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toHaveLength(2);
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toHaveLength(2);
 	});
 
 	it('should return error for non-existent entry file', async () => {
@@ -505,7 +457,7 @@ describe('entry app sniffing via subprocess', () => {
 			fixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(result.error).toBeDefined();
 	});
 });
@@ -526,9 +478,9 @@ describe('sniffAppEnvironment with entry apps', () => {
 		const result = await sniffAppEnvironment(app, 'api', fixturesPath);
 
 		expect(result.appName).toBe('api');
-		expect(result.requiredEnvVars).toContain('PORT');
-		expect(result.requiredEnvVars).toContain('DATABASE_URL');
-		expect(result.requiredEnvVars).toContain('REDIS_URL');
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('REDIS_URL');
 	});
 
 	it('should handle entry app that throws and still return captured env vars', async () => {
@@ -546,8 +498,8 @@ describe('sniffAppEnvironment with entry apps', () => {
 		});
 
 		expect(result.appName).toBe('api');
-		expect(result.requiredEnvVars).toContain('PORT');
-		expect(result.requiredEnvVars).toContain('API_KEY');
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('API_KEY');
 	});
 });
 
@@ -562,10 +514,10 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 			envParserFixturesPath,
 		);
 
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('DB_POOL_SIZE');
-		expect(result.envVars).toHaveLength(3);
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('DB_POOL_SIZE');
+		expect(Object.keys(result.environment)).toHaveLength(3);
 	});
 
 	it('should sniff environment variables from default export', async () => {
@@ -576,9 +528,9 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 			envParserFixturesPath,
 		);
 
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('DB_POOL_SIZE');
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('DB_POOL_SIZE');
 	});
 
 	it('should return empty when export is not a function', async () => {
@@ -588,7 +540,7 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 			envParserFixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 	});
 
 	it('should handle non-function default export', async () => {
@@ -598,7 +550,7 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 			envParserFixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 	});
 
 	it('should return empty when module path is empty', async () => {
@@ -608,7 +560,7 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 			envParserFixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(result.unhandledRejections).toEqual([]);
 	});
 
@@ -620,8 +572,8 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 		);
 
 		// Should still capture env vars accessed before the throw
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('API_KEY');
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('API_KEY');
 	});
 
 	it('should return empty when module does not exist', async () => {
@@ -631,7 +583,7 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 			envParserFixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 	});
 
 	it('should call parse() on returned config and capture env vars', async () => {
@@ -643,10 +595,10 @@ describe('envParser sniffing via _sniffEnvParser', () => {
 		);
 
 		// Should capture env vars even though parse() fails due to missing values
-		expect(result.envVars).toContain('PORT');
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('API_KEY');
-		expect(result.envVars).toHaveLength(3);
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('API_KEY');
+		expect(Object.keys(result.environment)).toHaveLength(3);
 	});
 });
 
@@ -664,9 +616,9 @@ describe('sniffAppEnvironment with envParser apps', () => {
 		const result = await sniffAppEnvironment(app, 'api', envParserFixturesPath);
 
 		expect(result.appName).toBe('api');
-		expect(result.requiredEnvVars).toContain('PORT');
-		expect(result.requiredEnvVars).toContain('DATABASE_URL');
-		expect(result.requiredEnvVars).toContain('DB_POOL_SIZE');
+		expect(Object.keys(result.environment)).toContain('PORT');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('DB_POOL_SIZE');
 	});
 
 	it('should handle envParser that exports non-function gracefully', async () => {
@@ -687,7 +639,7 @@ describe('sniffAppEnvironment with envParser apps', () => {
 		);
 
 		expect(result.appName).toBe('api');
-		expect(result.requiredEnvVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 	});
 });
 
@@ -702,7 +654,7 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 			routeAppsFixturesPath,
 		);
 
-		expect(result.envVars).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
 		// DB_POOL_SIZE is optional, may or may not be captured
 		expect(result.error).toBeUndefined();
 	});
@@ -714,9 +666,9 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 			routeAppsFixturesPath,
 		);
 
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('AUTH_SECRET');
-		expect(result.envVars).toContain('AUTH_URL');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('AUTH_SECRET');
+		expect(Object.keys(result.environment)).toContain('AUTH_URL');
 		expect(result.error).toBeUndefined();
 	});
 
@@ -727,7 +679,7 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 			routeAppsFixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(result.error).toBeUndefined();
 	});
 
@@ -739,9 +691,9 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 		);
 
 		// Should capture env vars from all endpoints
-		expect(result.envVars).toContain('DATABASE_URL');
-		expect(result.envVars).toContain('AUTH_SECRET');
-		expect(result.envVars).toContain('AUTH_URL');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('AUTH_SECRET');
+		expect(Object.keys(result.environment)).toContain('AUTH_URL');
 		expect(result.error).toBeUndefined();
 	});
 
@@ -752,7 +704,7 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 			routeAppsFixturesPath,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(result.error).toBeUndefined();
 	});
 
@@ -763,7 +715,7 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 			routeAppsFixturesPath,
 		);
 
-		expect(result.envVars).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
 		expect(result.error).toBeUndefined();
 	});
 
@@ -775,7 +727,7 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 		);
 
 		// DATABASE_URL is used by both endpoints, should only appear once
-		const databaseUrlCount = result.envVars.filter(
+		const databaseUrlCount = Object.keys(result.environment).filter(
 			(v) => v === 'DATABASE_URL',
 		).length;
 		expect(databaseUrlCount).toBe(1);
@@ -788,8 +740,8 @@ describe('route files sniffing via _sniffRouteFiles', () => {
 			routeAppsFixturesPath,
 		);
 
-		const sorted = [...result.envVars].sort();
-		expect(result.envVars).toEqual(sorted);
+		const sorted = [...Object.keys(result.environment)].sort();
+		expect(Object.keys(result.environment)).toEqual(sorted);
 	});
 });
 
@@ -810,9 +762,9 @@ describe('sniffAppEnvironment with route-based apps', () => {
 		const result = await sniffAppEnvironment(app, 'api', routeAppsFixturesPath);
 
 		expect(result.appName).toBe('api');
-		expect(result.requiredEnvVars).toContain('DATABASE_URL');
-		expect(result.requiredEnvVars).toContain('AUTH_SECRET');
-		expect(result.requiredEnvVars).toContain('AUTH_URL');
+		expect(Object.keys(result.environment)).toContain('DATABASE_URL');
+		expect(Object.keys(result.environment)).toContain('AUTH_SECRET');
+		expect(Object.keys(result.environment)).toContain('AUTH_URL');
 	});
 
 	it('should handle route pattern that matches no files', async () => {
@@ -833,6 +785,6 @@ describe('sniffAppEnvironment with route-based apps', () => {
 		);
 
 		expect(result.appName).toBe('api');
-		expect(result.requiredEnvVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 	});
 });

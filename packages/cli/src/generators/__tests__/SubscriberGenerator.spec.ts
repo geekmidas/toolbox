@@ -576,7 +576,7 @@ describe('SubscriberGenerator', () => {
 			const [info] = await generator.build(context, [construct], outputDir, {
 				target: 'aws',
 			});
-			expect(info?.environment).toContain('ORDERS_URL');
+			expect(info?.environment?.ORDERS_URL?.required).toBe(true);
 			expect(info?.dependencies).toEqual(['Orders']);
 		});
 

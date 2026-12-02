@@ -1,3 +1,4 @@
+import { environmentReads } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import type { StageSecrets } from '../../secrets/types';
 import {
@@ -28,7 +29,7 @@ describe('filterSecretsForApp', () => {
 		const secrets = createStageSecrets({ API_KEY: 'secret123' });
 		const sniffed: SniffedEnvironment = {
 			appName: 'api',
-			requiredEnvVars: ['DATABASE_URL', 'API_KEY'],
+			environment: environmentReads(['DATABASE_URL', 'API_KEY']),
 		};
 
 		const result = filterSecretsForApp(secrets, sniffed);
@@ -46,7 +47,11 @@ describe('filterSecretsForApp', () => {
 		const secrets = createStageSecrets();
 		const sniffed: SniffedEnvironment = {
 			appName: 'api',
-			requiredEnvVars: ['DATABASE_URL', 'STRIPE_KEY', 'JWT_SECRET'],
+			environment: environmentReads([
+				'DATABASE_URL',
+				'STRIPE_KEY',
+				'JWT_SECRET',
+			]),
 		};
 
 		const result = filterSecretsForApp(secrets, sniffed);
@@ -59,7 +64,7 @@ describe('filterSecretsForApp', () => {
 		const secrets = createStageSecrets({ API_KEY: 'secret' });
 		const sniffed: SniffedEnvironment = {
 			appName: 'web',
-			requiredEnvVars: [],
+			environment: environmentReads([]),
 		};
 
 		const result = filterSecretsForApp(secrets, sniffed);
@@ -88,7 +93,7 @@ describe('filterSecretsForApp', () => {
 		};
 		const sniffed: SniffedEnvironment = {
 			appName: 'api',
-			requiredEnvVars: ['DATABASE_URL', 'POSTGRES_PASSWORD'],
+			environment: environmentReads(['DATABASE_URL', 'POSTGRES_PASSWORD']),
 		};
 
 		const result = filterSecretsForApp(secrets, sniffed);
@@ -161,7 +166,7 @@ describe('prepareSecretsForApp', () => {
 		};
 		const sniffed: SniffedEnvironment = {
 			appName: 'api',
-			requiredEnvVars: ['DATABASE_URL', 'API_KEY'],
+			environment: environmentReads(['DATABASE_URL', 'API_KEY']),
 		};
 
 		const result = prepareSecretsForApp(secrets, sniffed);
@@ -189,13 +194,16 @@ describe('prepareSecretsForAllApps', () => {
 		const sniffedApps = new Map<string, SniffedEnvironment>([
 			[
 				'api',
-				{ appName: 'api', requiredEnvVars: ['DATABASE_URL', 'REDIS_URL'] },
+				{
+					appName: 'api',
+					environment: environmentReads(['DATABASE_URL', 'REDIS_URL']),
+				},
 			],
 			[
 				'auth',
 				{
 					appName: 'auth',
-					requiredEnvVars: ['DATABASE_URL', 'BETTER_AUTH_SECRET'],
+					environment: environmentReads(['DATABASE_URL', 'BETTER_AUTH_SECRET']),
 				},
 			],
 		]);
@@ -209,8 +217,11 @@ describe('prepareSecretsForAllApps', () => {
 
 	it('should skip apps with no required env vars', () => {
 		const sniffedApps = new Map<string, SniffedEnvironment>([
-			['api', { appName: 'api', requiredEnvVars: ['DATABASE_URL'] }],
-			['web', { appName: 'web', requiredEnvVars: [] }], // Frontend - no secrets
+			[
+				'api',
+				{ appName: 'api', environment: environmentReads(['DATABASE_URL']) },
+			],
+			['web', { appName: 'web', environment: environmentReads([]) }], // Frontend - no secrets
 		]);
 
 		const results = prepareSecretsForAllApps(secrets, sniffedApps);
@@ -222,8 +233,14 @@ describe('prepareSecretsForAllApps', () => {
 
 	it('should generate unique master keys per app', () => {
 		const sniffedApps = new Map<string, SniffedEnvironment>([
-			['api', { appName: 'api', requiredEnvVars: ['DATABASE_URL'] }],
-			['auth', { appName: 'auth', requiredEnvVars: ['DATABASE_URL'] }],
+			[
+				'api',
+				{ appName: 'api', environment: environmentReads(['DATABASE_URL']) },
+			],
+			[
+				'auth',
+				{ appName: 'auth', environment: environmentReads(['DATABASE_URL']) },
+			],
 		]);
 
 		const results = prepareSecretsForAllApps(secrets, sniffedApps);
@@ -236,8 +253,14 @@ describe('prepareSecretsForAllApps', () => {
 
 	it("encrypts each app's own view of the stage's secrets", () => {
 		const sniffedApps = new Map<string, SniffedEnvironment>([
-			['api', { appName: 'api', requiredEnvVars: ['MAPS_API_KEY'] }],
-			['jobs', { appName: 'jobs', requiredEnvVars: ['MAPS_API_KEY'] }],
+			[
+				'api',
+				{ appName: 'api', environment: environmentReads(['MAPS_API_KEY']) },
+			],
+			[
+				'jobs',
+				{ appName: 'jobs', environment: environmentReads(['MAPS_API_KEY']) },
+			],
 		]);
 		const own: Record<string, string> = { api: 'api-own', jobs: 'jobs-own' };
 
@@ -256,9 +279,15 @@ describe('prepareSecretsForAllApps', () => {
 describe('generateSecretsReport', () => {
 	it('should generate report for apps with and without secrets', () => {
 		const sniffedApps = new Map<string, SniffedEnvironment>([
-			['api', { appName: 'api', requiredEnvVars: ['DATABASE_URL'] }],
-			['auth', { appName: 'auth', requiredEnvVars: ['DATABASE_URL'] }],
-			['web', { appName: 'web', requiredEnvVars: [] }],
+			[
+				'api',
+				{ appName: 'api', environment: environmentReads(['DATABASE_URL']) },
+			],
+			[
+				'auth',
+				{ appName: 'auth', environment: environmentReads(['DATABASE_URL']) },
+			],
+			['web', { appName: 'web', environment: environmentReads([]) }],
 		]);
 
 		const encryptedApps = new Map([
@@ -296,7 +325,10 @@ describe('generateSecretsReport', () => {
 
 	it('should handle all apps having secrets', () => {
 		const sniffedApps = new Map<string, SniffedEnvironment>([
-			['api', { appName: 'api', requiredEnvVars: ['DATABASE_URL'] }],
+			[
+				'api',
+				{ appName: 'api', environment: environmentReads(['DATABASE_URL']) },
+			],
 		]);
 
 		const encryptedApps = new Map([

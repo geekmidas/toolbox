@@ -1090,7 +1090,7 @@ All constructs support automatic environment variable detection for build-time i
 
 ### Using `getEnvironment()`
 
-Every construct has an async `getEnvironment()` method that returns the environment variables required by its services:
+A handler’s async `getEnvironment()` method returns the environment variables its services read. The result is an `Environment` record keyed by variable name.
 
 ```typescript
 import { api } from '../constructs/api';
@@ -1104,9 +1104,9 @@ const endpoint = api
     // Implementation
   });
 
-// Detect required environment variables
-const envVars = await endpoint.getEnvironment();
-// Returns: ['DATABASE_URL', 'SESSIONS_URL'] (sorted alphabetically)
+const environment = await endpoint.getEnvironment();
+const databaseUrl = environment.DATABASE_URL;
+// { name: 'DATABASE_URL', required: true, public: false, source: 'drawn' }
 ```
 
 ### How It Works
@@ -1117,7 +1117,7 @@ The detection works by:
 2. Calling each service's `register()` method with the sniffer
 3. Tracking which environment variables are accessed via `get('VAR_NAME')`
 4. Collecting and deduplicating the variable names
-5. Returning a sorted array of variable names
+5. Recording whether each read is required. A required read takes precedence over optional reads of the same name.
 
 **Important**: Environment variables are tracked when `get('VAR_NAME')` is called, **before** `.parse()` validates the values. This means detection works even when actual environment values don't exist (build time).
 
@@ -1176,10 +1176,14 @@ The `@geekmidas/cli` automatically calls `getEnvironment()` during build to popu
       "path": "/users",
       "method": "GET",
       "handler": ".gkm/getUsers.handler",
-      "environment": [
-        "DATABASE_URL",
-        "DATABASE_PORT"
-      ]
+      "environment": {
+        "DATABASE_URL": {
+          "name": "DATABASE_URL",
+          "required": true,
+          "public": false,
+          "source": "drawn"
+        }
+      }
     }
   ]
 }
@@ -1218,7 +1222,7 @@ const endpoint = api
   });
 
 // Detects the keys of every construct it names
-const envVars = await endpoint.getEnvironment();
+const names = Object.keys(await endpoint.getEnvironment());
 // Returns: [
 //   'DATABASE_URL',
 //   'MAIL_FROM',

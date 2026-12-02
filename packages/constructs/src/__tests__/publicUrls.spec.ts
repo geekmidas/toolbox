@@ -49,7 +49,10 @@ describe('depending on a public URL', () => {
 
 		expect(cron.constructs).toEqual(['Web', 'Api']);
 		// What a deploy reads to hand the worker its keys.
-		expect(await cron.getEnvironment()).toEqual(['API_URL', 'WEB_URL']);
+		expect(Object.keys(await cron.getEnvironment())).toEqual([
+			'API_URL',
+			'WEB_URL',
+		]);
 	});
 
 	it('lets an endpoint depend on the site it builds links to', async () => {
@@ -62,6 +65,6 @@ describe('depending on a public URL', () => {
 			});
 
 		expect(endpoint.constructs).toEqual(['Web']);
-		expect(await endpoint.getEnvironment()).toEqual(['WEB_URL']);
+		expect(Object.keys(await endpoint.getEnvironment())).toEqual(['WEB_URL']);
 	});
 });

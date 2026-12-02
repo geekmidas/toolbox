@@ -388,25 +388,17 @@ describe('SnifferEnvironmentParser', () => {
 			expect(sniffer.getOptionalVariables()).not.toContain('DATABASE_URL');
 		});
 
-		it('getEnvironmentVariables({ markOptional: true }) suffixes optional vars with ?', () => {
+		it('keeps a name required if any read requires it', () => {
 			const sniffer = new SnifferEnvironmentParser();
-
 			sniffer.create((get) => ({
-				required: get('DATABASE_URL').string(),
-				apiKey: get('API_KEY').string(),
-				logLevel: get('LOG_LEVEL').string().optional(),
-				port: get('PORT').string().default('3000'),
+				required: get('PORT').string(),
+				optional: get('PORT').string().default('3000'),
 			}));
-
-			expect(sniffer.getEnvironmentVariables({ markOptional: true })).toEqual([
-				'API_KEY',
-				'DATABASE_URL',
-				'LOG_LEVEL?',
-				'PORT?',
-			]);
+			expect(sniffer.getEnvironmentVariables()).toEqual(['PORT']);
+			expect(sniffer.getOptionalVariables()).toEqual([]);
 		});
 
-		it('getEnvironmentVariables() without option returns plain names', () => {
+		it('lists both required and optional reads', () => {
 			const sniffer = new SnifferEnvironmentParser();
 
 			sniffer.create((get) => ({
@@ -415,20 +407,6 @@ describe('SnifferEnvironmentParser', () => {
 			}));
 
 			expect(sniffer.getEnvironmentVariables()).toEqual([
-				'DATABASE_URL',
-				'PORT',
-			]);
-		});
-
-		it('getEnvironmentVariables({ markOptional: false }) returns plain names', () => {
-			const sniffer = new SnifferEnvironmentParser();
-
-			sniffer.create((get) => ({
-				required: get('DATABASE_URL').string(),
-				optional: get('PORT').string().default('3000'),
-			}));
-
-			expect(sniffer.getEnvironmentVariables({ markOptional: false })).toEqual([
 				'DATABASE_URL',
 				'PORT',
 			]);
@@ -462,12 +440,6 @@ describe('SnifferEnvironmentParser', () => {
 			expect(sniffer.getOptionalVariables().sort()).toEqual([
 				'DB_POOL_SIZE',
 				'REDIS_URL',
-			]);
-			expect(sniffer.getEnvironmentVariables({ markOptional: true })).toEqual([
-				'CACHE_TTL',
-				'DATABASE_URL',
-				'DB_POOL_SIZE?',
-				'REDIS_URL?',
 			]);
 		});
 	});

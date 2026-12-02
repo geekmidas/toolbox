@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { SniffResult } from '@geekmidas/envkit/sniffer';
+import {
+	type Environment,
+	environmentReads,
+	mergeEnvironmentReads,
+	providedKeyFor,
+} from '@geekmidas/manifest';
 import { output } from '../output.js';
 import { LocalSandbox } from '../sandbox/local.js';
 import { activeSandbox, type Sandbox } from '../sandbox/sandbox.js';
@@ -54,25 +59,12 @@ function resolveSnifferFile(baseName: string): string {
 	return tsPath;
 }
 
-// Re-export SniffResult for consumers
-export type { SniffResult } from '@geekmidas/envkit/sniffer';
-
 /**
  * Result of sniffing an app's environment requirements.
  */
 export interface SniffedEnvironment {
 	appName: string;
-	/**
-	 * All required environment variable names.
-	 * When `SniffAppOptions.markOptional` is true, optional variables are
-	 * suffixed with `?` (e.g. `PORT?`).
-	 */
-	requiredEnvVars: string[];
-	/**
-	 * Subset of variables that are optional (accessed via `.optional()` or
-	 * `.default()`). Always populated regardless of `markOptional`.
-	 */
-	optionalEnvVars: string[];
+	environment: Environment;
 }
 
 /**
@@ -81,12 +73,6 @@ export interface SniffedEnvironment {
 export interface SniffAppOptions {
 	/** Whether to log warnings for errors encountered during sniffing. Defaults to true. */
 	logWarnings?: boolean;
-	/**
-	 * When true, optional variables (those with `.optional()` or `.default()`)
-	 * are suffixed with `?` in `requiredEnvVars` (e.g. `PORT?`).
-	 * Defaults to false.
-	 */
-	markOptional?: boolean;
 	/**
 	 * Where the app's code runs while it is sniffed. Defaults to the run's
 	 * own (`withSandbox`), else a {@link LocalSandbox} on the workspace —
@@ -141,34 +127,31 @@ async function runSniffer(
 	}
 }
 
-/** The worker's JSON answer: the last object on stdout naming `envVars`. */
-function snifferAnswer(stdout: string):
-	| {
-			envVars?: string[];
-			optionalEnvVars?: string[];
-			unhandledRejections?: string[];
-			warnings?: string[];
-			error?: string | null;
-	  }
-	| undefined {
-	try {
-		const jsonMatch = stdout.match(/\{[^{}]*"envVars"[^{}]*\}[^{]*$/);
-		return jsonMatch ? JSON.parse(jsonMatch[0]) : undefined;
-	} catch {
-		return undefined;
+interface SnifferAnswer {
+	environment: Environment;
+	unhandledRejections?: string[];
+	warnings?: string[];
+	error?: string | null;
+}
+
+/** The worker writes its structured answer on a single line after app output. */
+function snifferAnswer(stdout: string): SnifferAnswer | undefined {
+	for (const line of stdout.trimEnd().split('\n').reverse()) {
+		if (!line.startsWith('{"environment":')) continue;
+		try {
+			return JSON.parse(line);
+		} catch {
+			// A project's own log may have the same prefix.
+		}
 	}
+	return undefined;
 }
 
 /**
  * Get required environment variables for an app.
  *
- * Detection strategy (in order):
- * 1. Frontend apps: Returns empty (no server secrets)
- * 2. Apps with `requiredEnv`: Uses explicit list from config
- * 3. Entry apps: Imports entry file in subprocess to capture config.parse() calls
- * 4. Route-based apps: Loads route files and calls getEnvironment() on each construct
- * 5. Apps with `envParser` (no routes): Runs SnifferEnvironmentParser to detect usage
- * 6. Apps with neither: Returns empty
+ * Frontends read their config files. Server apps use their entry, routes, or
+ * environment parser, in that order.
  *
  * This function handles "fire and forget" async operations gracefully,
  * capturing errors and unhandled rejections without failing the build.
@@ -185,7 +168,7 @@ export async function sniffAppEnvironment(
 	workspacePath: string,
 	options: SniffAppOptions = {},
 ): Promise<SniffedEnvironment> {
-	const { logWarnings = true, markOptional = false } = options;
+	const { logWarnings = true } = options;
 	const run: SniffRun = {
 		...(options.sandbox ? { sandbox: options.sandbox } : {}),
 		...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
@@ -193,57 +176,42 @@ export async function sniffAppEnvironment(
 
 	// 1. Frontend apps - handle dependencies and config sniffing
 	if (app.type === 'web' || app.type === 'mobile') {
-		// Auto-generate {prefix}{DEP}_URL from dependencies, where prefix matches
-		// the framework's public-var convention (NEXT_PUBLIC_, VITE_, ...).
-		// For frameworks without a prefix (e.g. Remix), no dep var is required.
 		const publicPrefix = getPublicEnvPrefix(app.framework);
-		const depVars = publicPrefix
-			? (app.dependencies ?? []).map(
-					(dep) => `${publicPrefix}${dep.toUpperCase()}_URL`,
-				)
-			: [];
-
-		// If config specified, sniff by importing the file(s)
-		// The file calls .parse() at module load, which triggers sniffer to capture vars
-		if (app.config) {
-			const sniffedVars: string[] = [];
-			const sniffedOptional: string[] = [];
-
-			// Collect config paths to sniff
-			const configPaths: string[] = [];
-			if (app.config.client) configPaths.push(app.config.client);
-			if (app.config.server) configPaths.push(app.config.server);
-
-			// Sniff each config file
-			for (const configPath of configPaths) {
-				const result = await sniffEntryFile(
-					configPath,
-					app.path,
-					workspacePath,
-					run,
-				);
-
-				if (logWarnings && result.error) {
-					output.warn(
-						`[sniffer] ${appName}: Config file "${configPath}" threw error during sniffing (env vars still captured): ${result.error.message}`,
-					);
-				}
-
-				sniffedVars.push(...result.envVars);
-				sniffedOptional.push(...result.optionalEnvVars);
-			}
-
-			const optionalEnvVars = [...new Set(sniffedOptional)];
-			// Combine: dependency vars + sniffed vars (deduplicated)
-			const allVars = applyMarkOptional(
-				[...new Set([...depVars, ...sniffedVars])],
-				optionalEnvVars,
-				markOptional,
+		const dependencyReads = environmentReads(
+			publicPrefix
+				? (app.dependencies ?? []).map(
+						(dependency) =>
+							`${publicPrefix}${providedKeyFor(dependency, 'rest-api', 'url')}`,
+					)
+				: [],
+			[],
+			true,
+		);
+		const environments = [dependencyReads];
+		for (const side of ['client', 'server'] as const) {
+			const configPath = app.config?.[side];
+			if (!configPath) continue;
+			const result = await sniffEntryFile(
+				configPath,
+				app.path,
+				workspacePath,
+				run,
 			);
-			return { appName, requiredEnvVars: allVars, optionalEnvVars };
+			if (logWarnings && result.error) {
+				output.warn(
+					`[sniffer] ${appName}: Config file "${configPath}" threw error during sniffing (env vars still captured): ${result.error.message}`,
+				);
+			}
+			environments.push(
+				Object.fromEntries(
+					Object.entries(result.environment).map(([name, read]) => [
+						name,
+						{ ...read, public: side === 'client' },
+					]),
+				),
+			);
 		}
-
-		return { appName, requiredEnvVars: depVars, optionalEnvVars: [] };
+		return { appName, environment: mergeEnvironmentReads(...environments) };
 	}
 
 	// 2. Entry apps - import entry file in subprocess to trigger config.parse()
@@ -263,12 +231,7 @@ export async function sniffAppEnvironment(
 
 		return {
 			appName,
-			requiredEnvVars: applyMarkOptional(
-				result.envVars,
-				result.optionalEnvVars,
-				markOptional,
-			),
-			optionalEnvVars: result.optionalEnvVars,
+			environment: result.environment,
 		};
 	}
 
@@ -289,12 +252,7 @@ export async function sniffAppEnvironment(
 
 		return {
 			appName,
-			requiredEnvVars: applyMarkOptional(
-				result.envVars,
-				result.optionalEnvVars,
-				markOptional,
-			),
-			optionalEnvVars: result.optionalEnvVars,
+			environment: result.environment,
 		};
 	}
 
@@ -323,39 +281,19 @@ export async function sniffAppEnvironment(
 
 		return {
 			appName,
-			requiredEnvVars: applyMarkOptional(
-				result.envVars,
-				result.optionalEnvVars,
-				markOptional,
-			),
-			optionalEnvVars: result.optionalEnvVars,
+			environment: result.environment,
 		};
 	}
 
 	// No env detection method available
-	return { appName, requiredEnvVars: [], optionalEnvVars: [] };
-}
-
-/**
- * Apply the `?` suffix to optional variables in an env var list.
- * Only modifies the list when `markOptional` is true and there are optional vars.
- */
-function applyMarkOptional(
-	envVars: string[],
-	optionalEnvVars: string[],
-	markOptional: boolean,
-): string[] {
-	if (!markOptional || optionalEnvVars.length === 0) return envVars;
-	const optionalSet = new Set(optionalEnvVars);
-	return envVars.map((v) => (optionalSet.has(v) ? `${v}?` : v));
+	return { appName, environment: {} };
 }
 
 /**
  * Result from sniffing an entry file.
  */
 interface EntrySniffResult {
-	envVars: string[];
-	optionalEnvVars: string[];
+	environment: Environment;
 	error?: Error;
 }
 
@@ -397,22 +335,19 @@ async function sniffEntryFile(
 		resolve(workspacePath, appPath),
 		nodeWithTsx(workerPath, [fullEntryPath], [loaderPath]),
 	);
-	if ('error' in ran)
-		return { envVars: [], optionalEnvVars: [], error: ran.error };
+	if ('error' in ran) return { environment: {}, error: ran.error };
 
 	const answer = snifferAnswer(ran.stdout);
 	if (answer) {
 		return {
-			envVars: answer.envVars || [],
-			optionalEnvVars: answer.optionalEnvVars || [],
+			environment: answer.environment,
 			error: answer.error ? new Error(answer.error) : undefined,
 		};
 	}
 
 	// If we couldn't parse the output, return empty with error info
 	return {
-		envVars: [],
-		optionalEnvVars: [],
+		environment: {},
 		error: new Error(
 			`Failed to sniff entry file (exit code ${ran.code}): ${ran.stderr || ran.stdout || 'No output'}`,
 		),
@@ -447,8 +382,7 @@ async function sniffRouteFiles(
 	const pattern = routesArray[0];
 	if (!pattern) {
 		return {
-			envVars: [],
-			optionalEnvVars: [],
+			environment: {},
 			error: new Error('No route patterns provided'),
 		};
 	}
@@ -459,8 +393,7 @@ async function sniffRouteFiles(
 		fullAppPath,
 		nodeWithTsx(workerPath, [fullAppPath, pattern]),
 	);
-	if ('error' in ran)
-		return { envVars: [], optionalEnvVars: [], error: ran.error };
+	if ('error' in ran) return { environment: {}, error: ran.error };
 
 	// Log any stderr output (import errors, etc.)
 	if (ran.stderr) {
@@ -473,16 +406,14 @@ async function sniffRouteFiles(
 	const answer = snifferAnswer(ran.stdout);
 	if (answer) {
 		return {
-			envVars: answer.envVars || [],
-			optionalEnvVars: answer.optionalEnvVars || [],
+			environment: answer.environment,
 			error: answer.error ? new Error(answer.error) : undefined,
 		};
 	}
 
 	// If we couldn't parse the output, return empty with error info
 	return {
-		envVars: [],
-		optionalEnvVars: [],
+		environment: {},
 		error: new Error(
 			`Failed to sniff route files (exit code ${ran.code}): ${ran.stderr || ran.stdout || 'No output'}`,
 		),
@@ -501,18 +432,18 @@ async function sniffRouteFiles(
  * @param envParserPath - The envParser config (e.g., './src/config/env#envParser')
  * @param appPath - The app's path relative to workspace
  * @param workspacePath - Absolute path to workspace root
- * @returns SniffResult with env vars and any errors encountered
+ * @returns The environment reads and any errors encountered
  */
 async function sniffEnvParser(
 	envParserPath: string,
 	appPath: string,
 	workspacePath: string,
 	run: SniffRun = {},
-): Promise<SniffResult> {
+): Promise<EntrySniffResult & { unhandledRejections: Error[] }> {
 	// Parse the envParser path: './src/config/env#envParser' or './src/config/env'
 	const [modulePath, exportName = 'default'] = envParserPath.split('#');
 	if (!modulePath) {
-		return { envVars: [], optionalEnvVars: [], unhandledRejections: [] };
+		return { environment: {}, unhandledRejections: [] };
 	}
 
 	const appRoot = resolve(workspacePath, appPath);
@@ -527,8 +458,7 @@ async function sniffEnvParser(
 	);
 	if ('error' in ran) {
 		return {
-			envVars: [],
-			optionalEnvVars: [],
+			environment: {},
 			unhandledRejections: [],
 			error: ran.error,
 		};
@@ -537,8 +467,7 @@ async function sniffEnvParser(
 	const answer = snifferAnswer(ran.stdout);
 	if (!answer) {
 		return {
-			envVars: [],
-			optionalEnvVars: [],
+			environment: {},
 			unhandledRejections: [],
 			error: new Error(
 				`Failed to sniff envParser (exit code ${ran.code}): ${ran.stderr || ran.stdout || 'No output'}`,
@@ -549,8 +478,7 @@ async function sniffEnvParser(
 	for (const warning of answer.warnings ?? []) output.warn(warning);
 
 	return {
-		envVars: answer.envVars ?? [],
-		optionalEnvVars: answer.optionalEnvVars ?? [],
+		environment: answer.environment,
 		unhandledRejections: (answer.unhandledRejections ?? []).map(
 			(message) => new Error(message),
 		),

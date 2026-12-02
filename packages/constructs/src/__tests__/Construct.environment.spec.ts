@@ -17,7 +17,7 @@ describe('Construct environment getter', () => {
 		it('should return empty array when no services are provided', async () => {
 			const fn = testWorker.handle(async () => ({ success: true }));
 
-			expect(await fn.getEnvironment()).toEqual([]);
+			expect(Object.keys(await fn.getEnvironment())).toEqual([]);
 		});
 
 		it('should detect environment variables from a single service', async () => {
@@ -37,7 +37,7 @@ describe('Construct environment getter', () => {
 
 			const envVars = await fn.getEnvironment();
 
-			expect(envVars).toEqual(['DATABASE_PORT', 'DATABASE_URL']);
+			expect(Object.keys(envVars)).toEqual(['DATABASE_PORT', 'DATABASE_URL']);
 		});
 
 		it('should detect environment variables from multiple services', async () => {
@@ -66,7 +66,11 @@ describe('Construct environment getter', () => {
 
 			const envVars = await fn.getEnvironment();
 
-			expect(envVars).toEqual(['DATABASE_URL', 'REDIS_TTL', 'REDIS_URL']);
+			expect(Object.keys(envVars)).toEqual([
+				'DATABASE_URL',
+				'REDIS_TTL',
+				'REDIS_URL',
+			]);
 		});
 
 		it('should deduplicate environment variables across services', async () => {
@@ -95,7 +99,7 @@ describe('Construct environment getter', () => {
 			const envVars = await fn.getEnvironment();
 
 			// Should only appear once despite being used in both services
-			expect(envVars).toEqual(['SHARED_API_KEY']);
+			expect(Object.keys(envVars)).toEqual(['SHARED_API_KEY']);
 		});
 
 		it('should handle services with nested configuration', async () => {
@@ -121,7 +125,12 @@ describe('Construct environment getter', () => {
 
 			const envVars = await fn.getEnvironment();
 
-			expect(envVars).toEqual(['API_KEY', 'API_URL', 'DB_HOST', 'DB_PORT']);
+			expect(Object.keys(envVars)).toEqual([
+				'API_KEY',
+				'API_URL',
+				'DB_HOST',
+				'DB_PORT',
+			]);
 		});
 
 		it('should handle services that return non-ConfigParser values', async () => {
@@ -149,7 +158,7 @@ describe('Construct environment getter', () => {
 			const envVars = await fn.getEnvironment();
 
 			// Should only include env vars from databaseService
-			expect(envVars).toEqual(['DATABASE_URL']);
+			expect(Object.keys(envVars)).toEqual(['DATABASE_URL']);
 		});
 	});
 
@@ -172,7 +181,7 @@ describe('Construct environment getter', () => {
 
 			const envVars = await endpoint.getEnvironment();
 
-			expect(envVars).toEqual(['JWT_EXPIRES_IN', 'JWT_SECRET']);
+			expect(Object.keys(envVars)).toEqual(['JWT_EXPIRES_IN', 'JWT_SECRET']);
 		});
 
 		it('should work with different HTTP methods', async () => {
@@ -196,11 +205,11 @@ describe('Construct environment getter', () => {
 				.services([storageService])
 				.handle(async () => []);
 
-			expect(await postEndpoint.getEnvironment()).toEqual([
+			expect(Object.keys(await postEndpoint.getEnvironment())).toEqual([
 				'AWS_REGION',
 				'S3_BUCKET',
 			]);
-			expect(await getEndpoint.getEnvironment()).toEqual([
+			expect(Object.keys(await getEndpoint.getEnvironment())).toEqual([
 				'AWS_REGION',
 				'S3_BUCKET',
 			]);
@@ -230,7 +239,7 @@ describe('Construct environment getter', () => {
 
 			const envVars = await cronJob.getEnvironment();
 
-			expect(envVars).toEqual([
+			expect(Object.keys(envVars)).toEqual([
 				'SMTP_HOST',
 				'SMTP_PASS',
 				'SMTP_PORT',
@@ -274,7 +283,7 @@ describe('Construct environment getter', () => {
 			const envVars = await subscriber.getEnvironment();
 
 			// Bound to the topic, not publishing to it: no publisher env.
-			expect(envVars).toEqual([
+			expect(Object.keys(envVars)).toEqual([
 				'NOTIFICATION_API_KEY',
 				'NOTIFICATION_ENDPOINT',
 			]);
@@ -287,7 +296,7 @@ describe('Construct environment getter', () => {
 				.services([])
 				.handle(async () => ({ success: true }));
 
-			expect(await fn.getEnvironment()).toEqual([]);
+			expect(Object.keys(await fn.getEnvironment())).toEqual([]);
 		});
 
 		it('should handle service with optional environment variables', async () => {
@@ -309,7 +318,7 @@ describe('Construct environment getter', () => {
 			const envVars = await fn.getEnvironment();
 
 			// Should include both required and optional variables
-			expect(envVars).toEqual([
+			expect(Object.keys(envVars)).toEqual([
 				'OPTIONAL_VAR_1',
 				'OPTIONAL_VAR_2',
 				'REQUIRED_VAR',
@@ -335,9 +344,9 @@ describe('Construct environment getter', () => {
 			const secondCall = await fn.getEnvironment();
 			const thirdCall = await fn.getEnvironment();
 
-			expect(firstCall).toEqual(['VAR_1', 'VAR_2']);
-			expect(secondCall).toEqual(['VAR_1', 'VAR_2']);
-			expect(thirdCall).toEqual(['VAR_1', 'VAR_2']);
+			expect(Object.keys(firstCall)).toEqual(['VAR_1', 'VAR_2']);
+			expect(Object.keys(secondCall)).toEqual(['VAR_1', 'VAR_2']);
+			expect(Object.keys(thirdCall)).toEqual(['VAR_1', 'VAR_2']);
 		});
 
 		it('should handle services with complex transformations', async () => {
@@ -365,7 +374,7 @@ describe('Construct environment getter', () => {
 
 			const envVars = await fn.getEnvironment();
 
-			expect(envVars).toEqual([
+			expect(Object.keys(envVars)).toEqual([
 				'ALLOWED_ORIGINS',
 				'FEATURE_FLAGS',
 				'JSON_CONFIG',
@@ -415,7 +424,7 @@ describe('Construct environment getter', () => {
 				.handle(async () => ({ success: true }));
 
 			const envVars = await fn.getEnvironment();
-			expect(envVars).toEqual(['API_KEY', 'SERVICE_URL']);
+			expect(Object.keys(envVars)).toEqual(['API_KEY', 'SERVICE_URL']);
 		});
 
 		it('should handle services that return rejecting promises', async () => {
@@ -451,7 +460,7 @@ describe('Construct environment getter', () => {
 				.handle(async () => ({ success: true }));
 
 			const envVars = await fn.getEnvironment();
-			expect(envVars).toEqual(['AUTH_SECRET', 'FRONTEND_URL']);
+			expect(Object.keys(envVars)).toEqual(['AUTH_SECRET', 'FRONTEND_URL']);
 		});
 
 		it('should handle services that create fire-and-forget rejecting promises (BetterAuth scenario)', async () => {
@@ -515,7 +524,7 @@ describe('Construct environment getter', () => {
 				.handle(async () => ({ success: true }));
 
 			const envVars = await fn.getEnvironment();
-			expect(envVars).toEqual([
+			expect(Object.keys(envVars)).toEqual([
 				'BETTER_AUTH_SECRET',
 				'BETTER_AUTH_TRUSTED_ORIGINS',
 				'BETTER_AUTH_URL',
@@ -576,11 +585,11 @@ describe('Construct environment getter', () => {
 				.handle(async () => ({ success: true }));
 
 			const envVars = await fn.getEnvironment();
-			expect(envVars).toEqual(['VAR_1', 'VAR_2', 'VAR_3']);
+			expect(Object.keys(envVars)).toEqual(['VAR_1', 'VAR_2', 'VAR_3']);
 		});
 	});
 
-	describe('markOptional option', () => {
+	describe('required environment reads', () => {
 		const dbService = {
 			serviceName: 'db' as const,
 			register({ envParser }) {
@@ -605,30 +614,46 @@ describe('Construct environment getter', () => {
 			},
 		} satisfies Service<'auth', any>;
 
-		it('returns plain var names when markOptional is false (default)', async () => {
+		it('records a defaulted read as optional', async () => {
 			const fn = testWorker
 				.services([dbService])
 				.handle(async () => ({ success: true }));
 
-			expect(await fn.getEnvironment()).toEqual([
-				'DATABASE_URL',
-				'DB_POOL_SIZE',
-			]);
-			expect(await fn.getEnvironment({ markOptional: false })).toEqual([
-				'DATABASE_URL',
-				'DB_POOL_SIZE',
-			]);
+			expect(await fn.getEnvironment()).toEqual({
+				DATABASE_URL: {
+					name: 'DATABASE_URL',
+					required: true,
+					public: false,
+					source: 'drawn',
+				},
+				DB_POOL_SIZE: {
+					name: 'DB_POOL_SIZE',
+					required: false,
+					public: false,
+					source: 'drawn',
+				},
+			});
 		});
 
-		it('suffixes optional vars with ? when markOptional is true', async () => {
-			const fn = testWorker
-				.services([dbService])
-				.handle(async () => ({ success: true }));
+		it('keeps a read required when another service makes it optional', async () => {
+			const required = {
+				serviceName: 'requiredPool' as const,
+				register({ envParser }) {
+					return envParser
+						.create((get) => ({ pool: get('DB_POOL_SIZE').string() }))
+						.parse();
+				},
+			} satisfies Service<'requiredPool', any>;
 
-			expect(await fn.getEnvironment({ markOptional: true })).toEqual([
-				'DATABASE_URL',
-				'DB_POOL_SIZE?',
-			]);
+			for (const services of [
+				[dbService, required],
+				[required, dbService],
+			]) {
+				const fn = testWorker
+					.services(services)
+					.handle(async () => ({ success: true }));
+				expect((await fn.getEnvironment()).DB_POOL_SIZE?.required).toBe(true);
+			}
 		});
 
 		it('marks vars with .optional() as optional', async () => {
@@ -636,10 +661,17 @@ describe('Construct environment getter', () => {
 				.services([authService])
 				.handle(async () => ({ success: true }));
 
-			expect(await fn.getEnvironment({ markOptional: true })).toEqual([
-				'JWT_SECRET',
-				'JWT_TTL?',
-			]);
+			expect(
+				Object.fromEntries(
+					Object.values(await fn.getEnvironment()).map(({ name, required }) => [
+						name,
+						required,
+					]),
+				),
+			).toEqual({
+				JWT_SECRET: true,
+				JWT_TTL: false,
+			});
 		});
 
 		it('marks optional vars across multiple services', async () => {
@@ -647,12 +679,19 @@ describe('Construct environment getter', () => {
 				.services([dbService, authService])
 				.handle(async () => ({ success: true }));
 
-			expect(await fn.getEnvironment({ markOptional: true })).toEqual([
-				'DATABASE_URL',
-				'DB_POOL_SIZE?',
-				'JWT_SECRET',
-				'JWT_TTL?',
-			]);
+			expect(
+				Object.fromEntries(
+					Object.values(await fn.getEnvironment()).map(({ name, required }) => [
+						name,
+						required,
+					]),
+				),
+			).toEqual({
+				DATABASE_URL: true,
+				DB_POOL_SIZE: false,
+				JWT_SECRET: true,
+				JWT_TTL: false,
+			});
 		});
 
 		it('works on Endpoint constructs', async () => {
@@ -661,10 +700,16 @@ describe('Construct environment getter', () => {
 				.services([dbService])
 				.handle(async () => []);
 
-			expect(await endpoint.getEnvironment({ markOptional: true })).toEqual([
-				'DATABASE_URL',
-				'DB_POOL_SIZE?',
-			]);
+			expect(
+				Object.fromEntries(
+					Object.values(await endpoint.getEnvironment()).map(
+						({ name, required }) => [name, required],
+					),
+				),
+			).toEqual({
+				DATABASE_URL: true,
+				DB_POOL_SIZE: false,
+			});
 		});
 
 		it('works on Cron constructs', async () => {
@@ -673,13 +718,19 @@ describe('Construct environment getter', () => {
 				.services([authService])
 				.handle(async () => {});
 
-			expect(await cron.getEnvironment({ markOptional: true })).toEqual([
-				'JWT_SECRET',
-				'JWT_TTL?',
-			]);
+			expect(
+				Object.fromEntries(
+					Object.values(await cron.getEnvironment()).map(
+						({ name, required }) => [name, required],
+					),
+				),
+			).toEqual({
+				JWT_SECRET: true,
+				JWT_TTL: false,
+			});
 		});
 
-		it('required-only vars have no ? suffix', async () => {
+		it('marks every read required when there are no defaults', async () => {
 			const requiredOnly = {
 				serviceName: 'required' as const,
 				register({ envParser }) {
@@ -696,10 +747,17 @@ describe('Construct environment getter', () => {
 				.services([requiredOnly])
 				.handle(async () => ({ success: true }));
 
-			expect(await fn.getEnvironment({ markOptional: true })).toEqual([
-				'VAR_A',
-				'VAR_B',
-			]);
+			expect(
+				Object.fromEntries(
+					Object.values(await fn.getEnvironment()).map(({ name, required }) => [
+						name,
+						required,
+					]),
+				),
+			).toEqual({
+				VAR_A: true,
+				VAR_B: true,
+			});
 		});
 	});
 });
