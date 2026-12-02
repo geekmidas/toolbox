@@ -22,7 +22,11 @@
  * @module deploy
  */
 
-import { type ConstructManifest, environmentReads } from '@geekmidas/manifest';
+import {
+	type ConstructManifest,
+	environmentReads,
+	requiredEnvironmentNames,
+} from '@geekmidas/manifest';
 import {
 	type ProcessorUnit,
 	processorUnits,
@@ -207,14 +211,6 @@ export function deployUnits(
 	workspace: NormalizedWorkspace,
 ): Record<string, NormalizedAppConfig> {
 	return derivedApps(manifest, workspace);
-}
-
-/** The reads that must resolve before the process can start. */
-function requiredOf(requirements: SniffedEnvironment | undefined): string[] {
-	return Object.values(requirements?.environment ?? {})
-		.filter((read) => read.required)
-		.map((read) => read.name)
-		.sort();
 }
 
 /**
@@ -1303,7 +1299,9 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				// Resolve all required environment variables
 				// Always include PORT, NODE_ENV, STAGE even if not explicitly required
 				const appRequirements = sniffedApps.get(appName);
-				const sniffedVars = requiredOf(appRequirements);
+				const sniffedVars = requiredEnvironmentNames(
+					appRequirements?.environment ?? {},
+				);
 				const requiredVars = [
 					...new Set(['PORT', 'NODE_ENV', 'STAGE', ...sniffedVars]),
 				];
@@ -1698,7 +1696,9 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 
 				// Resolve all env vars BEFORE Docker build (public-prefixed vars
 				// must be present at bundler build time so they get inlined).
-				const sniffedVars = requiredOf(sniffedApps.get(appName));
+				const sniffedVars = requiredEnvironmentNames(
+					sniffedApps.get(appName)?.environment ?? {},
+				);
 				const { valid, missing, resolved } = validateEnvVars(
 					sniffedVars,
 					envContext,

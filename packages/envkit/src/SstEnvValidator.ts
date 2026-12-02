@@ -76,7 +76,7 @@ export type LinkRecord = Record<string, SstResource | InputValue | string>;
 
 export interface ValidationResult {
 	valid: boolean;
-	/** Requested variables that are not available (excluding optional `?` vars). */
+	/** Required variables with no available value. */
 	invalidVars: string[];
 	/** Every variable the links + whitelist make available. */
 	availableVars: string[];
@@ -259,15 +259,14 @@ export function resolveEnvKeys(record: LinkRecord): string[] {
  * Available variables are the union of the keys derived from `links`
  * ({@link resolveEnvKeys}), the chosen platform's runtime variables (only when
  * `options.platform` is set — nothing is assumed), and any `options.whitelist`
- * (e.g. the keys of a function's explicit `environment`). A requested variable
- * suffixed with `?` is treated as optional and never causes a failure.
+ * (e.g. the keys of a function's explicit `environment`).
  *
  * @example
  * const validator = new EnvValidator(
  *   { db: { type: ResourceType.Postgres } },
  *   { platform: 'aws', whitelist: ['APP_NAME'], context: 'orders-fn' },
  * );
- * validator.assert(['DB_HOST', 'AWS_REGION', 'APP_NAME', 'SENTRY_DSN?']); // ok
+ * validator.assert(['DB_HOST', 'AWS_REGION', 'APP_NAME']); // ok
  * validator.assert(['DATABASE_URL']); // throws EnvValidationError (did you mean DB_URL?)
  */
 export class EnvValidator {
@@ -301,12 +300,10 @@ export class EnvValidator {
 	/**
 	 * Returns the names of the links that provide at least one of the requested
 	 * variables — so a construct can attach only the links a unit actually needs
-	 * (least privilege) rather than the whole pool. Trailing `?` is ignored.
+	 * (least privilege) rather than the whole pool.
 	 */
 	getProvidersForEnvVars(requestedEnvVars: readonly string[]): string[] {
-		const requested = new Set(
-			requestedEnvVars.map((v) => (v.endsWith('?') ? v.slice(0, -1) : v)),
-		);
+		const requested = new Set(requestedEnvVars);
 		const providers: string[] = [];
 		for (const [name, vars] of this.linkVarsByName) {
 			if (vars.some((v) => requested.has(v))) providers.push(name);
@@ -315,15 +312,13 @@ export class EnvValidator {
 	}
 
 	/**
-	 * Checks every requested variable against the available set. Variables
-	 * ending in `?` are optional and never reported as invalid. Invalid
+	 * Checks every required variable against the available set. Invalid
 	 * variables come back with their nearest available matches.
 	 */
 	validate(requestedEnvVars: readonly string[]): ValidationResult {
-		const invalidVars = requestedEnvVars.filter((envVar) => {
-			if (envVar.endsWith('?')) return false;
-			return !this.availableSet.has(envVar);
-		});
+		const invalidVars = requestedEnvVars.filter(
+			(envVar) => !this.availableSet.has(envVar),
+		);
 
 		const suggestions: Record<string, string[]> = {};
 		for (const envVar of invalidVars) {

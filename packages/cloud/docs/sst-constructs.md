@@ -297,6 +297,12 @@ resolvers it mirrors.)
 
 ### The check
 
+A function's `envVars` and a route's `environment` accept an
+`Environment` record from `@geekmidas/manifest`. The corresponding links are
+resolved for every read. A missing value fails validation when its read has
+`required: true`. A handwritten array of variable names declares required
+reads.
+
 For a deployable unit with required vars `envVars`, explicit `environment`, the
 construct's `defaults`, a `platform`, and `links`:
 

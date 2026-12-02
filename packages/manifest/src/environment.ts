@@ -73,3 +73,11 @@ export function mergeEnvironmentReads(
 		[...reads].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
 	);
 }
+
+/** The names of reads that must have a value. */
+export function requiredEnvironmentNames(environment: Environment): string[] {
+	return Object.values(environment)
+		.filter((read) => read.required)
+		.map((read) => read.name)
+		.sort();
+}

@@ -148,11 +148,6 @@ describe('SstEnvValidator', () => {
 			);
 		});
 
-		it('treats `?`-suffixed variables as optional', () => {
-			const validator = new EnvValidator(links);
-			expect(validator.validate(['DB_HOST', 'SENTRY_DSN?']).valid).toBe(true);
-		});
-
 		it('honours an additional whitelist (e.g. explicit environment keys)', () => {
 			const validator = new EnvValidator(links, { whitelist: ['APP_NAME'] });
 			expect(validator.validate(['DB_HOST', 'APP_NAME']).valid).toBe(true);
@@ -176,12 +171,6 @@ describe('SstEnvValidator', () => {
 				'UPLOADS_NAME',
 			]);
 			expect(providers).toEqual(['db', 'uploads']);
-		});
-
-		it('ignores optional `?` markers', () => {
-			expect(validator.getProvidersForEnvVars(['API_KEY?'])).toEqual([
-				'apiKey',
-			]);
 		});
 
 		it('returns nothing when no link provides the var', () => {

@@ -5,6 +5,10 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Construct } from '@geekmidas/constructs';
 import {
+	mergeEnvironmentReads,
+	requiredEnvironmentNames,
+} from '@geekmidas/manifest';
+import {
 	bundleChunksDir,
 	bundleExternals,
 	externalsManifestName,
@@ -123,18 +127,11 @@ function esbuildBinary(): string {
 async function collectRequiredEnvVars(
 	constructs: Construct[],
 ): Promise<string[]> {
-	// A key read optionally by one construct and required by another stays
-	// required: the strictest read is the one that fails at runtime, and taking
-	// the union of the required reads is what says so.
-	const required = new Set<string>();
-
+	const reads = [];
 	for (const construct of constructs) {
-		for (const read of Object.values(await construct.getEnvironment())) {
-			if (read.required) required.add(read.name);
-		}
+		reads.push(await construct.getEnvironment());
 	}
-
-	return Array.from(required).sort();
+	return requiredEnvironmentNames(mergeEnvironmentReads(...reads));
 }
 
 /**

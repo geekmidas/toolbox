@@ -116,6 +116,7 @@ export {
 	type Holder,
 	mergeEnvironmentReads,
 	type Reader,
+	requiredEnvironmentNames,
 } from './environment';
 export {
 	IllegalDerivation,

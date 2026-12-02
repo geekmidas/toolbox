@@ -9,9 +9,7 @@ describe('EnvValidator.assert', () => {
 			{ whitelist: ['APP_NAME'] },
 		);
 
-		expect(() =>
-			validator.assert(['DB_HOST', 'APP_NAME', 'SENTRY_DSN?']),
-		).not.toThrow();
+		expect(() => validator.assert(['DB_HOST', 'APP_NAME'])).not.toThrow();
 	});
 
 	it('names the unit, the missing variables, and the likely intended ones', () => {
