@@ -30,6 +30,7 @@ const home = api
 	.handle(async ({ cookie }) => `<p>Hello ${cookie('session')}</p>`);
 
 const manifest: TestManifest = {
+	processEnvironments: { Api: {} },
 	stage: 'test',
 	constructs: {},
 	endpoints: [

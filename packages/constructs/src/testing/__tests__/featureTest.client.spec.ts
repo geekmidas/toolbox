@@ -20,6 +20,7 @@ const whoAmI = api
 	}));
 
 const manifest: TestManifest = {
+	processEnvironments: { Api: {} },
 	stage: 'test',
 	constructs: {},
 	endpoints: [

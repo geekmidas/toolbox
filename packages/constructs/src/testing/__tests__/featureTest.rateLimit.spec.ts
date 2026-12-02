@@ -19,6 +19,7 @@ const ping = api
 	.handle(() => ({ ok: true }));
 
 const manifest: TestManifest = {
+	processEnvironments: { Api: {} },
 	stage: 'test',
 	constructs: {},
 	endpoints: [

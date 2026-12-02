@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EnvironmentParser } from '@geekmidas/envkit';
+import { environmentReads } from '@geekmidas/manifest';
 import { serviceContext } from '@geekmidas/services';
 import { Browser } from '@geekmidas/testkit/browser';
 import pg from 'pg';
@@ -81,6 +82,15 @@ export const me = api
 	.handle(async ({ session }) => ({ email: session?.user.email ?? null }));
 
 const manifest: TestManifest = {
+	processEnvironments: {
+		Api: environmentReads(['AUTH_URL']),
+		Auth: environmentReads([
+			'AUTH_DB_URL',
+			'AUTH_SECRET',
+			'AUTH_URL',
+			'AUTH_TRUSTED_ORIGINS',
+		]),
+	},
 	stage: 'test',
 	constructs: {
 		AuthDb: {

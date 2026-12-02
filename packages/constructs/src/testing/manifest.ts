@@ -32,7 +32,7 @@ export interface TestManifest {
 	/** Every endpoint, and the surface that serves it. */
 	endpoints: { surface: string; source: TestManifestSource }[];
 	/** Server-side offers recorded by discovery, keyed by process id. */
-	processEnvironments?: Record<string, Environment>;
+	processEnvironments: Record<string, Environment>;
 	/**
 	 * Every topic subscriber — what a topic's events are delivered to. Not a
 	 * construct, so not in `constructs`: the build finds them, as it finds
@@ -64,7 +64,16 @@ export function loadTestManifest(from?: string | URL): TestManifest {
 			? fileURLToPath(location)
 			: location;
 
-	return JSON.parse(readFileSync(path, 'utf-8')) as TestManifest;
+	const manifest = JSON.parse(readFileSync(path, 'utf-8')) as TestManifest;
+	if (
+		!manifest.processEnvironments ||
+		typeof manifest.processEnvironments !== 'object'
+	) {
+		throw new TypeError(
+			'The test manifest must record process environments. Regenerate it with gkm test.',
+		);
+	}
+	return manifest;
 }
 
 let trusted = false;

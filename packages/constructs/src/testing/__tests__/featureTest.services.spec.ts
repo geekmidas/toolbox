@@ -58,6 +58,7 @@ const users = new Topic('Users', {
 });
 
 const manifest: TestManifest = {
+	processEnvironments: {},
 	stage: 'test',
 	constructs: {
 		Carrier: {

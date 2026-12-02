@@ -1,3 +1,4 @@
+import { environmentReads } from '@geekmidas/manifest';
 import { registerStorageDriver, type StorageClient } from '@geekmidas/storage';
 import type { ObjectEvent } from '@geekmidas/storage/events';
 import { describe, expect } from 'vitest';
@@ -66,6 +67,7 @@ const uploadAvatar = api
 const source = (file: string, name: string) => ({ file, export: name });
 
 const manifest: TestManifest = {
+	processEnvironments: { Api: environmentReads(['UPLOADS_CONNECTION_STRING']) },
 	stage: 'test',
 	constructs: {
 		Uploads: { kind: 'objects', source: source('constructs', 'uploads') },

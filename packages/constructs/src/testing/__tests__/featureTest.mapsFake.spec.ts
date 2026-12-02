@@ -23,6 +23,7 @@ const own = mapsFake({
 });
 
 const manifest: TestManifest = {
+	processEnvironments: {},
 	stage: 'test',
 	constructs: {
 		Maps: { kind: 'maps', source: { file: 'constructs', export: 'maps' } },

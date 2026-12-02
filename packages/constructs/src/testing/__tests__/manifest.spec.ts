@@ -11,6 +11,7 @@ import {
 } from '../manifest';
 
 const manifest: TestManifest = {
+	processEnvironments: {},
 	stage: 'test',
 	constructs: {
 		Database: {
