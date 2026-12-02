@@ -1,4 +1,4 @@
-import type { ConstructManifest } from '@geekmidas/manifest';
+import type { ConstructManifest, SiteDeclaration } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { processEnv, processEnvKeys } from '../apps';
 import {
@@ -176,6 +176,28 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 
 		expect(processEnv(manifest, { app: 'api' }, byHand, {})).toMatchObject({
 			MAPS_API_KEY: 'by-hand',
+		});
+	});
+
+	it.for([
+		[
+			'caller-specific',
+			{ MAPS_BROWSER_KEY_WEB: 'web-own', MAPS_BROWSER_KEY: 'shared' },
+			'web-own',
+		],
+		['role-wide', { MAPS_BROWSER_KEY: 'shared' }, 'shared'],
+	] as const)('inlines the %s Next browser key (#608)', ([
+		,
+		secrets,
+		value,
+	]) => {
+		const web = manifest.Web as SiteDeclaration;
+		const next = { ...manifest, Web: { ...web, variant: 'next' as const } };
+		const env = processEnv(next, { app: 'web' }, secrets, {});
+
+		expect(env).toMatchObject({
+			MAPS_BROWSER_KEY: value,
+			NEXT_PUBLIC_MAPS_BROWSER_KEY: value,
 		});
 	});
 

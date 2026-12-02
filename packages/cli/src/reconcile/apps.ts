@@ -529,6 +529,19 @@ export function processEnv(
 			if (value !== undefined) own[key] = value;
 		}
 	}
+	const app =
+		units.app === undefined ? undefined : appCaller(manifest, units.app);
+	const declaration = app === undefined ? undefined : manifest[app];
+	if (declaration && isPublicDeclaration(declaration)) {
+		for (const [alias, source] of Object.entries(
+			publicEnvFor(declaration, manifest),
+		)) {
+			// A resolved alias may carry the address reachable from a phone.
+			// Stored values, including per-caller Maps keys, are resolved here.
+			const value = resolved[alias] ?? own[source];
+			if (value !== undefined) own[alias] = value;
+		}
+	}
 	return own;
 }
 
