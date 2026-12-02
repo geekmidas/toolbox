@@ -14,6 +14,14 @@
  */
 
 export type {
+	Environment,
+	EnvironmentReference,
+	EnvironmentVariable,
+	Holder,
+	Reader,
+} from './environment';
+
+export type {
 	AllProvidedKeys,
 	AppSpec,
 	CacheDeclaration,
