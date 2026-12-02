@@ -345,6 +345,7 @@
     "websocket-apigateway-adaptor",
     "websocket-flat-frames",
     "websocket-flood-limits",
+    "websocket-redis-bundle",
     "websocket-route-depends-on-types",
     "websocket-test-harness",
     "wildcard-compose",

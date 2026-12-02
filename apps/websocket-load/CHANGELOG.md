@@ -1,5 +1,14 @@
 # @geekmidas/websocket-load
 
+## 10.0.0-alpha.213
+
+### Patch Changes
+
+- Updated dependencies [[`3075409`](https://github.com/geekmidas/toolbox/commit/3075409173735edc66f69cd8e707b8ef6490a731)]:
+  - @geekmidas/constructs@10.0.0-alpha.213
+  - @geekmidas/envkit@10.0.0-alpha.213
+  - @geekmidas/logger@10.0.0-alpha.213
+
 ## 10.0.0-alpha.212
 
 ### Patch Changes

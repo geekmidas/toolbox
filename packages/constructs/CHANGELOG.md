@@ -1,5 +1,29 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.213
+
+### Patch Changes
+
+- 🐛 [#610](https://github.com/geekmidas/toolbox/pull/610) [`3075409`](https://github.com/geekmidas/toolbox/commit/3075409173735edc66f69cd8e707b8ef6490a731) Thanks [@geekmidas](https://github.com/geekmidas)! - Fix startup for Redis-backed WebSocket servers in split production bundles by loading the ioredis constructor from its default export.
+
+- Updated dependencies []:
+  - @geekmidas/audit@10.0.0-alpha.213
+  - @geekmidas/auth@10.0.0-alpha.213
+  - @geekmidas/cache@10.0.0-alpha.213
+  - @geekmidas/db@10.0.0-alpha.213
+  - @geekmidas/emailkit@10.0.0-alpha.213
+  - @geekmidas/envkit@10.0.0-alpha.213
+  - @geekmidas/errors@10.0.0-alpha.213
+  - @geekmidas/events@10.0.0-alpha.213
+  - @geekmidas/logger@10.0.0-alpha.213
+  - @geekmidas/manifest@10.0.0-alpha.213
+  - @geekmidas/rate-limit@10.0.0-alpha.213
+  - @geekmidas/schema@10.0.0-alpha.213
+  - @geekmidas/services@10.0.0-alpha.213
+  - @geekmidas/storage@10.0.0-alpha.213
+  - @geekmidas/telescope@10.0.0-alpha.213
+  - @geekmidas/testkit@10.0.0-alpha.213
+
 ## 10.0.0-alpha.212
 
 ### Patch Changes
