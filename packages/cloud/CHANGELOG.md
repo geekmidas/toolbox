@@ -1,5 +1,16 @@
 # @geekmidas/cloud
 
+## 10.0.0-alpha.208
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/db@10.0.0-alpha.208
+  - @geekmidas/envkit@10.0.0-alpha.208
+  - @geekmidas/events@10.0.0-alpha.208
+  - @geekmidas/manifest@10.0.0-alpha.208
+  - @geekmidas/storage@10.0.0-alpha.208
+
 ## 10.0.0-alpha.207
 
 ### Patch Changes

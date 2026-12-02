@@ -1,5 +1,37 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.208
+
+### Minor Changes
+
+- [#602](https://github.com/geekmidas/toolbox/pull/602) [`ed45fad`](https://github.com/geekmidas/toolbox/commit/ed45fad9c0fa06f4da9c556676294a1f25af1d59) Thanks [@geekmidas](https://github.com/geekmidas)! - Scan final Docker images by default with Trivy 0.76.2 before push or deployment. High or critical vulnerabilities and scanner errors stop the command. Install Trivy 0.76.2 on PATH or pass `--skip-image-scan` to skip scanning with a warning.
+
+  Generated Dockerfiles also bootstrap Corepack when the base image omits it, as Node 26 Alpine does.
+
+  Use Node 26.14.0 and apply Alpine package updates in final Node images. Generated Vite images serve static files through Alpine’s NGINX package, with gzip, zstd and the SPA fallback. Generated Next.js projects use Next.js 16.4.6.
+
+  Update Vite and the CLI workspace dependencies to clear the high and critical findings reported by the new audit.
+
+### Patch Changes
+
+- ✨ [#603](https://github.com/geekmidas/toolbox/pull/603) [`5d685d9`](https://github.com/geekmidas/toolbox/commit/5d685d9caba2fa278d4dda84220f4300e87483b2) Thanks [@geekmidas](https://github.com/geekmidas)! - Add `gkm test --shard <index/total>` to run a Vitest file shard with the standard Toolbox test harness.
+
+- 🔥 [`25731a7`](https://github.com/geekmidas/toolbox/commit/25731a7b52b2eccef5f571b68df0ba2ebac70e20) Thanks [@geekmidas](https://github.com/geekmidas)! - Remove bundled npm and npx from generated final images that start directly with Node. Build stages still use the project’s package manager, and generic SSR images keep npm for their start script.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.208
+  - @geekmidas/constructs@10.0.0-alpha.208
+  - @geekmidas/db@10.0.0-alpha.208
+  - @geekmidas/edge@10.0.0-alpha.208
+  - @geekmidas/envkit@10.0.0-alpha.208
+  - @geekmidas/errors@10.0.0-alpha.208
+  - @geekmidas/logger@10.0.0-alpha.208
+  - @geekmidas/manifest@10.0.0-alpha.208
+  - @geekmidas/schema@10.0.0-alpha.208
+  - @geekmidas/services@10.0.0-alpha.208
+  - @geekmidas/storage@10.0.0-alpha.208
+  - @geekmidas/telescope@10.0.0-alpha.208
+
 ## 10.0.0-alpha.207
 
 ### Minor Changes
