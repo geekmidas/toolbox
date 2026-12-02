@@ -36,6 +36,8 @@ export interface DeployCliOptions {
 	allowDevServices?: boolean;
 	/** `--skip-dns`. */
 	skipDns?: boolean;
+	/** Skip scanning newly built Docker images. */
+	skipImageScan?: boolean;
 	/** `--rotate-keys`. */
 	rotateKeys?: boolean;
 	/** `--retire-old-keys`. */
@@ -93,6 +95,7 @@ export async function deployCli(
 		...(options.atomic ? { atomic: true } : {}),
 		...(options.allowDevServices ? { allowDevServices: true } : {}),
 		...(options.skipDns ? { skipDns: true } : {}),
+		...(options.skipImageScan ? { skipImageScan: true } : {}),
 		...(options.rotateKeys ? { rotateKeys: true } : {}),
 		...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 		...(options.profile ? { profile: options.profile } : {}),

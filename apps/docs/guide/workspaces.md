@@ -112,7 +112,7 @@ gkm setup      # start the containers and create what they hold
 docker compose -f docker-compose.constructs.yml --profile apps up --build
 ```
 
-Each app's Dockerfile builds on Node `26.13.1-alpine`, a Node security release,
+Each app's Dockerfile builds on Node `26.14.0-alpine`, a specific Node release,
 through a `NODE_IMAGE` build argument. To build an app on another image, set it
 in your `docker-compose.yml`, which is merged over the generated file:
 
@@ -495,7 +495,7 @@ imply and each app behind the `apps` profile — see
 
 ```dockerfile
 # apps/api/Dockerfile
-FROM node:26.13.1-alpine AS builder
+FROM node:26.14.0-alpine AS builder
 WORKDIR /app
 
 # Copy workspace files
@@ -505,12 +505,14 @@ COPY apps/api/package.json ./apps/api/
 COPY packages/ ./packages/
 
 # Install and build
-RUN corepack enable && pnpm install --frozen-lockfile
+RUN npm install --global --force corepack@0.36.0 \
+    && corepack enable \
+    && pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm turbo run build --filter=api
 
 # Production
-FROM node:26.13.1-alpine
+FROM node:26.14.0-alpine
 WORKDIR /app
 COPY --from=builder /app/apps/api/.gkm/server/dist ./
 EXPOSE 3000

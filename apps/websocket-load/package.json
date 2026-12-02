@@ -17,7 +17,7 @@
 		"@geekmidas/logger": "workspace:*",
 		"hono": "~4.13.23",
 		"ioredis": "~6.0.0",
-		"ws": "~8.22.0",
+		"ws": "~8.23.0",
 		"zod": "~4.6.7"
 	},
 	"devDependencies": {

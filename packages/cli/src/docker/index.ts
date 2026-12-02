@@ -33,6 +33,11 @@ import type {
 	NormalizedWorkspace,
 } from '../workspace/types.js';
 import { validateImageRef } from './imageRef';
+import {
+	ImagesContainVulnerabilities,
+	ImageVulnerabilitiesFound,
+	scanImage,
+} from './imageScan';
 import { appImageOptions, type ImageLayout, imageLayout } from './layout';
 import {
 	generateBackendDockerfile,
@@ -109,6 +114,8 @@ export class PushNeedsRegistry extends GkmError {
 export interface DockerOptions {
 	/** Build each app's image after generating files */
 	build?: boolean;
+	/** Skip scanning newly built images. */
+	skipImageScan?: boolean;
 	/** Push the images to the registry after building */
 	push?: boolean;
 	/** Image tag (default: 'latest') */
@@ -160,11 +167,28 @@ export async function dockerCommand(
 	);
 
 	if (options.build) {
+		const findings: ImageVulnerabilitiesFound[] = [];
 		for (const app of result.apps) {
-			await buildDockerImage(app, result.buildRoot, options);
+			try {
+				await buildDockerImage(app, result.buildRoot, options);
+			} catch (error) {
+				if (!(error instanceof ImageVulnerabilitiesFound)) throw error;
+				findings.push(error);
+			}
 		}
+		if (findings.length === 1) throw findings[0];
+		if (findings.length > 1) throw new ImagesContainVulnerabilities(findings);
 	}
 	if (options.push) {
+		if (!options.build) {
+			for (const app of result.apps) {
+				await scanImage(
+					registryImageRef(app.imageName, options),
+					{ cwd: result.buildRoot },
+					options.skipImageScan,
+				);
+			}
+		}
 		for (const app of result.apps) {
 			await pushDockerImage(app.imageName, options, result.buildRoot);
 		}
@@ -215,6 +239,14 @@ async function buildDockerImage(
 	} catch (error) {
 		throw new DockerBuildFailed(fullImageName, error);
 	}
+	await scanImage(fullImageName, { cwd: buildRoot }, options.skipImageScan);
+}
+
+function registryImageRef(imageName: string, options: DockerOptions): string {
+	if (!options.registry) throw new PushNeedsRegistry(imageName);
+	return validateImageRef(
+		`${options.registry}/${imageName}:${options.tag ?? 'latest'}`,
+	);
 }
 
 /**
@@ -225,14 +257,7 @@ async function pushDockerImage(
 	options: DockerOptions,
 	cwd: string,
 ): Promise<void> {
-	const tag = options.tag ?? 'latest';
-	const registry = options.registry;
-
-	if (!registry) {
-		throw new PushNeedsRegistry(imageName);
-	}
-
-	const fullImageName = validateImageRef(`${registry}/${imageName}:${tag}`);
+	const fullImageName = registryImageRef(imageName, options);
 
 	logger.log(`\n🚀 Pushing Docker image: ${fullImageName}`);
 

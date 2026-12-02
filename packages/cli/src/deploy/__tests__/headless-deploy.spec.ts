@@ -1,7 +1,7 @@
 /**
  * `deploy()` as a library call, and `gkm deploy` as the terminal around it,
- * against the stand-in Dokploy. Docker is the one thing not run: `run`
- * records the argv instead.
+ * against the stand-in Dokploy. The process mocks stand in for Docker and
+ * Trivy while the deployment follows its normal path.
  */
 
 import {
@@ -32,6 +32,7 @@ import {
 	ConfigObjectNotSerializable,
 	loadRawWorkspaceConfig,
 } from '../../config';
+import { TRIVY_VERSION } from '../../docker/imageScan';
 import { run, runOutput } from '../../run';
 import { LocalSandbox } from '../../sandbox/local';
 import type { Sandbox } from '../../sandbox/sandbox';
@@ -62,6 +63,18 @@ vi.mock('../../run', async (importOriginal) => ({
 	run: vi.fn(),
 	runOutput: vi.fn(),
 }));
+
+function mockImageOutput(digestOf: (ref: string) => string) {
+	vi.mocked(runOutput).mockImplementation(async (command, args) => {
+		if (command === 'trivy') return `Version: ${TRIVY_VERSION}\n`;
+		const ref = args.at(-1)!;
+		const repository = ref.replace(/:[\w][\w.-]*$/, '');
+		return JSON.stringify([`${repository}@sha256:${digestOf(ref)}`]);
+	});
+}
+
+const digestForRef = (ref: string) =>
+	Buffer.from(ref).toString('hex').padEnd(64, '0').slice(0, 64);
 
 const STAGE = 'production';
 /** What `gkm deploy` printed for this deploy before it was made headless. */
@@ -138,11 +151,7 @@ describe('deploy()', { timeout: 30_000 }, () => {
 		vi.mocked(run).mockReset();
 		vi.mocked(run).mockResolvedValue();
 		vi.mocked(runOutput).mockReset();
-		vi.mocked(runOutput).mockImplementation(async (_, args) => {
-			const ref = args.at(-1)!;
-			const repository = ref.replace(/:[\w][\w.-]*$/, '');
-			return JSON.stringify([`${repository}@sha256:${'0'.repeat(64)}`]);
-		});
+		mockImageOutput(() => '0'.repeat(64));
 		await storeDokployCredentials('token', ENDPOINT);
 		writeShopWorkspace(root, STAGE);
 	});
@@ -676,12 +685,7 @@ writeFileSync(new URL('../seen.json', import.meta.url), JSON.stringify(process.e
 		beforeEach(() => {
 			// A digest of each image's own: two releases with one digest are the
 			// same image, and releasing it again is no new release.
-			vi.mocked(runOutput).mockImplementation(async (_, args) => {
-				const ref = args.at(-1)!;
-				const repository = ref.replace(/:[\w][\w.-]*$/, '');
-				const digest = Buffer.from(ref).toString('hex').padEnd(64, '0');
-				return JSON.stringify([`${repository}@sha256:${digest.slice(0, 64)}`]);
-			});
+			mockImageOutput(digestForRef);
 		});
 
 		it('rolls back every app the run released when atomic, not only the one that failed', async () => {
@@ -818,12 +822,7 @@ export const jobs = new Worker('Jobs');
 export const sweep = jobs.cron('rate(1 hour)').handle(async () => null);
 `,
 			);
-			vi.mocked(runOutput).mockImplementation(async (_, args) => {
-				const ref = args.at(-1)!;
-				const repository = ref.replace(/:[\w][\w.-]*$/, '');
-				const digest = Buffer.from(ref).toString('hex').padEnd(64, '0');
-				return JSON.stringify([`${repository}@sha256:${digest.slice(0, 64)}`]);
-			});
+			mockImageOutput(digestForRef);
 		});
 
 		it('is deployed as an application of its own, with no domain, checked by its status', async () => {
@@ -966,12 +965,7 @@ export const echo = assets
   }));
 `,
 			);
-			vi.mocked(runOutput).mockImplementation(async (_, args) => {
-				const ref = args.at(-1)!;
-				const repository = ref.replace(/:[\w][\w.-]*$/, '');
-				const digest = Buffer.from(ref).toString('hex').padEnd(64, '0');
-				return JSON.stringify([`${repository}@sha256:${digest.slice(0, 64)}`]);
-			});
+			mockImageOutput(digestForRef);
 		});
 
 		it('are deployed as an application of their own, on the host the CDN reaches', async () => {

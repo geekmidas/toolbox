@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DockerBuildFailed, ImageRefInvalid } from '../../docker';
+import { TRIVY_VERSION } from '../../docker/imageScan';
 import { CommandFailed, run, runOutput } from '../../run';
 import { keyFingerprint } from '../../secrets/encryption';
 import {
@@ -218,8 +219,10 @@ export default defineConfig({
 		vi.mocked(run).mockReset();
 		vi.mocked(run).mockResolvedValue();
 		vi.mocked(runOutput).mockReset();
-		vi.mocked(runOutput).mockResolvedValue(
-			JSON.stringify([`ghcr.io/acme/api@${DIGEST}`]),
+		vi.mocked(runOutput).mockImplementation(async (command) =>
+			command === 'trivy'
+				? `Version: ${TRIVY_VERSION}\n`
+				: JSON.stringify([`ghcr.io/acme/api@${DIGEST}`]),
 		);
 	});
 
@@ -252,6 +255,8 @@ export default defineConfig({
 		});
 		expect(vi.mocked(run).mock.calls.map(([c, a]) => [c, a[0]])).toEqual([
 			['docker', 'build'],
+			['docker', 'image'],
+			['trivy', 'image'],
 			['docker', 'push'],
 		]);
 	});
@@ -321,7 +326,9 @@ describe('deployDocker in a workspace', () => {
 		vi.mocked(run).mockReset();
 		vi.mocked(run).mockResolvedValue();
 		vi.mocked(runOutput).mockReset();
-		vi.mocked(runOutput).mockResolvedValue('[]');
+		vi.mocked(runOutput).mockImplementation(async (command) =>
+			command === 'trivy' ? `Version: ${TRIVY_VERSION}\n` : '[]',
+		);
 	});
 
 	afterEach(() => {

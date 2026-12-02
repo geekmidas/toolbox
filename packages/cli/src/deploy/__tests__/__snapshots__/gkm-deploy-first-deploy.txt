@@ -79,6 +79,7 @@ WARN
    gkm setup   # starts the containers and creates what they hold
    docker compose -f docker-compose.constructs.yml --profile apps up --build
 ✅ Image built: ghcr.io/acme/shop/shop-api:v1-production
+Scanning Docker image 'ghcr.io/acme/shop/shop-api:v1-production' with Trivy 0.76.2.
 
 ☁️  Pushing image: ghcr.io/acme/shop/shop-api:v1-production
 ✅ Image pushed: ghcr.io/acme/shop/shop-api:v1-production
@@ -143,6 +144,7 @@ WARN
    gkm setup   # starts the containers and creates what they hold
    docker compose -f docker-compose.constructs.yml --profile apps up --build
 ✅ Image built: ghcr.io/acme/shop/shop-web:v1-production
+Scanning Docker image 'ghcr.io/acme/shop/shop-web:v1-production' with Trivy 0.76.2.
 
 ☁️  Pushing image: ghcr.io/acme/shop/shop-web:v1-production
 ✅ Image pushed: ghcr.io/acme/shop/shop-web:v1-production

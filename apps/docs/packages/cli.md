@@ -295,7 +295,7 @@ on a clean checkout is all it takes.
    root `build` of `gkm build` would build every app, and the slice holds one.
 4. **The runner holds the result only**: `server.mjs` for a backend (plus any
    package the bundle leaves external), Next's standalone server, or a Vite
-   site's files served by Caddy.
+   site's files served by NGINX.
 
 The package manager is pinned to the build root's `packageManager`, and turbo
 to the version the build root resolves. The build root's `.dockerignore` is
@@ -313,7 +313,7 @@ Every image:
 - has a health check: `/health` for a backend, `/` for a site
 - is built from a minimal Alpine base image
 
-A Vite site is served by Caddy: Vite's hashed `/assets/*` are cached for a year
+A Vite site is served by NGINX: Vite's hashed `/assets/*` are cached for a year
 (`immutable`), and `index.html` — with every client-side route that falls back
 to it — is revalidated on each request (`no-cache`).
 
@@ -656,7 +656,7 @@ export default defineConfig({
   docker: {
     registry: 'ghcr.io/myorg',
     imageName: 'my-api',
-    baseImage: 'node:26.13.1-alpine',
+    baseImage: 'node:26.14.0-alpine',
     port: 3000,
     compose: {
       services: ['postgres', 'redis'], // Include in docker-compose
@@ -742,7 +742,7 @@ The `docker` configuration controls Docker file generation:
 |--------|------|---------|-------------|
 | `registry` | `string` | `''` | Container registry URL |
 | `imageName` | `string` | package name | Docker image name |
-| `baseImage` | `string` | `node:26.13.1-alpine` | Base Docker image, pinned to a Node security release. The Dockerfile takes it as the `NODE_IMAGE` build argument, so `--build-arg` or compose `build.args` can override it |
+| `baseImage` | `string` | `node:26.14.0-alpine` | Base Docker image, pinned to a specific Node release. The Dockerfile takes it as the `NODE_IMAGE` build argument, so `--build-arg` or compose `build.args` can override it |
 | `port` | `number` | `3000` | Container port |
 
 There is no `compose` option. `gkm docker` writes `docker-compose.constructs.yml`

@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
  */
 
 import { spawn } from 'node:child_process';
+import { scanImage } from '../docker/imageScan';
 import { GkmError } from '../errors';
 import { type RunOptions, run, runOutput } from '../run';
 
@@ -45,6 +46,8 @@ export interface StackRef {
 	output?: 'inherit' | 'stderr' | 'ignore';
 	/** Stops whatever docker is doing for the stack. */
 	signal?: AbortSignal;
+	/** Skip scanning newly built images. */
+	skipImageScan?: boolean;
 }
 
 /** `output` as `spawn` reads it. */
@@ -417,6 +420,71 @@ export function isMissingManifest(output: string): boolean {
 	);
 }
 
+export class ComposeBuildImageMissing extends GkmError {
+	constructor(readonly service: string) {
+		super(
+			`Compose service '${service}' needs an image name to build and scan. Add an image to its Compose configuration.`,
+		);
+		this.name = 'ComposeBuildImageMissing';
+	}
+}
+
+interface ComposeServiceBuild {
+	image?: string;
+	pull_policy?: string;
+}
+
+async function composeServices(
+	stack: StackRef,
+	services: readonly string[],
+): Promise<Record<string, ComposeServiceBuild>> {
+	const config = JSON.parse(
+		await runOutput(
+			'docker',
+			compose(stack, [
+				'config',
+				'--format=json',
+				'--no-env-resolution',
+				...services,
+			]),
+			{ cwd: stack.cwd, env: engineEnv(stack), signal: stack.signal },
+		),
+	) as { services: Record<string, ComposeServiceBuild> };
+	return config.services;
+}
+
+async function buildComposeImages(
+	stack: StackRef,
+	services: readonly string[],
+	config: Record<string, ComposeServiceBuild>,
+): Promise<void> {
+	const images = new Set(
+		services.map((service) => {
+			const image = config[service]?.image;
+			if (!image) throw new ComposeBuildImageMissing(service);
+			return image;
+		}),
+	);
+	await run(
+		'docker',
+		compose(stack, ['build', ...services]),
+		runOptions(stack, { DOCKER_BUILDKIT: '1' }),
+	);
+	for (const image of images) {
+		await scanImage(image, runOptions(stack), stack.skipImageScan);
+	}
+}
+
+export class ComposePreStartBuildFailed extends GkmError {
+	constructor(cause: unknown) {
+		super(
+			`Could not prepare Compose images before startup. ${cause instanceof Error ? cause.message : String(cause)}`,
+			{ cause },
+		);
+		this.name = 'ComposePreStartBuildFailed';
+	}
+}
+
 export const dockerCompose: ComposeDocker = {
 	async lookup(ref) {
 		const { code, stdout, stderr } = await capture('docker', [
@@ -434,10 +502,11 @@ export const dockerCompose: ComposeDocker = {
 	},
 
 	async build(stack, services) {
-		await run(
-			'docker',
-			compose(stack, ['build', ...services]),
-			runOptions(stack, { ...process.env, DOCKER_BUILDKIT: '1' }),
+		if (services.length === 0) return;
+		await buildComposeImages(
+			stack,
+			services,
+			await composeServices(stack, services),
 		);
 	},
 
@@ -450,12 +519,25 @@ export const dockerCompose: ComposeDocker = {
 	},
 
 	async up(stack, services) {
+		try {
+			const config = await composeServices(stack, services ?? []);
+			// Backups and PITR Postgres ask Compose to build at startup. Do
+			// that explicitly so these images go through the same scan.
+			const builds = Object.keys(config).filter(
+				(service) => config[service]?.pull_policy === 'build',
+			);
+			if (builds.length > 0) await buildComposeImages(stack, builds, config);
+		} catch (error) {
+			if (stack.signal?.aborted) throw error;
+			throw new ComposePreStartBuildFailed(error);
+		}
 		await run(
 			'docker',
 			compose(stack, [
 				'up',
 				'-d',
 				'--wait',
+				'--no-build',
 				`--wait-timeout=${WAIT_TIMEOUT_S}`,
 				// Only when the whole stack is asked for: starting the databases
 				// first must not remove the apps an earlier run left running.

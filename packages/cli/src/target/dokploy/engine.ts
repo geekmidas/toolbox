@@ -241,6 +241,7 @@ function requiredOf(
  * where it gets credentials, and whether it may change anything.
  */
 interface DokployContext {
+	skipImageScan?: boolean;
 	emit: (event: TargetEvent) => void;
 	credentials: CredentialProvider;
 	signal: AbortSignal;
@@ -438,6 +439,7 @@ export async function validateDokploy(
 		credentials: phase.credentials,
 		signal: phase.signal,
 		dryRun: phase.dryRun,
+		...(phase.skipImageScan ? { skipImageScan: true } : {}),
 		...(phase.profile ? { profile: phase.profile } : {}),
 		...(phase.childOutput !== 'inherit'
 			? { stdio: CHILD_STDIO[phase.childOutput] }
@@ -1479,10 +1481,8 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 						appName: worker.name,
 					},
 					credentials,
-					cwd: workspace.root,
 					dockerfile: workerDockerfileOf(worker.name),
-					...(ctx.signal ? { signal: ctx.signal } : {}),
-					...(ctx.stdio ? { stdio: ctx.stdio } : {}),
+					...dockerRun(workspace, undefined, ctx),
 				});
 				built(worker.name, image, imageRef);
 
@@ -1602,10 +1602,8 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 						appName: unit.name,
 					},
 					credentials,
-					cwd: workspace.root,
 					dockerfile: workerDockerfileOf(unit.name),
-					...(ctx.signal ? { signal: ctx.signal } : {}),
-					...(ctx.stdio ? { stdio: ctx.stdio } : {}),
+					...dockerRun(workspace, undefined, ctx),
 				});
 				built(unit.name, image, imageRef);
 
@@ -2333,11 +2331,12 @@ type Applied = (
  */
 function dockerRun(
 	workspace: NormalizedWorkspace,
-	app: NormalizedAppConfig,
+	app: NormalizedAppConfig | undefined,
 	ctx: DokployContext,
 ): {
 	cwd: string;
-	appPath: string;
+	appPath?: string;
+	skipImageScan?: boolean;
 	signal?: AbortSignal;
 	stdio?: RunOptions['stdio'];
 } {
@@ -2346,7 +2345,8 @@ function dockerRun(
 		// — or by a host whose working directory is its own — builds the
 		// same image.
 		cwd: workspace.root,
-		appPath: app.path,
+		...(app ? { appPath: app.path } : {}),
+		...(ctx.skipImageScan ? { skipImageScan: true } : {}),
 		...(ctx.signal ? { signal: ctx.signal } : {}),
 		...(ctx.stdio ? { stdio: ctx.stdio } : {}),
 	};

@@ -416,46 +416,36 @@ describe('a Vite site', () => {
 		port: 3002,
 		packageManager: 'pnpm',
 	});
-	const caddyfile = dockerfile.slice(
-		dockerfile.indexOf("COPY <<'EOF' /etc/caddy/Caddyfile"),
+	const nginxConfig = dockerfile.slice(
+		dockerfile.indexOf("COPY <<'EOF' /etc/nginx/nginx.conf"),
 		dockerfile.indexOf('\nEOF\n'),
 	);
 
-	it('is served by Caddy, as a user that is not root, on the app’s port', () => {
+	it('serves the site with packaged NGINX as a non-root user on the app’s port', () => {
 		expect(dockerfile).toContain(`FROM ${STATIC_SITE_IMAGE} AS runner`);
-		expect(STATIC_SITE_IMAGE).toMatch(/^caddy:2\.\d+-alpine$/);
-		expect(dockerfile).not.toContain('nginx');
+		expect(dockerfile).toContain(
+			'apk add --no-cache nginx nginx-mod-http-zstd',
+		);
 		expect(dockerfile).toContain('USER site');
-		expect(caddyfile).toContain(':3002 {');
+		expect(nginxConfig).toContain('listen 3002;');
 		expect(dockerfile).toContain('COPY --from=builder /app/apps/web/dist /srv');
 	});
 
-	it('writes its Caddyfile from a heredoc', () => {
+	it('writes its NGINX configuration from a heredoc', () => {
 		expect(dockerfile.startsWith('# syntax=docker/dockerfile:1\n')).toBe(true);
-		expect(dockerfile).not.toContain('printf');
+		expect(nginxConfig).toContain('include /etc/nginx/mime.types;');
+		expect(nginxConfig).toContain('root /srv;');
+		expect(nginxConfig).toContain('gzip on;');
+		expect(nginxConfig).toContain('zstd on;');
 	});
 
-	it('serves the files, with the SPA fallback and no admin endpoint', () => {
-		for (const line of [
-			'admin off',
-			'auto_https off',
-			'root * /srv',
-			'encode zstd gzip',
-			'try_files {path} /index.html',
-			'file_server',
-		]) {
-			expect(caddyfile).toContain(line);
-		}
-	});
-
-	it('caches hashed assets for good and revalidates everything else', () => {
-		const assets = caddyfile.slice(caddyfile.indexOf('handle /assets/*'));
-		expect(assets).toMatch(
-			/^handle \/assets\/\* \{\n\t\theader Cache-Control "public, max-age=31536000, immutable"/,
+	it('caches hashed assets, returns 404 for missing assets, and revalidates the SPA fallback', () => {
+		expect(nginxConfig).toMatch(
+			/location \/assets\/ \{\s+add_header Cache-Control "public, max-age=31536000, immutable";\s+try_files \$uri =404;/,
 		);
-		const rest = caddyfile.slice(caddyfile.indexOf('\thandle {'));
-		expect(rest).toContain('header Cache-Control "no-cache"');
-		expect(rest).toContain('try_files {path} /index.html');
+		expect(nginxConfig).toMatch(
+			/location \/ \{\s+add_header Cache-Control "no-cache";\s+try_files \$uri \/index\.html;/,
+		);
 	});
 
 	it('is healthy when its root answers', () => {

@@ -217,6 +217,8 @@ export interface DeployPhaseContext<Options = undefined> {
 	 * proxy in front of it, or records written by another step.
 	 */
 	readonly skipDns?: boolean;
+	/** Skip scanning newly built Docker images. */
+	readonly skipImageScan?: boolean;
 	/** Where every credential comes from. Nothing prompts. */
 	readonly credentials: CredentialProvider;
 	/**

@@ -433,7 +433,7 @@
 		"kysely": "~0.29.6",
 		"msw": "~2.15.0",
 		"pg": "~8.23.0",
-		"ws": "~8.22.0",
+		"ws": "~8.23.0",
 		"zod": "~4.6.7"
 	},
 	"peerDependencies": {
@@ -459,7 +459,7 @@
 		"kysely": "~0.29.6",
 		"msw": ">=2.15.0",
 		"pg": ">=8.23.0",
-		"ws": ">=8.22.0"
+		"ws": ">=8.23.0"
 	},
 	"peerDependenciesMeta": {
 		"@aws-sdk/client-apigatewaymanagementapi": {

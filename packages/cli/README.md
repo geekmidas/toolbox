@@ -456,7 +456,7 @@ it takes. The context is the build root (the directory holding the lockfile or
 slice of it; the image installs it, builds the workspace packages the app
 depends on, and builds the app (`gkm build --provider server --production` for
 a backend, the framework's build for a site). The runner holds `server.mjs`, a
-Next.js standalone server, or a Vite site's files served by Caddy.
+Next.js standalone server, or a Vite site's files served by NGINX.
 
 **Example:**
 ```bash
@@ -495,8 +495,8 @@ export default defineConfig({
     registry: 'ghcr.io/myorg',
     // Image name (defaults to package.json name)
     imageName: 'my-api',
-    // Base image (default: node:26.13.1-alpine)
-    baseImage: 'node:26.13.1-alpine',
+    // Base image (default: node:26.14.0-alpine)
+    baseImage: 'node:26.14.0-alpine',
     // Port to expose (default: 3000)
     port: 3000,
   },
@@ -1971,7 +1971,7 @@ interface GkmConfig {
 interface DockerConfig {
   registry?: string;        // Container registry URL
   imageName?: string;       // Image name (defaults to package.json name)
-  baseImage?: string;       // Base image (default: node:26.13.1-alpine)
+  baseImage?: string;       // Base image (default: node:26.14.0-alpine)
   port?: number;            // Port to expose (default: 3000)
 }
 

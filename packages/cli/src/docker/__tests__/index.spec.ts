@@ -10,11 +10,17 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { run } from '../../run';
+import { writeShopWorkspace } from '../../deploy/__tests__/__helpers__/dokployStandIn';
+import { CommandFailed, run, runOutput } from '../../run';
 import type {
 	NormalizedAppConfig,
 	NormalizedWorkspace,
 } from '../../workspace/types';
+import {
+	ImageScanFailed,
+	ImageVulnerabilitiesFound,
+	TRIVY_VERSION,
+} from '../imageScan';
 import {
 	dockerCommand,
 	ImageRefInvalid,
@@ -22,11 +28,11 @@ import {
 	workspaceDockerCommand,
 } from '../index';
 
-// `docker build` / `docker push` are the only commands this module runs, and
-// both go through `run` — recorded here as the argv docker would receive.
+// Record the external Docker and Trivy calls in order.
 vi.mock('../../run', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../run')>()),
 	run: vi.fn(),
+	runOutput: vi.fn(),
 }));
 
 /** Every `docker …` invocation, as [program, ...argv]. */
@@ -48,6 +54,8 @@ describe('gkm docker', () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.mocked(run).mockReset();
 		vi.mocked(run).mockResolvedValue();
+		vi.mocked(runOutput).mockReset();
+		vi.mocked(runOutput).mockResolvedValue(`Version: ${TRIVY_VERSION}\n`);
 	});
 
 	afterEach(() => {
@@ -121,7 +129,7 @@ describe('gkm docker', () => {
 			expect(dockerfile('api')).toContain('@shop/api');
 			expect(dockerfile('worker')).toContain('src/main.ts');
 			expect(dockerfile('web')).toMatch(/next/i);
-			expect(dockerfile('site')).toMatch(/FROM caddy:/);
+			expect(dockerfile('site')).toMatch(/FROM alpine:/);
 			expect(existsSync(join(root, '.dockerignore'))).toBe(true);
 			expect(result.dockerCompose).toBe(
 				join(root, 'docker-compose.constructs.yml'),
@@ -170,6 +178,39 @@ describe('gkm docker', () => {
 			);
 			expect(dockerfile).toContain('CMD ["node", "worker.mjs"]');
 			expect(printed()).toContain('worker Jobs, built from api');
+		});
+
+		it('scans the remaining images after a finding and blocks every push', async () => {
+			writeShopWorkspace(root, 'production');
+			writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: [apps/*]\n');
+			writeFileSync(join(root, 'turbo.json'), '{}');
+			vi.mocked(run).mockImplementation(async (command, args) => {
+				if (command === 'trivy') {
+					throw new CommandFailed(command, args, 42, null);
+				}
+			});
+
+			const result = dockerCommand({
+				cwd: root,
+				build: true,
+				push: true,
+				registry: 'ghcr.io/acme',
+			});
+
+			await expect(result).rejects.toMatchObject({
+				findings: [
+					{ imageRef: 'ghcr.io/acme/api:latest' },
+					{ imageRef: 'ghcr.io/acme/web:latest' },
+				],
+			});
+			expect(commands().map(([command, action]) => [command, action])).toEqual([
+				['docker', 'build'],
+				['docker', 'image'],
+				['trivy', 'image'],
+				['docker', 'build'],
+				['docker', 'image'],
+				['trivy', 'image'],
+			]);
 		});
 
 		it("layers the project's own compose file in the run instructions", async () => {
@@ -246,12 +287,68 @@ export default defineConfig({
 					'--tag=ghcr.io/acme/api:v1',
 					'.',
 				],
+				[
+					'docker',
+					'image',
+					'save',
+					expect.stringMatching(/^--output=/),
+					'ghcr.io/acme/api:v1',
+				],
+				expect.arrayContaining([
+					'trivy',
+					'image',
+					'--severity=HIGH,CRITICAL',
+					'--exit-code=42',
+				]),
 				['docker', 'push', 'ghcr.io/acme/api:v1'],
 			]);
 			expect(vi.mocked(run).mock.calls[0]![2]).toMatchObject({
 				cwd: realpathSync(root),
 				env: expect.objectContaining({ DOCKER_BUILDKIT: '1' }),
 			});
+		});
+
+		it.each([
+			[42, ImageVulnerabilitiesFound],
+			[1, ImageScanFailed],
+		])('blocks a push when Trivy exits %i', async (code, Failure) => {
+			project();
+			vi.mocked(run).mockImplementation(async (command, args) => {
+				if (command === 'trivy')
+					throw new CommandFailed(command, args, code, null);
+			});
+
+			const result = dockerCommand({
+				build: true,
+				push: true,
+				registry: 'ghcr.io/acme',
+			});
+			await expect(result).rejects.toBeInstanceOf(Failure);
+			await expect(result).rejects.toThrow('ghcr.io/acme/api:latest');
+			expect(commands().map(([command, action]) => [command, action])).toEqual([
+				['docker', 'build'],
+				['docker', 'image'],
+				['trivy', 'image'],
+			]);
+		});
+
+		it('logs the explicit opt-out and pushes without invoking Trivy', async () => {
+			project();
+			const warn = vi.mocked(console.warn);
+			await dockerCommand({
+				build: true,
+				push: true,
+				registry: 'ghcr.io/acme',
+				skipImageScan: true,
+			});
+			expect(runOutput).not.toHaveBeenCalled();
+			expect(commands().map(([command, action]) => [command, action])).toEqual([
+				['docker', 'build'],
+				['docker', 'push'],
+			]);
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('--skip-image-scan'),
+			);
 		});
 
 		it.each([
@@ -287,7 +384,11 @@ export default defineConfig({
 				'Failed to build Docker image: daemon down',
 			);
 			await expect(
-				dockerCommand({ push: true, registry: 'ghcr.io/acme' }),
+				dockerCommand({
+					push: true,
+					registry: 'ghcr.io/acme',
+					skipImageScan: true,
+				}),
 			).rejects.toThrow('Failed to push Docker image: daemon down');
 		});
 
@@ -350,6 +451,19 @@ export default defineConfig({
 						'--tag=api:latest',
 						'.',
 					],
+					[
+						'docker',
+						'image',
+						'save',
+						expect.stringMatching(/^--output=/),
+						'api:latest',
+					],
+					expect.arrayContaining([
+						'trivy',
+						'image',
+						'--severity=HIGH,CRITICAL',
+						'--exit-code=42',
+					]),
 				]);
 				expect(vi.mocked(run).mock.calls[0]![2]).toMatchObject({
 					cwd: realpathSync(root),

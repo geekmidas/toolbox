@@ -94,7 +94,8 @@ const workspacePath = join(root, 'pnpm-workspace.yaml');
  * An override pins a transitive copy to the workspace's own version — e.g.
  * `"@docsearch/react>@types/react"` — so its range is not a second list: it
  * must be whatever the workspace installs that package at. Read line by line
- * because the block is flat and the script has no YAML dependency.
+ * because the block is flat and the script has no YAML dependency. Security
+ * overrides pin patched transitive releases separately.
  */
 function workspaceOverrides() {
 	const lines = readFileSync(workspacePath, 'utf-8').split('\n');
@@ -102,7 +103,13 @@ function workspaceOverrides() {
 	if (start === -1) return { lines, entries: [] };
 
 	const entries = [];
-	for (let i = start + 1; i < lines.length && /^\s+\S/.test(lines[i]); i++) {
+	let security = false;
+	for (
+		let i = start + 1;
+		i < lines.length && (lines[i].trim() === '' || /^\s+\S/.test(lines[i]));
+		i++
+	) {
+		if (lines[i].trim() === '# Security overrides') security = true;
 		const match = lines[i].match(/^(\s+)"?([^"]+?)"?\s*:\s*"?([^"\s]+)"?\s*$/);
 		if (!match) continue;
 		const [, indent, selector, range] = match;
@@ -111,7 +118,7 @@ function workspaceOverrides() {
 			.split('>')
 			.at(-1)
 			.replace(/(?<=.)@.*$/, '');
-		entries.push({ index: i, indent, selector, target, range });
+		entries.push({ index: i, indent, selector, target, range, security });
 	}
 	return { lines, entries };
 }
@@ -144,7 +151,16 @@ function drift(manifests, list) {
 		}
 	}
 
-	for (const { selector, target, range } of workspaceOverrides().entries) {
+	for (const { selector, target, range, security } of workspaceOverrides()
+		.entries) {
+		if (security) {
+			if (!/^\d+\.\d+\.\d+$/.test(range)) {
+				problems.push(
+					`pnpm-workspace.yaml: security override ${selector} must pin an exact release`,
+				);
+			}
+			continue;
+		}
 		const wanted = overrideRange(list, target);
 		if (wanted === undefined) {
 			problems.push(
@@ -188,7 +204,8 @@ function write(manifests, list) {
 
 	const { lines, entries } = workspaceOverrides();
 	let overridden = false;
-	for (const { index, indent, selector, target, range } of entries) {
+	for (const { index, indent, selector, target, range, security } of entries) {
+		if (security) continue;
 		const wanted = overrideRange(list, target);
 		if (!wanted || wanted === range) continue;
 		lines[index] = `${indent}"${selector}": "${wanted}"`;

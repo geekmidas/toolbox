@@ -116,6 +116,8 @@ export interface DeployInput {
 	 * CDN or proxy in front of the server, or records written by another step.
 	 */
 	skipDns?: boolean;
+	/** Skip scanning newly built Docker images. */
+	skipImageScan?: boolean;
 	/** Each provider issues its runtime keys a successor. */
 	rotateKeys?: boolean;
 	/** Delete a rotated-out key now, not after the next deploy. */
@@ -300,6 +302,7 @@ export function deploy(input: DeployInput): DeployRun {
 									? { allowDevServices: input.allowDevServices }
 									: {}),
 								...(input.skipDns ? { skipDns: true } : {}),
+								...(input.skipImageScan ? { skipImageScan: true } : {}),
 								...(input.rotateKeys ? { rotateKeys: true } : {}),
 								...(input.retireOldKeys ? { retireOldKeys: true } : {}),
 								...(input.project ? { project: input.project } : {}),

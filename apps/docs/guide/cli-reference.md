@@ -771,12 +771,28 @@ Options:
   --push                 Push the image to the registry after building
   --tag <tag>            Image tag (default: latest)
   --registry <registry>  Container registry URL
+  --skip-image-scan      Skip vulnerability scans and log the opt-out
 ```
 
 Every image is built inside Docker from a `turbo prune`d slice of the build
 root — the directory holding the lockfile at or above the workspace — so
 nothing is built on the host first. Build from the build root:
 `docker build -f <workspace>/.gkm/docker/Dockerfile.<app> .`
+
+Toolbox scans each final image for operating system and application dependency
+vulnerabilities after the build and before push or deployment. This applies to
+`gkm docker --build`, `gkm prepack --build`, and image builds by Compose and
+Dokploy. A standalone `gkm docker --push` also scans the local images before
+pushing them.
+
+Install [Trivy 0.76.2](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2)
+for your platform and put the `trivy` binary on the PATH of the machine running
+`gkm`. The scanner needs access to its vulnerability database and temporary
+disk space for the exported image. The report identifies the image and lists
+each affected package, advisory ID, installed version, and fixed version when
+available. High or critical findings and scanner errors make the command exit
+with a nonzero status. Pass `--skip-image-scan` on the build command to bypass
+the scan and log the opt-out.
 
 Writes the Dockerfiles under `.gkm/docker/`, and `docker-compose.constructs.yml`
 at the project root: the containers the constructs imply, with each app behind

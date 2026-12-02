@@ -26,7 +26,7 @@ export const DEPENDENCY_VERSIONS = {
 	sst: '~4.17.1',
 
 	// Frontend
-	next: '~16.3.6',
+	next: '~16.4.6',
 	react: '~19.3.0',
 	'react-dom': '~19.3.0',
 	// What `ObjectStorage` talks to S3 and MinIO with: `@geekmidas/storage`'s
@@ -83,7 +83,7 @@ export const TOOLCHAIN_VERSIONS = {
 	esbuild: '~0.28.2',
 	// `@geekmidas/testkit` and `@geekmidas/db` declare this as their peer.
 	vitest: '~5.1.2',
-	vite: '~8.3.1',
+	vite: '~8.3.3',
 	'@vitejs/plugin-react': '^6.1.1',
 } as const;
 
