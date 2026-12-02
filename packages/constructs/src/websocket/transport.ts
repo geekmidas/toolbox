@@ -299,7 +299,8 @@ export async function transportFromConnectionString(
 	if (url.protocol === 'redis:' || url.protocol === 'rediss:') {
 		const channel = url.searchParams.get('channel') || fallback;
 		url.searchParams.delete('channel');
-		const { Redis } = await loadIoredis();
+		// A split ESM bundle exposes ioredis's CommonJS constructor as default.
+		const { default: Redis } = await loadIoredis();
 		const client = new Redis(url.toString(), {
 			// A publish while Redis restarts waits for it rather than failing the
 			// request that sent it.

@@ -199,6 +199,27 @@ export const read = () => JSON.stringify({
 		});
 	});
 
+	it('constructs a Redis-backed WebSocket transport from a split bundle', async () => {
+		const transport = join(
+			import.meta.dirname,
+			'../../../../constructs/src/websocket/transport.ts',
+		);
+		await write(
+			'.gkm/server/redis.ts',
+			`import assert from 'node:assert/strict';
+import { RedisTransport, transportFromConnectionString } from ${JSON.stringify(transport)};
+const transport = await transportFromConnectionString('redis://127.0.0.1:1', 'test');
+assert(transport instanceof RedisTransport);
+// The constructor starts connecting in the background. Exit without a Redis server.
+process.exit(0);`,
+		);
+
+		const outputDir = await bundle('redis.ts');
+		execFileSync(process.execPath, [join(outputDir, 'worker-jobs.mjs')], {
+			timeout: 5_000,
+		});
+	});
+
 	it('clears the chunks of a previous build', async () => {
 		const outputDir = await bundle();
 		await write('.gkm/server/dist/worker-jobs.chunks/stale-OLD.mjs', '');
