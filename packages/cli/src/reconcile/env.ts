@@ -191,8 +191,7 @@ function credentialOf(options: {
  *
  * The resolved values win: they are the statement of what exists, and a
  * stored URL naming an old port is the drift resolution replaces. A command
- * whose stage says a value by hand (a deployed stack's) leaves that key out
- * of `resolved`.
+ * can pass explicit deployment overrides for services outside the stack.
  *
  * But for a frontend's stage (`PUBLIC_STAGE_KEYS`), which is a name rather
  * than an address: a stored one is how the stage told its bundle what it is
@@ -201,8 +200,13 @@ function credentialOf(options: {
 export function stageEnv(
 	stored: Readonly<Record<string, string>>,
 	resolved: Readonly<Record<string, string>>,
+	options: { explicit?: Readonly<Record<string, string>> | undefined } = {},
 ): Record<string, string> {
 	const env = { ...stored, ...resolved };
+	for (const key of Object.keys(options.explicit ?? {})) {
+		if (Object.hasOwn(stored, key)) env[key] = stored[key]!;
+		else delete env[key];
+	}
 	for (const key of PUBLIC_STAGE_KEYS) {
 		const value = stored[key];
 		if (value !== undefined) env[key] = value;

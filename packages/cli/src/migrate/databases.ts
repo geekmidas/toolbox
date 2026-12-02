@@ -308,18 +308,24 @@ export async function plannedSeeds(
  * cannot run before the database that owns its schema exists — and only it is
  * seeded.
  */
-export async function migrateAndSeed(options: SeedOptions): Promise<{
-	migrations: MigrationRun[];
-	seeds: SeedRun[];
-}> {
-	const migrations: MigrationRun[] = [];
-	for (const target of await withParents(options)) {
-		migrations.push(
-			...(await migrateDatabases({ ...options, only: target.id })),
-		);
+export async function migrateAndSeed(
+	options: SeedOptions,
+	{
+		migrate = migrateDatabases,
+		seed = seedDatabases,
+	}: { migrate?: typeof migrateDatabases; seed?: typeof seedDatabases } = {},
+): Promise<{ migrations: MigrationRun[]; seeds: SeedRun[] }> {
+	if (!options.only) {
+		const migrations = await migrate(options);
+		return { migrations, seeds: await seed(options) };
 	}
 
-	return { migrations, seeds: await seedDatabases(options) };
+	const migrations: MigrationRun[] = [];
+	for (const target of await withParents(options)) {
+		migrations.push(...(await migrate({ ...options, only: target.id })));
+	}
+
+	return { migrations, seeds: await seed(options) };
 }
 
 /** The targets `only` names, after the ones it lives in; all without it. */

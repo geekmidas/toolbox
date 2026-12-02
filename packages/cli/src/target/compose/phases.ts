@@ -173,6 +173,7 @@ import {
 import { GkmError } from '../../errors';
 import { installedFrom } from '../../generators/drivers.js';
 import {
+	migrateAndSeed,
 	migrateDatabases,
 	plannedSeeds,
 	SeedFailed,
@@ -1578,7 +1579,7 @@ async function prepareDatabases(
 	deps: ComposeDeps,
 ): Promise<void> {
 	await reachLoopback(run, deps, (ports) =>
-		migrateAndSeed(ctx, run, deps, ports),
+		applyStageDatabases(ctx, run, deps, ports),
 	);
 }
 
@@ -1627,7 +1628,7 @@ async function reach(
 	return deps.server.tunnel(run.server, published);
 }
 
-async function migrateAndSeed(
+async function applyStageDatabases(
 	ctx: ComposeContext,
 	run: ComposeRun,
 	deps: ComposeDeps,
@@ -1688,11 +1689,6 @@ async function migrateAndSeed(
 		sources,
 	});
 
-	// What `gkm seed` hands a seed — the stage's secrets under what it
-	// resolves — resolved as the stack resolves it, on the ports this machine
-	// reaches the stack by. A key the stage set by hand is what its apps are
-	// given, so it is not resolved over.
-	const custom = run.secrets?.custom ?? {};
 	const resolved = envFor(stack.plan, {
 		...stack.resolution,
 		ports,
@@ -1703,33 +1699,36 @@ async function migrateAndSeed(
 	});
 	const env = stageEnv(
 		run.secrets ? toEmbeddableSecrets(run.secrets) : {},
-		Object.fromEntries(
-			Object.entries(resolved).filter(([key]) => custom[key] === undefined),
-		),
+		resolved,
+		{ explicit: stack.local ? undefined : run.secrets?.custom },
 	);
 	const options = { root: workspace.root, manifest, sources, env };
-	const runs = await deps.migrate(options);
-
-	// Seeds after migrations, before any app starts: an app that boots with
-	// its reference data missing fails on the first request that needs it.
-	const seeded = !seeds
-		? []
-		: await deps
-				.seed({ ...options, stage: ctx.stage, backends: backendsOf(workspace) })
-				.catch((error: unknown) => {
-					if (error instanceof SeedFailed) {
-						throw new DeploySeedsFailed(
-							ctx.stage,
-							error.construct,
-							error.seed,
-							error,
-						);
-					}
-					throw error;
-				});
+	const { migrations, seeds: seeded } = seeds
+		? await migrateAndSeed(
+				{ ...options, stage: ctx.stage, backends: backendsOf(workspace) },
+				{
+					migrate: deps.migrate,
+					seed: async (input) => {
+						try {
+							return await deps.seed(input);
+						} catch (error) {
+							if (error instanceof SeedFailed) {
+								throw new DeploySeedsFailed(
+									ctx.stage,
+									error.construct,
+									error.seed,
+									error,
+								);
+							}
+							throw error;
+						}
+					},
+				},
+			)
+		: { migrations: await deps.migrate(options), seeds: [] };
 
 	reportDatabaseRuns(
-		runs.map(({ target, applied }) => ({
+		migrations.map(({ target, applied }) => ({
 			construct: target.id,
 			folder: target.migrations,
 			applied,
@@ -2088,7 +2087,7 @@ async function startupCheck(
 		}
 		if (stack.infra.includes('postgres')) {
 			await reachLoopback(run, deps, (ports) =>
-				migrateAndSeed(ctx, run, deps, ports, false),
+				applyStageDatabases(ctx, run, deps, ports, false),
 			);
 		}
 
