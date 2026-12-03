@@ -21,8 +21,16 @@ on:
       build-runner:
         type: string
         default: ''
+      build-script:
+        description: Package script that generates the project build outputs
+        type: string
+        default: build
+      coverage:
+        description: Collect Vitest coverage in each workspace test shard
+        type: boolean
+        default: false
       build-outputs:
-        description: Repository-relative directory of generated files needed by typecheck and tests
+        description: Repository-relative paths of generated files needed by typecheck and tests, one per line
         type: string
         default: ''
       shards:
@@ -96,12 +104,31 @@ jobs:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
           skip-cache: ${{ inputs.skip-cache }}
-      - run: project-run build
+      - name: Build project
+        env:
+          BUILD_SCRIPT: ${{ inputs.build-script }}
+        run: project-run "$BUILD_SCRIPT"
       - name: Archive generated files
         if: inputs.build-outputs != ''
         env:
           BUILD_OUTPUTS: ${{ inputs.build-outputs }}
-        run: tar -czf "$RUNNER_TEMP/toolbox-ci-build.tar.gz" -- "$BUILD_OUTPUTS"
+        shell: bash
+        run: |
+          paths=()
+          while IFS= read -r path; do
+            if [[ -z "$path" ]]; then continue; fi
+            case "$path" in
+              /*|.|..|../*|*/../*|*/..)
+                echo "::error::Build outputs must be repository-relative paths."
+                exit 1 ;;
+            esac
+            paths+=("$path")
+          done <<< "$BUILD_OUTPUTS"
+          if (( ${#paths[@]} == 0 )); then
+            echo "::error::List at least one build output."
+            exit 1
+          fi
+          tar -czf "$RUNNER_TEMP/toolbox-ci-build.tar.gz" -- "${paths[@]}"
       - uses: actions/upload-artifact@v4
         if: inputs.build-outputs != ''
         with:
@@ -180,6 +207,7 @@ jobs:
         shell: bash
         env:
           WORKSPACE: ${{ inputs.workspace }}
+          COVERAGE: ${{ inputs.coverage }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ inputs.shards }}
         run: |
@@ -188,6 +216,7 @@ jobs:
             args+=(--shard "$SHARD/$SHARDS")
           fi
           if [[ "$WORKSPACE" == true ]]; then
+            if [[ "$COVERAGE" == true ]]; then args+=(--coverage); fi
             project-run gkm test "${args[@]}"
           else
             project-run test:once "${args[@]:1}"

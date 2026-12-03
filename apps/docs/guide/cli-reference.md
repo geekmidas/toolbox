@@ -1072,8 +1072,10 @@ jobs:
       build-outputs: .gkm/client
 ```
 
-Set `build-outputs` when typechecking and tests need a generated directory
-from the build. The workflow shares that directory with both jobs. The
+Set `build-script` to select a package script other than `build`. List the
+generated paths needed by typechecking and tests in `build-outputs`, one
+repository-relative path per line. Set `coverage: true` to collect Vitest
+coverage in each workspace test shard. The
 default shard count is one, which runs the whole suite in one job.
 
 ## Server Hooks
