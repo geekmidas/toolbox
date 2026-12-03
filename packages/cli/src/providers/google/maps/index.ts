@@ -35,6 +35,8 @@ import {
 	type MapsApi,
 	type MapsDeclaration,
 	type MapsRole,
+	mapsCredentialValue,
+	mapsKeyOf,
 	providedKeyFor,
 } from '@geekmidas/manifest';
 import {
@@ -43,12 +45,7 @@ import {
 } from '../../../compose/dnsConfig.js';
 import { appHostOn } from '../../../compose/stack.js';
 import { GkmError } from '../../../errors';
-import {
-	type MapsHolder,
-	mapsHolders,
-	mapsValue,
-	storedMapsKey,
-} from '../../../reconcile/mapsKeys.js';
+import { type MapsHolder, mapsHolders } from '../../../reconcile/mapsKeys.js';
 import { NoDomainForStage } from '../../../target/dokploy/domain.js';
 import { stageProvider } from '../../config.js';
 import { deploysWithCompose } from '../../dns.js';
@@ -569,7 +566,7 @@ async function ensureKey(
 ): Promise<void> {
 	const { project, holder, restrictions } = input;
 	const { maps, role, caller } = holder;
-	const secret = storedMapsKey(holder);
+	const secret = mapsKeyOf(holder.maps, holder.role, holder.caller);
 	const entryKey = keyEntryKey(maps, role, caller);
 	const record = ctx.state.record(entryKey);
 	const held = ctx.secrets[secret];
@@ -776,7 +773,7 @@ async function retireStaleKeys(
 			continue;
 		}
 		const secret = made.caller
-			? storedMapsKey({ maps: made.maps, role: made.role, caller: made.caller })
+			? mapsKeyOf(made.maps, made.role, made.caller)
 			: providedKeyFor(made.maps, 'maps', made.role);
 		const keys = [
 			record.id,
@@ -999,8 +996,16 @@ export function createGoogleMapsProvider(
 	async function verify(ctx: VerifyContext<GoogleMapsConfig>): Promise<void> {
 		for (const maps of mapsConstructs(ctx.manifest)) {
 			const missing = mapsHolders(ctx.manifest, maps.id)
-				.filter((holder) => mapsValue(ctx.secrets, holder) === undefined)
-				.map((holder) => storedMapsKey(holder));
+				.filter(
+					(holder) =>
+						mapsCredentialValue(
+							holder.maps,
+							holder.role,
+							holder.caller,
+							ctx.secrets,
+						) === undefined,
+				)
+				.map((holder) => mapsKeyOf(holder.maps, holder.role, holder.caller));
 			if (missing.length > 0) {
 				throw new MapsNotProvisioned(ctx.stage, maps.id, missing);
 			}
@@ -1017,7 +1022,7 @@ export function createGoogleMapsProvider(
 		runtimeKeys(manifest, only) {
 			return mapsHolders(manifest)
 				.filter((holder) => selects(only, holder.maps))
-				.map((holder) => storedMapsKey(holder));
+				.map((holder) => mapsKeyOf(holder.maps, holder.role, holder.caller));
 		},
 		ensure,
 		verify,

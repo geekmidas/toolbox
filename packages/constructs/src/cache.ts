@@ -17,6 +17,7 @@
  */
 
 import type { Cache as CacheClient } from '@geekmidas/cache';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -26,6 +27,8 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues, serverCaller } from './environment';
 import { loadCache } from './optionalPeers';
 
 export interface CacheOptions {
@@ -67,6 +70,15 @@ export class Cache<TName extends string = string>
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (options) => this.connect(options),
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return environmentValues(this.id, 'cache', ['url']);
 	}
 
 	declare(): Declaration[] {

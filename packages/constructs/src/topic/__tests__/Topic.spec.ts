@@ -76,7 +76,9 @@ describe('Topic.service', () => {
 		const producer = testWorker.dependsOn([topic]).handle(async () => ({}));
 
 		const env = await producer.getEnvironment();
-		expect(env).toContain('USER_EVENTS_PUBLISHER_CONNECTION_STRING');
+		expect(Object.keys(env)).toContain(
+			'USER_EVENTS_PUBLISHER_CONNECTION_STRING',
+		);
 	});
 });
 
@@ -104,7 +106,7 @@ describe('subscriber .topic() binding', () => {
 
 		// A consumer does not publish, so binding a topic requires no publisher env.
 		const env = await subscriber.getEnvironment();
-		expect(env).not.toContain('USERS_PUBLISHER_CONNECTION_STRING');
+		expect(Object.keys(env)).not.toContain('USERS_PUBLISHER_CONNECTION_STRING');
 	});
 });
 

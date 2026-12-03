@@ -105,6 +105,7 @@ const onRequest = worker.inbox(requests).handle(async ({ messages }) => {
 const source = (file: string, name: string) => ({ file, export: name });
 
 const manifest: TestManifest = {
+	processEnvironments: {},
 	stage: 'test',
 	constructs: {
 		Requests: { kind: 'inbox', source: source('constructs', 'requests') },

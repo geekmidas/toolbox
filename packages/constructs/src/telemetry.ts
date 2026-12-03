@@ -24,6 +24,7 @@
  * without the OpenTelemetry packages it needs.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	assertSubdomainLabel,
 	type ConstructName,
@@ -32,6 +33,8 @@ import {
 	TELEMETRY_KEYS,
 } from '@geekmidas/manifest';
 import type { Declarable } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
+import { serverCaller } from './environment';
 
 export interface TelemetryConfig {
 	/**
@@ -89,6 +92,26 @@ export class Telemetry<TName extends string = string>
 	 * declared is only what is the same on every stage — the log UI's label
 	 * and the image that runs it.
 	 */
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return Object.fromEntries(
+			TELEMETRY_KEYS.map((name) => [
+				name,
+				{
+					name,
+					source: 'derived',
+					public: false,
+					required: false,
+					from: { construct: this.id, role: name },
+				},
+			]),
+		);
+	}
+
 	declare(): Declaration[] {
 		return [
 			{

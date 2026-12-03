@@ -15,11 +15,8 @@
  * caller alone, rotated alone, and counted alone in Cloud Console.
  */
 
-import type {
-	ConstructManifest,
-	DeclarationKind,
-	Provides,
-} from './declaration';
+import type { ConstructManifest, Provides } from './declaration';
+import type { Environment, EnvironmentVariable, Reader } from './environment';
 import { environmentCase, providedKeyFor } from './naming';
 
 /** A `Maps` key's role: whose it is. */
@@ -33,14 +30,46 @@ export const MAPS_ROLES: readonly MapsRole[] = [
 	'iosKey',
 ];
 
-/**
- * The roles a caller of `kind` holds: a site the browser key, a mobile app
- * one per platform, anything else — a process on a server — the server key.
- */
-export function mapsRolesFor(kind: DeclarationKind): readonly MapsRole[] {
-	if (kind === 'site') return ['browserKey'];
-	if (kind === 'mobile-app') return ['androidKey', 'iosKey'];
-	return ['apiKey'];
+/** Credentials a Maps dependency gives one caller. */
+export function mapsEnvironment(maps: string, reader: Reader): Environment {
+	if (reader.relation !== 'caller') return {};
+
+	const roles: readonly MapsRole[] =
+		reader.side === 'server'
+			? ['apiKey']
+			: reader.mobile
+				? reader.mobile.map((platform) =>
+						platform === 'android' ? 'androidKey' : 'iosKey',
+					)
+				: ['browserKey'];
+	return Object.fromEntries(
+		roles.map((role) => {
+			const name = providedKeyFor(maps, 'maps', role);
+			const variable: EnvironmentVariable = {
+				name,
+				required: true,
+				public: reader.side === 'client',
+				source: 'provisioned',
+				holder: { construct: reader.construct, side: reader.side },
+				from: { construct: maps, role },
+			};
+			return [name, variable];
+		}),
+	);
+}
+
+/** The stored credential identified by a recorded Maps read. */
+export function mapsHolderFor(
+	manifest: Readonly<Record<string, { kind: string }>>,
+	read: EnvironmentVariable,
+) {
+	if (read.source !== 'provisioned' || !read.from) return undefined;
+	const maps = read.from.construct;
+	if (manifest[maps]?.kind !== 'maps') return undefined;
+	const role = mapsRoleOf(maps, read.name);
+	return role
+		? { maps, role, caller: read.holder.construct, key: read.name }
+		: undefined;
 }
 
 /** Between a role's name and the caller a stored key is its: `_`. */
@@ -56,6 +85,19 @@ export function mapsKeyOf(
 	caller: string,
 ): string {
 	return `${providedKeyFor(maps, 'maps', role)}${CALLER_SEPARATOR}${environmentCase(caller)}`;
+}
+
+/** Look up a caller's credential, then the shared value for the same role. */
+export function mapsCredentialValue(
+	maps: string,
+	role: MapsRole,
+	caller: string,
+	stored: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+	return (
+		stored[mapsKeyOf(maps, role, caller)] ??
+		stored[providedKeyFor(maps, 'maps', role)]
+	);
 }
 
 /** The role `key` names of the `Maps` construct `maps`, as its callers read it. */

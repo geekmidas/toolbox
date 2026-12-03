@@ -9,7 +9,6 @@ import {
 	isAutoSupportedVar,
 	resolveEnvVar,
 	resolveEnvVars,
-	validateEnvVars,
 } from '../env-resolver';
 import { createEmptyState, type DokployStageState } from '../state';
 
@@ -548,99 +547,6 @@ describe('formatMissingVarsError', () => {
 	});
 });
 
-describe('validateEnvVars', () => {
-	const createContext = (
-		overrides: Partial<EnvResolverContext> = {},
-	): EnvResolverContext => ({
-		app: {
-			type: 'backend',
-			path: 'apps/api',
-			port: 3000,
-			dependencies: [],
-			resolvedDeployTarget: 'dokploy',
-		},
-		appName: 'api',
-		stage: 'production',
-		state: createEmptyState('production', 'proj_test', 'env-123'),
-		appHostname: 'api.example.com',
-		frontendUrls: [],
-		...overrides,
-	});
-
-	it('should return valid=true when all vars resolved', () => {
-		const context = createContext();
-
-		const result = validateEnvVars(['PORT', 'NODE_ENV'], context);
-
-		expect(result.valid).toBe(true);
-		expect(result.missing).toEqual([]);
-		expect(result.resolved).toEqual({
-			PORT: '3000',
-			NODE_ENV: 'production',
-		});
-	});
-
-	it('should return valid=false when vars are missing', () => {
-		const context = createContext();
-
-		const result = validateEnvVars(
-			['PORT', 'DATABASE_URL', 'CUSTOM_VAR'],
-			context,
-		);
-
-		expect(result.valid).toBe(false);
-		expect(result.missing).toEqual(['DATABASE_URL', 'CUSTOM_VAR']);
-		expect(result.resolved).toEqual({ PORT: '3000' });
-	});
-
-	it('should return valid=true for empty input', () => {
-		const context = createContext();
-
-		const result = validateEnvVars([], context);
-
-		expect(result.valid).toBe(true);
-		expect(result.missing).toEqual([]);
-		expect(result.resolved).toEqual({});
-	});
-
-	it('should resolve dependency URLs in validation', () => {
-		const context = createContext({
-			dependencyUrls: {
-				auth: 'https://auth.example.com',
-				api: 'https://api.example.com',
-			},
-		});
-
-		const result = validateEnvVars(['PORT', 'AUTH_URL', 'API_URL'], context);
-
-		expect(result.valid).toBe(true);
-		expect(result.missing).toEqual([]);
-		expect(result.resolved).toEqual({
-			PORT: '3000',
-			AUTH_URL: 'https://auth.example.com',
-			API_URL: 'https://api.example.com',
-		});
-	});
-
-	it('should report missing dependency URLs', () => {
-		const context = createContext({
-			dependencyUrls: { auth: 'https://auth.example.com' },
-		});
-
-		const result = validateEnvVars(
-			['PORT', 'AUTH_URL', 'PAYMENTS_URL'],
-			context,
-		);
-
-		expect(result.valid).toBe(false);
-		expect(result.missing).toEqual(['PAYMENTS_URL']);
-		expect(result.resolved).toEqual({
-			PORT: '3000',
-			AUTH_URL: 'https://auth.example.com',
-		});
-	});
-});
-
 /**
  * Tests for Docker build arg extraction logic.
  * This simulates the behavior in deploy/index.ts where NEXT_PUBLIC_* vars
@@ -699,7 +605,7 @@ describe('Docker build arg extraction', () => {
 			'NEXT_PUBLIC_STRIPE_KEY',
 		];
 
-		const { resolved } = validateEnvVars(sniffedVars, context);
+		const { resolved } = resolveEnvVars(sniffedVars, context);
 
 		// Simulate user secrets providing STRIPE_KEY
 		resolved.NEXT_PUBLIC_STRIPE_KEY = 'pk_test_123';
@@ -729,7 +635,7 @@ describe('Docker build arg extraction', () => {
 			'STRIPE_SECRET_KEY',
 		];
 
-		const { resolved } = validateEnvVars(sniffedVars, context);
+		const { resolved } = resolveEnvVars(sniffedVars, context);
 
 		// Server-only values the resolver does not compose: a secret, and a
 		// database address the manifest resolved. Both reach the app the same
@@ -780,7 +686,7 @@ describe('Docker build arg extraction', () => {
 			'DATABASE_URL',
 		];
 
-		const { resolved, missing } = validateEnvVars(sniffedVars, context);
+		const { resolved, missing } = resolveEnvVars(sniffedVars, context);
 
 		// DATABASE_URL is missing (no postgres config)
 		expect(missing).toContain('DATABASE_URL');
@@ -808,7 +714,7 @@ describe('Docker build arg extraction', () => {
 
 		const sniffedVars = ['DATABASE_URL', 'PORT'];
 
-		const { resolved } = validateEnvVars(sniffedVars, context);
+		const { resolved } = resolveEnvVars(sniffedVars, context);
 		const { buildArgs, publicUrlArgNames } = extractBuildArgs(resolved);
 
 		expect(buildArgs).toEqual([]);

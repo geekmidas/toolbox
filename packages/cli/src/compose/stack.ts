@@ -10,7 +10,7 @@
  *
  * The values come from the same derivations every other target uses. The
  * plan is reconcile's `planFor`, the keys a process reads are
- * `processEnvKeys` — the rule `gkm dev` and `gkm exec` apply — and every URL
+ * `processServerEnvironment` — the rule `gkm dev` and `gkm exec` apply — and every URL
  * is `envFor`'s, with each app at its public address: a browser and a sibling
  * service reach an API by the same name, through the edge.
  */
@@ -47,10 +47,13 @@ import {
 import {
 	type ConstructManifest,
 	EDGE_TOKEN_KEY,
+	type EnvironmentVariable,
 	inboxDomain,
 	isWildcardSite,
 	MAPS_ROLES,
-	mapsRoleOf,
+	mapsCredentialValue,
+	mapsHolderFor,
+	mapsKeyOf,
 	providedKeyFor,
 	provisionOrder,
 	type SiteDeclaration,
@@ -78,7 +81,6 @@ import {
 	externalServices,
 	type ServiceDeclaration,
 	stageServiceDeclarations,
-	suppliedOnly,
 } from '../deploy/devServices.js';
 import { isMainFrontendApp, resolveHost } from '../deploy/domain.js';
 import { type DeployIdentity, imageRef, stageTag } from '../deploy/identity.js';
@@ -97,6 +99,7 @@ import {
 	TURBO_VERSION,
 	WORKER_PORT,
 } from '../docker/templates.js';
+import { environmentOf } from '../environment/index.js';
 import { GkmError } from '../errors';
 import {
 	objectsRoute,
@@ -113,7 +116,11 @@ import {
 } from '../providers/processorOrigin.js';
 import { servesOnCdn } from '../providers/s3/config.js';
 import { plannedSignedOrigin } from '../providers/s3/plannedOrigin.js';
-import { networkEnv, processEnvKeys } from '../reconcile/apps.js';
+import {
+	networkEnv,
+	type ProcessUnits,
+	processServerEnvironment,
+} from '../reconcile/apps.js';
 import { type ComposeService, composeFor } from '../reconcile/compose.js';
 import { DEFAULT_IMAGES, portKeys } from '../reconcile/containers.js';
 import type { BoundSubscriber } from '../reconcile/discover.js';
@@ -130,11 +137,6 @@ import {
 	type LocalCredentials,
 	postgresSuperuser,
 } from '../reconcile/localCredentials.js';
-import {
-	mapsHolders,
-	mapsValue,
-	storedMapsKey,
-} from '../reconcile/mapsKeys.js';
 import {
 	minioWebhookEnv,
 	type ObjectWebhook,
@@ -316,7 +318,7 @@ export interface StackApp extends AppImage {
 	 */
 	runtime: boolean;
 	/**
-	 * Exactly the keys it reads at runtime (`processEnvKeys`). Absent for a
+	 * Exactly the keys it reads at runtime (`processServerEnvironment`). Absent for a
 	 * static site.
 	 */
 	env?: Record<string, string>;
@@ -1217,11 +1219,6 @@ export function composeStack(input: StackInput): ComposeStack {
 
 	const domain = workspace.domains?.[stage];
 
-	// Who holds which Maps key: what each caller's own is read for.
-	const mapsHeld = new Set(
-		mapsHolders(manifest).map((h) => `${h.maps}:${h.role}:${h.caller}`),
-	);
-
 	// Where the stage's telemetry goes, when a process uses a `Telemetry`
 	// node: the local stage always to OpenObserve, a deployed one where
 	// `deploy.telemetry` says — and OpenObserve when it says nothing.
@@ -1620,38 +1617,6 @@ export function composeStack(input: StackInput): ComposeStack {
 			return outside[key];
 		}
 
-		// A Maps key is its caller's own: the one the stage keeps for it, under
-		// the role's name it reads.
-		const mapsRole =
-			owner?.kind === 'maps' ? mapsRoleOf(owner.id, key) : undefined;
-		if (owner && mapsRole) {
-			const holder = { maps: owner.id, role: mapsRole, caller: app.id };
-			// A phone's key for a platform its app does not declare: none.
-			if (!mapsHeld.has(`${owner.id}:${mapsRole}:${app.id}`)) {
-				return undefined;
-			}
-			const value = mapsValue(custom, holder);
-			if (value === undefined) {
-				throw new StageSecretMissing(
-					app.name,
-					storedMapsKey(holder),
-					stage,
-					provisionHint(workspace, 'maps', stage, owner.id),
-				);
-			}
-			return value;
-		}
-
-		// Supplied by somebody: a third party's credentials, and — deployed —
-		// the secrets the stage generated.
-		if (owner && suppliedOnly(owner.kind, owner.id, key, local)) {
-			const value = custom[key];
-			if (value === undefined) {
-				throw new StageSecretMissing(app.name, key, stage);
-			}
-			return value;
-		}
-
 		// Set by hand wins over derived: it is the stage saying what it is.
 		if (custom[key] !== undefined) return custom[key];
 
@@ -1668,6 +1633,29 @@ export function composeStack(input: StackInput): ComposeStack {
 		// A surface's or a site's address is its public one for every process
 		// — a backend, a worker, a site's server — as `gkm dev` hands it.
 		return outside[key];
+	};
+
+	const lookupProvisioned = (
+		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
+		variable: Extract<EnvironmentVariable, { source: 'provisioned' }>,
+	): string | undefined => {
+		const holder = mapsHolderFor(manifest, variable);
+		if (!holder) return valueFor(app, variable.name, owners.get(variable.name));
+		const value = mapsCredentialValue(
+			holder.maps,
+			holder.role,
+			holder.caller,
+			custom,
+		);
+		if (value === undefined) {
+			throw new StageSecretMissing(
+				app.name,
+				mapsKeyOf(holder.maps, holder.role, holder.caller),
+				stage,
+				provisionHint(workspace, 'maps', stage, holder.maps),
+			);
+		}
+		return value;
 	};
 
 	// What the stage resolves for its `Telemetry` node, before a process is
@@ -1687,30 +1675,30 @@ export function composeStack(input: StackInput): ComposeStack {
 	/** Each key one backend process reads, resolved for this stage. */
 	const valuesFor = (
 		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
-		keys: ReadonlySet<string>,
+		units: ProcessUnits,
 	): Record<string, string> => {
-		const values: Record<string, string> = {};
-		for (const key of [...keys].sort()) {
-			// The node's keys are the stage's telemetry, added per process.
-			if (isTelemetryKey(key)) continue;
-			const owner = owners.get(key) ?? storageOwner(key, plan);
-			if ((STORAGE_KEYS as readonly string[]).includes(key)) {
-				// The stage's own key pair where it set one — an external bucket
-				// signs with it — and otherwise the stack's MinIO's.
-				const value = custom[key] ?? storageValue(key, storage);
-				if (value !== undefined) values[key] = value;
-				continue;
-			}
-
-			const value = valueFor(app, key, owner);
-			if (value !== undefined) values[key] = value;
-		}
-		return values;
+		const server = processServerEnvironment(manifest, units);
+		return environmentOf(
+			manifest,
+			{ construct: app.id, side: 'server', relation: 'self' },
+			(variable) => {
+				const { name, source } = variable;
+				if (source === 'provisioned') return lookupProvisioned(app, variable);
+				if (source === 'drawn' && !local) return custom[name];
+				if ((STORAGE_KEYS as readonly string[]).includes(name)) {
+					return custom[name] ?? storageValue(name, storage);
+				}
+				return valueFor(
+					app,
+					name,
+					owners.get(name) ?? storageOwner(name, plan),
+				);
+			},
+			Object.fromEntries(
+				Object.entries(server).filter(([key]) => !isTelemetryKey(key)),
+			),
+		);
 	};
-
-	// The stage's own keys — set by hand, read with `get('X')` — which every
-	// process is handed, as `gkm dev` hands them (`processEnvKeys`).
-	const stageKeys = Object.keys(custom);
 
 	for (const app of apps) {
 		const site = manifest[app.id];
@@ -1719,10 +1707,13 @@ export function composeStack(input: StackInput): ComposeStack {
 				site,
 				manifest,
 				(key) => valueFor(app, key, owners.get(key)) ?? plannedOrigins.get(key),
-				custom,
 				// Built here for a deployed stage, an image that cannot say where
 				// its pages load files from is refused — not shipped without it.
-				{ stage, requireFileOrigins: !local && app.build !== undefined },
+				{
+					stage,
+					requireFileOrigins: !local && app.build !== undefined,
+					lookupProvisioned: (variable) => lookupProvisioned(app, variable),
+				},
 			);
 			if (app.prerender && input.prerenderRun) {
 				args[PRERENDER_RUN_ARG] = input.prerenderRun;
@@ -1748,9 +1739,7 @@ export function composeStack(input: StackInput): ComposeStack {
 		// runtime is the deploy's business, not the build's.
 		if (input.buildOnly) continue;
 
-		const keys =
-			processEnvKeys(manifest, { app: app.name }, stageKeys) ?? new Set();
-		const values = valuesFor(app, keys);
+		const values = valuesFor(app, { app: app.name });
 
 		// Telemetry: the stage's, to a backend with an edge to the node. A
 		// site's server gets none — the exporter is the API's.
@@ -1790,8 +1779,10 @@ export function composeStack(input: StackInput): ComposeStack {
 				declaration,
 				manifest,
 				(key) => valueFor(app, key, owners.get(key)) ?? plannedOrigins.get(key),
-				custom,
-				{ stage },
+				{
+					stage,
+					lookupProvisioned: (variable) => lookupProvisioned(app, variable),
+				},
 			),
 		});
 	}
@@ -1799,12 +1790,9 @@ export function composeStack(input: StackInput): ComposeStack {
 	// A worker reaches every surface at its public address: it is never one,
 	// so no address is its own — unless SNS pushes to it.
 	for (const worker of input.buildOnly ? [] : workers) {
-		const keys =
-			processEnvKeys(manifest, { workers: [worker.id] }, stageKeys) ??
-			new Set();
 		const resolved = valuesFor(
 			{ name: worker.name, id: worker.id, kind: 'rest-api' },
-			keys,
+			{ workers: [worker.id] },
 		);
 		const push = local
 			? undefined
@@ -1869,13 +1857,13 @@ export function composeStack(input: StackInput): ComposeStack {
 		}
 
 		if (input.buildOnly) continue;
-		const keys =
-			processEnvKeys(manifest, { processors: [unit.id] }, stageKeys) ??
-			new Set();
 		unit.env = {
 			// Telemetry: the stage's, when the file server has an edge to the node.
 			...scopeTelemetryEnv(
-				valuesFor({ name: unit.name, id: unit.id, kind: 'rest-api' }, keys),
+				valuesFor(
+					{ name: unit.name, id: unit.id, kind: 'rest-api' },
+					{ processors: [unit.id] },
+				),
 				{
 					uses: telemetryOf(manifest, unit.id) !== undefined,
 					serviceName: unit.name,

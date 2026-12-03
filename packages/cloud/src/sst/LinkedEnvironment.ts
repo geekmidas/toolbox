@@ -1,4 +1,5 @@
 import { EnvValidator, type LinkRecord } from '@geekmidas/envkit/sst';
+import { type Environment, environmentReads } from '@geekmidas/manifest';
 import type { GkmLinkable } from './Linkable';
 import type { StackType } from './Stack';
 
@@ -58,4 +59,15 @@ export class LinkedEnvironment {
 			.map((name) => this.linkByName.get(name))
 			.filter((link): link is GkmLinkable => link !== undefined);
 	}
+}
+
+/** Typed reads in a generated manifest or required names in handwritten SST config. */
+export type EnvironmentInput = Environment | readonly string[];
+
+export function environmentFrom(input: EnvironmentInput): Environment {
+	return isNameList(input) ? environmentReads(input) : input;
+}
+
+function isNameList(input: EnvironmentInput): input is readonly string[] {
+	return Array.isArray(input);
 }

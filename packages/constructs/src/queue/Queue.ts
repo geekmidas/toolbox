@@ -6,6 +6,7 @@ import {
 } from '@geekmidas/events';
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	canonicalId,
 	type Declaration,
@@ -16,6 +17,12 @@ import type { InferStandardSchema } from '@geekmidas/schema';
 import type { Service, ServiceRecord } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Construct, ConstructType } from '../Construct';
+import { serverHalfOf } from '../construct-interface';
+import {
+	EVENT_PUBLISHER_KEY,
+	environmentValues,
+	runtimeEnvironmentValues,
+} from '../environment';
 import type { DatabaseContext } from '../functions/Function';
 
 /**
@@ -171,6 +178,22 @@ export class Queue<
 	 * that drains it. The local target reads this to know which broker has to be
 	 * running and what connection string to inject.
 	 */
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (
+			reader.side !== 'server' ||
+			(reader.relation !== 'caller' && reader.relation !== 'bound')
+		)
+			return {};
+		return {
+			...environmentValues(this.id, 'queue', ['publisherConnectionString']),
+			...runtimeEnvironmentValues([EVENT_PUBLISHER_KEY]),
+		};
+	}
+
 	declare(): Declaration[] {
 		return [
 			{

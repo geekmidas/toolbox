@@ -10,6 +10,9 @@
 
 import type { InboxDeclaration } from './declaration';
 
+/** The token presented by the local inbox relay. */
+export const INBOX_RELAY_TOKEN_KEY = 'GKM_INBOX_RELAY_TOKEN';
+
 /** The event type a received message is announced as on its inbox's topic. */
 export const INBOX_EVENT = 'email.received';
 

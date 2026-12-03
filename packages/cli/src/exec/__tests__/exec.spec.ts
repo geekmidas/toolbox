@@ -104,7 +104,7 @@ describe('execCommand', () => {
 		);
 	});
 
-	it('names the workspace app it runs for, and hands it the stage secrets', async () => {
+	it('names the workspace app it runs for and scopes out undeclared secrets', async () => {
 		vi.stubEnv('HOME', dir);
 		vi.stubEnv('NODE_OPTIONS', '');
 		writeFileSync(
@@ -137,17 +137,17 @@ describe('execCommand', () => {
 			[
 				process.execPath,
 				'-e',
-				"require('fs').writeFileSync('key.txt', process.env.STRIPE_KEY)",
+				"require('fs').writeFileSync('key.txt', process.env.STRIPE_KEY ?? '')",
 			],
 			{ cwd: api },
 		);
 
-		expect(readFileSync(join(api, 'key.txt'), 'utf-8')).toBe('sk_exec');
+		expect(readFileSync(join(api, 'key.txt'), 'utf-8')).toBe('');
 		const said = (console.log as unknown as MockInstance).mock.calls
 			.flat()
 			.join('\n');
 		expect(said).toContain('App: api');
-		expect(said).toMatch(/Loaded \d+ secret\(s\)/);
+		expect(said).toContain('Loading secrets from stage: dev');
 	});
 
 	it('in an image build, hands the command the build args and no secret', async () => {

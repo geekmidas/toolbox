@@ -1,4 +1,5 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
+import { mapsEnvironment } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { workspaceStageKeys } from '../stageKeys';
 
@@ -13,6 +14,13 @@ const site = (id: string) => ({
 	id,
 	variant: 'static',
 	app: { path: `apps/${id.toLowerCase()}` },
+	environment: {
+		client: mapsEnvironment('Maps', {
+			construct: id,
+			side: 'client',
+			relation: 'caller',
+		}),
+	},
 	dependencies: [edge],
 });
 const manifest = {

@@ -3,6 +3,8 @@ import { localAuthorityPaths } from '@geekmidas/edge/certificates/local';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
 	type ConstructManifest,
+	type Environment,
+	environmentReads,
 	type SiteDeclaration,
 	TELEMETRY_KEYS,
 } from '@geekmidas/manifest';
@@ -18,6 +20,7 @@ import {
 } from 'vitest';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
 import { deployIdentity } from '../../deploy/identity';
+import { StageValueMissing } from '../../environment';
 import { gkmHome } from '../../home';
 import { TEST_CREDENTIALS } from '../../reconcile/__tests__/__helpers__/credentials';
 import { localRolePassword } from '../../reconcile/env';
@@ -45,7 +48,6 @@ import {
 	ProcessorOriginSecretMissing,
 	PushSubscriptionMissing,
 	type StackInput,
-	StageSecretMissing,
 	StageSeedMissing,
 } from '../stack';
 import { loadComposeApp, writeComposeApp } from './__helpers__/composeApp';
@@ -82,7 +84,6 @@ function stack(overrides: Partial<StackInput> = {}): ComposeStack {
 	const stage = overrides.stage ?? 'development';
 	return composeStack({
 		workspace,
-		manifest,
 		background,
 		stage,
 		identity: deployIdentity(workspace, stage),
@@ -90,8 +91,37 @@ function stack(overrides: Partial<StackInput> = {}): ComposeStack {
 		ports: { https: 8443, http: 8080 },
 		localCredentials: TEST_CREDENTIALS,
 		...overrides,
+		manifest: overrides.manifest ?? manifest,
 	});
 }
+
+const runtimeReads = (...names: string[]): Environment =>
+	Object.fromEntries(
+		names.map((name) => [
+			name,
+			{ name, public: false, required: false, source: 'derived' },
+		]),
+	);
+const uploadsClient = {
+	UPLOADS_URL: {
+		name: 'UPLOADS_URL',
+		required: false,
+		public: true,
+		source: 'derived',
+		from: { construct: 'UploadsServer', role: 'url' },
+	},
+	UPLOADS_SIGNED_ORIGIN: {
+		name: 'UPLOADS_SIGNED_ORIGIN',
+		required: false,
+		public: true,
+		source: 'derived',
+		from: { construct: 'Uploads', role: 'signedOrigin' },
+	},
+} as const;
+const uploadsEvents = runtimeReads(
+	'UPLOADS_EVENTS_CONNECTION_STRING',
+	'UPLOADS_EVENTS_TOKEN',
+);
 
 const LOCAL_REDIS_PASSWORD = TEST_CREDENTIALS.redis.password;
 
@@ -346,6 +376,15 @@ describe("a backend's env file", () => {
 		// callback back into it (`<scheme>://…`).
 		const withPhone: ConstructManifest = {
 			...manifest,
+			Api: {
+				...manifest.Api!,
+				environment: {
+					server: {
+						...manifest.Api?.environment?.server,
+						...runtimeReads('APP_SCHEME'),
+					},
+				},
+			} as ConstructManifest[string],
 			App: {
 				kind: 'mobile-app',
 				id: 'App',
@@ -421,7 +460,7 @@ describe("a backend's env file", () => {
 		expect(app(s, 'api').env).not.toHaveProperty('AUTH_SECRET');
 	});
 
-	it("hands every app the stage's own secrets, as gkm dev does", () => {
+	it('keeps undeclared stage secrets out of discovered processes', () => {
 		const s = stack({
 			secrets: {
 				...initStageSecrets('development'),
@@ -429,14 +468,13 @@ describe("a backend's env file", () => {
 			},
 		});
 
-		// Read with get('STRIPE_KEY'), which no construct declares a reader of.
 		for (const name of ['api', 'auth']) {
-			expect(app(s, name).env!.STRIPE_KEY).toBe('sk_test_x');
+			expect(app(s, name).env).not.toHaveProperty('STRIPE_KEY');
 			// gkm's own key for the stack is no app's.
 			expect(app(s, name).env).not.toHaveProperty('GKM_SERVER_IPV4');
 		}
-		expect(s.workers.find((w) => w.name === 'jobs')!.env!.STRIPE_KEY).toBe(
-			'sk_test_x',
+		expect(s.workers.find((w) => w.name === 'jobs')!.env).not.toHaveProperty(
+			'STRIPE_KEY',
 		);
 		// A static site is a bundle: nothing at runtime.
 		expect(app(s, 'web').env).toBeUndefined();
@@ -480,7 +518,11 @@ describe('a static site', () => {
 	it('gets its own address with no edges at all', () => {
 		const alone = {
 			...manifest,
-			Web: { ...manifest.Web, dependencies: [] },
+			Web: {
+				...manifest.Web,
+				dependencies: [],
+				environment: { client: environmentReads(['WEB_URL'], [], true) },
+			},
 		} as ConstructManifest;
 		const s = stack({ manifest: alone });
 
@@ -492,7 +534,7 @@ describe('a static site', () => {
 		expect(dockerfileOf(s)).toContain('ARG WEB_URL=""');
 	});
 
-	it('is built with the stage secrets named for the bundle, and no others', () => {
+	it('keeps undeclared stage secrets out of a discovered bundle', () => {
 		const s = stack({
 			stage: 'production',
 			images: {
@@ -510,8 +552,8 @@ describe('a static site', () => {
 		});
 		const args = s.compose.services.web!.build!.args!;
 
-		expect(args.VITE_APP_STORE_URL).toBe('https://apps.apple.com/app/id1');
-		expect(dockerfileOf(s)).toContain('ARG VITE_APP_STORE_URL=""');
+		expect(args).not.toHaveProperty('VITE_APP_STORE_URL');
+		expect(dockerfileOf(s)).not.toContain('VITE_APP_STORE_URL');
 		expect(args).not.toHaveProperty('NEXT_PUBLIC_ANALYTICS_ID');
 		expect(args).not.toHaveProperty('STRIPE_KEY');
 		expect(args).not.toHaveProperty('AUTH_SECRET');
@@ -656,6 +698,18 @@ describe('a static site', () => {
 
 	it("leaves another service's host alone in its build", () => {
 		const s = stack({
+			manifest: {
+				...manifest,
+				Web: {
+					...manifest.Web!,
+					environment: {
+						client: {
+							...manifest.Web?.environment?.client,
+							...environmentReads(['APP_STORE_URL'], [], true),
+						},
+					},
+				} as ConstructManifest[string],
+			},
 			stage: 'production',
 			images: {
 				mode: 'build',
@@ -663,7 +717,7 @@ describe('a static site', () => {
 				registry: 'registry.example.com/acme',
 			},
 			secrets: production({
-				VITE_APP_STORE_URL: 'https://apps.apple.com/app/id1',
+				APP_STORE_URL: 'https://apps.apple.com/app/id1',
 			}),
 			ports: {},
 		});
@@ -862,7 +916,7 @@ describe('a deployed stage', () => {
 				},
 			});
 
-		expect(run).toThrow(StageSecretMissing);
+		expect(run).toThrow(StageValueMissing);
 		expect(run).toThrow(/AUTH_SECRET/);
 	});
 });
@@ -892,6 +946,21 @@ function withServices(): ConstructManifest {
 		Mail: { kind: 'email', id: 'Mail', provides: ['MAIL_URL', 'MAIL_FROM'] },
 		Api: {
 			...manifest.Api,
+			environment: {
+				server: {
+					...manifest.Api?.environment?.server,
+					...runtimeReads(
+						'MAIL_URL',
+						'MAIL_FROM',
+						'UPLOADS_URL',
+						'UPLOADS_CONNECTION_STRING',
+						'UPLOADS_CDN_DISTRIBUTION_ID',
+						'AWS_ACCESS_KEY_ID',
+						'AWS_SECRET_ACCESS_KEY',
+						'AWS_REGION',
+					),
+				},
+			},
 			endpoints: [
 				{
 					id: 'Upload',
@@ -907,6 +976,9 @@ function withServices(): ConstructManifest {
 		},
 		Web: {
 			...manifest.Web,
+			environment: {
+				client: { ...manifest.Web?.environment?.client, ...uploadsClient },
+			},
 			dependencies: [
 				...web.dependencies,
 				{ target: 'UploadsServer', kind: 'file-server' },
@@ -1023,6 +1095,13 @@ describe('mail and storage on a deployed stage', () => {
 			App: {
 				kind: 'mobile-app',
 				id: 'App',
+				environment: {
+					client: environmentReads(
+						['API_URL', 'MAIL_INBOX_URL'],
+						['API_URL', 'MAIL_INBOX_URL'],
+						true,
+					),
+				},
 				variant: 'expo',
 				app: { path: 'apps/app' },
 				dependencies: [
@@ -1510,6 +1589,14 @@ describe("a file server's processors", () => {
 			...services,
 			UploadsServer: {
 				...services.UploadsServer,
+				environment: {
+					server: runtimeReads(
+						'UPLOADS_CONNECTION_STRING',
+						'AWS_ACCESS_KEY_ID',
+						'AWS_SECRET_ACCESS_KEY',
+						'AWS_REGION',
+					),
+				},
 				processors: [
 					{
 						id: 'thumbnails',
@@ -1670,6 +1757,15 @@ describe('a worker SNS pushes to', () => {
 	const withTopic = (base: ConstructManifest = manifest): ConstructManifest =>
 		({
 			...base,
+			Jobs: {
+				...base.Jobs,
+				environment: {
+					server: {
+						...base.Jobs?.environment?.server,
+						...runtimeReads('ALERTS_PUBLISHER_CONNECTION_STRING'),
+					},
+				},
+			},
 			Alerts: {
 				kind: 'topic',
 				id: 'Alerts',
@@ -1792,6 +1888,12 @@ describe('a worker SNS pushes to', () => {
 		const s = deployed({
 			manifest: withTopic({
 				...manifest,
+				Jobs: {
+					...manifest.Jobs,
+					environment: {
+						server: { ...manifest.Jobs?.environment?.server, ...uploadsEvents },
+					},
+				},
 				Uploads: {
 					kind: 'objects',
 					id: 'Uploads',
@@ -1883,6 +1985,12 @@ describe("a watched bucket in the stack's MinIO", () => {
 		stack({
 			manifest: {
 				...manifest,
+				Jobs: {
+					...manifest.Jobs,
+					environment: {
+						server: { ...manifest.Jobs?.environment?.server, ...uploadsEvents },
+					},
+				},
 				Uploads: {
 					kind: 'objects',
 					id: 'Uploads',
@@ -2180,7 +2288,10 @@ describe('the cache', () => {
 
 	it('runs no Redis for a workspace that declares no cache', () => {
 		const { Sessions: _, ...without } = manifest;
-		const s = stack({ manifest: without as ConstructManifest });
+		const s = stack({
+			manifest: without as ConstructManifest,
+			buildOnly: true,
+		});
 
 		expect(s.infra).not.toContain('redis');
 		expect(s.redis).toBeUndefined();

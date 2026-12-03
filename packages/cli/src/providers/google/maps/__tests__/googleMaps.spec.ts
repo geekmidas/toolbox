@@ -1,4 +1,5 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
+import { mapsEnvironment } from '@geekmidas/manifest';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import {
@@ -188,6 +189,13 @@ const everyCaller = {
 		kind: 'function',
 		id: 'Geocode',
 		handler: 'src/geocode.ts#handler',
+		environment: {
+			server: mapsEnvironment('Maps', {
+				construct: 'Geocode',
+				side: 'server',
+				relation: 'caller',
+			}),
+		},
 		dependencies: [edge],
 	},
 	Web: {
@@ -195,6 +203,13 @@ const everyCaller = {
 		id: 'Web',
 		variant: 'static',
 		app: { path: 'apps/web' },
+		environment: {
+			client: mapsEnvironment('Maps', {
+				construct: 'Web',
+				side: 'client',
+				relation: 'caller',
+			}),
+		},
 		dependencies: [edge],
 	},
 	App: {
@@ -204,6 +219,14 @@ const everyCaller = {
 		app: { path: 'apps/app' },
 		android: { package: 'com.shop.app' },
 		ios: { bundleIdentifier: 'com.shop.app' },
+		environment: {
+			client: mapsEnvironment('Maps', {
+				construct: 'App',
+				side: 'client',
+				relation: 'caller',
+				mobile: ['android', 'ios'],
+			}),
+		},
 		dependencies: [edge],
 	},
 } as unknown as ConstructManifest;
@@ -516,6 +539,13 @@ describe('the google provider for maps', () => {
 				id: 'Admin',
 				variant: 'static',
 				app: { path: 'apps/admin' },
+				environment: {
+					client: mapsEnvironment('Maps', {
+						construct: 'Admin',
+						side: 'client',
+						relation: 'caller',
+					}),
+				},
 				dependencies: [edge],
 			},
 		} as unknown as ConstructManifest;
@@ -649,6 +679,16 @@ describe('the google provider for maps', () => {
 				Places: PLACES,
 				Geocode: {
 					...everyCaller.Geocode,
+					environment: {
+						server: {
+							...everyCaller.Geocode?.environment?.server,
+							...mapsEnvironment('Places', {
+								construct: 'Geocode',
+								side: 'server',
+								relation: 'caller',
+							}),
+						},
+					},
 					dependencies: [edge, { target: 'Places', kind: 'maps' }],
 				},
 				...(web ? { Web: everyCaller.Web } : {}),
@@ -1084,6 +1124,17 @@ describe('a mobile app that declares one platform or neither', () => {
 				app: { path: 'apps/app' },
 				dependencies: [edge],
 				...app,
+				environment: {
+					client: mapsEnvironment('Maps', {
+						construct: 'App',
+						side: 'client',
+						relation: 'caller',
+						mobile: [
+							...(app.android ? (['android'] as const) : []),
+							...(app.ios ? (['ios'] as const) : []),
+						],
+					}),
+				},
 			},
 		}) as unknown as ConstructManifest;
 
@@ -1161,7 +1212,18 @@ describe("the google provider's check of a stage", () => {
 				workspace: workspace('shop.example'),
 				manifest: {
 					...everyCaller,
-					App: { ...everyCaller.App, ios: undefined },
+					App: {
+						...everyCaller.App,
+						ios: undefined,
+						environment: {
+							client: mapsEnvironment('Maps', {
+								construct: 'App',
+								side: 'client',
+								relation: 'caller',
+								mobile: ['android'],
+							}),
+						},
+					},
 				} as unknown as ConstructManifest,
 				stage: STAGE,
 				config: { provider: 'google' },
@@ -1266,6 +1328,14 @@ describe("an Android key's signing certificates", () => {
 			App: {
 				...everyCaller.App,
 				ios: undefined,
+				environment: {
+					client: mapsEnvironment('Maps', {
+						construct: 'App',
+						side: 'client',
+						relation: 'caller',
+						mobile: ['android'],
+					}),
+				},
 				...(eas ? { eas: { projectId: 'eas-project' } } : {}),
 			},
 		}) as unknown as ConstructManifest;

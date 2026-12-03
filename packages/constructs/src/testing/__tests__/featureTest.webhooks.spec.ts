@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EnvironmentParser } from '@geekmidas/envkit';
-import { providedKeyFor } from '@geekmidas/manifest';
+import { environmentReads, providedKeyFor } from '@geekmidas/manifest';
 import { serviceContext } from '@geekmidas/services';
 import type { Browser } from '@geekmidas/testkit/browser';
 import { HttpResponse, http } from 'msw';
@@ -158,6 +158,12 @@ export const { deliver: deliverBilling, sweep: retryBilling } = standIns();
 const source = (file: string, name: string) => ({ file, export: name });
 
 const manifest: TestManifest = {
+	processEnvironments: {
+		Api: environmentReads([
+			providedKeyFor(tenant.id, 'database-schema', 'url'),
+			providedKeyFor(pii.id, 'encryption', 'url'),
+		]),
+	},
 	stage: 'test',
 	constructs: {
 		Billing: { kind: 'topic', source: source('constructs', 'billing') },

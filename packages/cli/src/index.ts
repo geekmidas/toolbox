@@ -191,10 +191,6 @@ program
 		'--app <name>',
 		'Build this workspace app, where its directory holds more than one',
 	)
-	.option(
-		'--mark-optional',
-		'Suffix optional env vars with ? in manifest envVars field (e.g. PORT?)',
-	)
 	// Written by the Dockerfiles `gkm compose` generates, whose stack runs its
 	// own Redis: not a choice a project makes, so not in the help.
 	.addOption(
@@ -213,7 +209,6 @@ program
 			stage?: string;
 			profile?: string;
 			app?: string;
-			markOptional?: boolean;
 		}) => {
 			try {
 				const globalOptions = program.opts();
@@ -240,7 +235,6 @@ program
 					skipBundle: options.skipBundle || false,
 					stage: options.stage,
 					...(options.profile ? { profile: options.profile } : {}),
-					markOptional: options.markOptional || false,
 				});
 			} catch (error) {
 				exitWithError(error);

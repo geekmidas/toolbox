@@ -1,18 +1,28 @@
-import type { ConstructManifest } from '@geekmidas/manifest';
-import { describe, expect, it } from 'vitest';
-import { processEnv, processEnvKeys } from '../apps';
+import type { ConstructManifest, SiteDeclaration } from '@geekmidas/manifest';
 import {
-	appCaller,
-	callerSecrets,
-	mapsHolders,
-	mapsValue,
-	storedMapsKey,
-} from '../mapsKeys';
+	mapsCredentialValue,
+	mapsEnvironment,
+	mapsKeyOf,
+} from '@geekmidas/manifest';
+import { describe, expect, it } from 'vitest';
+import { processEnv, processServerEnvironment } from '../apps';
+import { appCaller, mapsHolders } from '../mapsKeys';
 
 /**
  * Who holds each `Maps` key, and what one of them reads: every caller its
  * own key, under the role's name.
  */
+const mapsFor = (
+	construct: string,
+	side: 'server' | 'client',
+	mobile?: ('android' | 'ios')[],
+) =>
+	mapsEnvironment('Maps', {
+		construct,
+		side,
+		relation: 'caller',
+		...(mobile ? { mobile } : {}),
+	});
 const edge = { target: 'Maps', kind: 'maps' };
 const site = (id: string) => ({
 	kind: 'site',
@@ -20,6 +30,7 @@ const site = (id: string) => ({
 	variant: 'static',
 	app: { path: `apps/${id.toLowerCase()}` },
 	dependencies: [edge],
+	environment: { client: mapsFor(id, 'client') },
 });
 const manifest = {
 	Maps: {
@@ -47,8 +58,14 @@ const manifest = {
 			},
 		],
 		provides: ['API_URL'],
+		environment: { server: mapsFor('Api', 'server') },
 	},
-	Jobs: { kind: 'worker', id: 'Jobs', dependencies: [] },
+	Jobs: {
+		kind: 'worker',
+		id: 'Jobs',
+		dependencies: [],
+		environment: { server: mapsFor('Jobs', 'server') },
+	},
 	Nightly: {
 		kind: 'cron',
 		id: 'Nightly',
@@ -61,6 +78,7 @@ const manifest = {
 		kind: 'function',
 		id: 'Geocode',
 		handler: 'functions/geocode.ts#geocode',
+		environment: { server: mapsFor('Geocode', 'server') },
 		dependencies: [edge],
 	},
 	Web: site('Web'),
@@ -71,6 +89,7 @@ const manifest = {
 		variant: 'expo',
 		app: { path: 'apps/app' },
 		android: { package: 'com.shop.app' },
+		environment: { client: mapsFor('App', 'client', ['android']) },
 		dependencies: [edge],
 	},
 } as unknown as ConstructManifest;
@@ -106,7 +125,9 @@ describe("where a caller's key is kept", () => {
 	const web = { maps: 'Maps', role: 'browserKey', caller: 'Web' } as const;
 
 	it('is the caller’s own name, on every stage', () => {
-		expect(storedMapsKey(web)).toBe('MAPS_BROWSER_KEY_WEB');
+		expect(mapsKeyOf(web.maps, web.role, web.caller)).toBe(
+			'MAPS_BROWSER_KEY_WEB',
+		);
 	});
 
 	it.for([
@@ -118,41 +139,22 @@ describe("where a caller's key is kept", () => {
 		['the shared one', { MAPS_BROWSER_KEY: 'shared' }, 'shared'],
 		['nothing', {}, undefined],
 	] as const)('reads %s', ([, stored, value]) => {
-		expect(mapsValue(stored, web)).toBe(value);
+		expect(mapsCredentialValue(web.maps, web.role, web.caller, stored)).toBe(
+			value,
+		);
 	});
 });
 
-describe("the stage's secrets as one process reads them", () => {
-	const stored = {
-		STRIPE_KEY: 'sk',
-		MAPS_API_KEY_API: 'api-own',
-		MAPS_API_KEY_JOBS: 'jobs-own',
-		MAPS_BROWSER_KEY_WEB: 'web-own',
-		MAPS_BROWSER_KEY_ADMIN: 'admin-own',
-	};
-
-	it.for([
-		['Api', { MAPS_API_KEY: 'api-own' }],
-		['Jobs', { MAPS_API_KEY: 'jobs-own' }],
-		['Admin', { MAPS_BROWSER_KEY: 'admin-own' }],
-		[undefined, {}],
-	] as const)('%s: its own keys under their roles, and no one else’s', ([
-		caller,
-		own,
-	]) => {
-		expect(callerSecrets(manifest, caller, stored)).toEqual({
-			STRIPE_KEY: 'sk',
-			...own,
-		});
-	});
-
+describe('process keys', () => {
 	it('hands no process a caller’s own key as a stage key', () => {
-		const keys = processEnvKeys(manifest, { app: 'api' }, Object.keys(stored));
+		const keys = new Set(
+			Object.keys(processServerEnvironment(manifest, { app: 'api' })),
+		);
 
 		expect({
 			stage: keys?.has('STRIPE_KEY'),
 			callers: [...(keys ?? [])].filter((key) => /^MAPS_[A-Z]+_KEY_/.test(key)),
-		}).toEqual({ stage: true, callers: [] });
+		}).toEqual({ stage: false, callers: [] });
 	});
 });
 
@@ -179,11 +181,42 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 		});
 	});
 
+	it('keeps a server-only Maps edge out of the bundle', () => {
+		const web = manifest.Web as SiteDeclaration;
+		const withServer = {
+			...manifest,
+			Web: {
+				...web,
+				variant: 'next' as const,
+				environment: { server: mapsFor('Web', 'server') },
+				dependencies: [{ ...web.dependencies[0]!, server: true }],
+			},
+		};
+		const env = processEnv(
+			withServer,
+			{ app: 'web' },
+			{
+				...stored,
+				MAPS_API_KEY_WEB: 'web-server',
+			},
+			{},
+		);
+
+		expect(env.MAPS_API_KEY).toBe('web-server');
+		expect(env).not.toHaveProperty('NEXT_PUBLIC_MAPS_BROWSER_KEY');
+		expect(mapsHolders(withServer)).toContainEqual({
+			maps: 'Maps',
+			caller: 'Web',
+			role: 'apiKey',
+			key: 'MAPS_API_KEY',
+		});
+	});
+
 	it('hands a site its own browser key, and no one’s server key', () => {
 		const env = processEnv(manifest, { app: 'web' }, stored, {});
 
 		expect({
-			browser: env.MAPS_BROWSER_KEY,
+			browser: env.VITE_MAPS_BROWSER_KEY,
 			server: env.MAPS_API_KEY,
 			callers: Object.keys(env).filter((key) => /^MAPS_[A-Z]+_KEY_/.test(key)),
 		}).toEqual({ browser: 'web-own', server: undefined, callers: [] });

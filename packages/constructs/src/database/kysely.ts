@@ -11,6 +11,7 @@
  * connections per request.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -24,6 +25,8 @@ import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import { Kysely, type KyselyConfig, PostgresDialect } from 'kysely';
 import { Cache } from '../cache';
 import type { Construct } from '../construct-interface';
+import { serverHalfOf } from '../construct-interface';
+import { environmentValues, serverCaller } from '../environment';
 import { openPool } from './pool';
 
 /** The schema a database uses when it does not say otherwise. */
@@ -179,6 +182,17 @@ export class KyselyDatabase<DB = unknown, TName extends string = string>
 			// `context` and with it the request-scoped logger.
 			register: (registerOptions) => this.connect(registerOptions),
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return environmentValues(this.id, this.derivedFrom?.kind ?? 'database', [
+			'url',
+		]);
 	}
 
 	declare(): Declaration[] {
@@ -341,17 +355,21 @@ export class KyselyDatabase<DB = unknown, TName extends string = string>
 		options: ServiceRegisterOptions,
 		as: { owner?: boolean } = {},
 	): Promise<Kysely<DB>> {
-		const { url, ownerUrl } = options.envParser
-			.create((get) => ({
-				url: get(this.config.url).string(),
-				ownerUrl: get(this.config.ownerUrl).string().optional(),
-			}))
+		const { url } = options.envParser
+			.create((get) => ({ url: get(this.config.url).string() }))
 			.parse();
+		const ownerUrl = as.owner
+			? options.envParser
+					.create((get) => ({
+						url: get(this.config.ownerUrl).string().optional(),
+					}))
+					.parse().url
+			: undefined;
 
 		return new Kysely<DB>({
 			...this.clientConfig,
 			dialect: new PostgresDialect({
-				pool: openPool(as.owner ? (ownerUrl ?? url) : url, {
+				pool: openPool(ownerUrl ?? url, {
 					queryTags: this.options.queryTags,
 				}),
 			}),

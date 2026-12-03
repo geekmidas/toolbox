@@ -26,8 +26,11 @@
 import { randomUUID } from 'node:crypto';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
+	environmentOf,
 	INBOX_EVENT,
 	MAPS_ROLES,
+	mapsCredentialValue,
+	mapsHolderFor,
 	providedKeyFor,
 	WILDCARD_SUBDOMAIN,
 } from '@geekmidas/manifest';
@@ -497,9 +500,9 @@ export function featureTest<
 		for (const database of app.databases) bindToTests(database);
 
 		network = setupServer(
-			...surfaceHandlers(app.endpoints, manifest.env),
+			...surfaceHandlers(app, manifest),
 			...app.auths.map((auth) =>
-				authHandler(auth, manifest.env, app.envParser),
+				authHandler(auth, manifest.env, testProcessParser(manifest, auth.id)),
 			),
 			...Object.entries(options.fakes ?? {}).flatMap(([id, fake]) =>
 				fakeHandler(id, fake, manifest.env),
@@ -573,9 +576,7 @@ export function featureTest<
 			contexts.set(id, state);
 			// Before anything resolves them: a publisher is a service, so the one this
 			// test's endpoints get is whichever is registered under its name first.
-			await state.discovery.register(recorders(app.channels, state));
-			await state.discovery.register(socketRecorders(app.surfaces, state));
-			await state.discovery.register(watchers(app, state));
+			await registerTestRecorders(state.discovery, app, state);
 
 			try {
 				await runInTestContext(id, async () => {
@@ -928,7 +929,7 @@ function socketRecorders(
 	state: ContextState,
 ): { serviceName: string; register: () => unknown }[] {
 	return surfaces.map((surface) => {
-		const recorder = surface.testPublisher();
+		const recorder = state.sockets.get(surface.id) ?? surface.testPublisher();
 		state.sockets.set(surface.id, recorder);
 		return {
 			serviceName: surface.service.serviceName,
@@ -1295,13 +1296,55 @@ function urlOf(database: { id: string }, envParser: EnvironmentParser<{}>) {
 		.parse().url;
 }
 
+/** Resolve a simulated process against the test stage and its provider fakes. */
+function testProcessParser(
+	manifest: TestManifest,
+	construct: string,
+): EnvironmentParser<{}> {
+	const environment = manifest.processEnvironments[construct];
+	if (!environment) {
+		throw new TypeError(
+			`The test manifest has no server environment for '${construct}'.`,
+		);
+	}
+	const resolved = environmentOf(
+		{},
+		{ construct, side: 'server', relation: 'self' },
+		(variable) => {
+			const holder = mapsHolderFor(manifest.constructs, variable);
+			if (holder) {
+				return mapsCredentialValue(
+					holder.maps,
+					holder.role,
+					holder.caller,
+					manifest.env,
+				);
+			}
+			return Object.hasOwn(manifest.env, variable.name)
+				? manifest.env[variable.name]
+				: undefined;
+		},
+		environment,
+	);
+	return new EnvironmentParser(resolved);
+}
+
+/** Give every simulated process the same test-local provider recorders. */
+async function registerTestRecorders(
+	discovery: ServiceDiscovery,
+	app: LoadedApp,
+	state: ContextState,
+): Promise<void> {
+	await discovery.register(recorders(app.channels, state));
+	await discovery.register(socketRecorders(app.surfaces, state));
+	await discovery.register(watchers(app, state));
+}
+
 /** Each surface's endpoints, served at its URL for the test that asked. */
-function surfaceHandlers(
-	endpoints: Endpoint<any, any, any, any>[],
-	env: Record<string, string | undefined>,
-) {
+function surfaceHandlers(project: LoadedApp, manifest: TestManifest) {
+	const env = manifest.env;
 	const bySurface = new Map<string, Endpoint<any, any, any, any>[]>();
-	for (const endpoint of endpoints) {
+	for (const endpoint of project.endpoints) {
 		const surface = endpoint.surface?.id;
 		if (!surface) continue;
 		bySurface.set(surface, [...(bySurface.get(surface) ?? []), endpoint]);
@@ -1315,9 +1358,13 @@ function surfaceHandlers(
 			serve(request, async (state) => {
 				let app = state.surfaces.get(surface);
 				if (!app) {
-					app = Promise.resolve().then(() => {
+					app = Promise.resolve().then(async () => {
 						const hono = new Hono();
-						HonoEndpoint.addRoutes(served, state.discovery, hono);
+						const discovery = new ServiceDiscovery(
+							testProcessParser(manifest, surface),
+						);
+						await registerTestRecorders(discovery, project, state);
+						HonoEndpoint.addRoutes(served, discovery, hono);
 						return hono;
 					});
 					state.surfaces.set(surface, app);

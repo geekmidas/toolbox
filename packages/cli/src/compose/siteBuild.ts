@@ -1,15 +1,16 @@
 import {
 	type ConstructManifest,
+	type EnvironmentVariable,
 	imageOrigins,
 	imageOriginsFor,
-	PUBLIC_PREFIX,
 	type PublicDeclaration,
 	providedKeyFor,
-	publicEnvFor,
+	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
 	type SiteDeclaration,
 } from '@geekmidas/manifest';
+import { environmentOf } from '../environment/index.js';
 import { GkmError } from '../errors.js';
 import { signedOrigins } from '../reconcile/signedOrigins.js';
 import { appKey } from '../workspace/derive.js';
@@ -49,6 +50,12 @@ export interface PublicBuildOptions {
 	 * A deployed stage's build; locally every one resolves.
 	 */
 	requireFileOrigins?: boolean;
+	/** The generated local compose file can be written before credentials exist. */
+	deferRequiredValues?: boolean;
+	/** Resolve a credential using its recorded holder. */
+	lookupProvisioned?: (
+		variable: Extract<EnvironmentVariable, { source: 'provisioned' }>,
+	) => string | undefined;
 }
 
 /**
@@ -64,10 +71,8 @@ export interface PublicBuildOptions {
  *   must, or a site that builds locally fails in CI. A mobile app has no
  *   address: its own value is its scheme (`APP_SCHEME`), which its
  *   `app.config.ts` reads when EAS builds it.
- * - **Every stage secret already named for the bundle**: a key carrying the
- *   variant's public prefix (`NEXT_PUBLIC_APP_STORE_URL` on a `next` site) was
- *   declared public by whoever named it, so it is passed. Anything else is
- *   not: a secret without the prefix never reaches a site's build.
+ * - **Declared bundle values** are looked up under the names their providers
+ *   give them.
  * - **The stage it is built for**, under the prefix (`NEXT_PUBLIC_STAGE`):
  *   what a bundle gates production-only code on, as a process reads `STAGE`.
  *   A stage secret of that name wins, unlike every other derived value.
@@ -81,7 +86,6 @@ export function publicBuildValues(
 	site: PublicDeclaration,
 	manifest: ConstructManifest,
 	resolve: (key: string) => string | undefined,
-	secrets: Readonly<Record<string, string>>,
 	options: PublicBuildOptions,
 ): Record<string, string> {
 	const args: Record<string, string> = {};
@@ -100,12 +104,25 @@ export function publicBuildValues(
 		Object.keys(manifest).filter((id) => manifest[id]?.kind === 'objects'),
 		resolve,
 	);
-	for (const [key, source] of Object.entries(publicEnvFor(site, manifest))) {
-		const value = resolve(source) ?? derived[source];
-		if (value) args[key] = value;
+	const reads = publicEnvironmentReads(site);
+	if (options.deferRequiredValues) {
+		for (const [name, read] of Object.entries(reads)) {
+			reads[name] = { ...read, required: false };
+		}
 	}
+	Object.assign(
+		args,
+		environmentOf(
+			manifest,
+			{ construct: site.id, side: 'client', relation: 'self' },
+			(variable) =>
+				variable.source === 'provisioned' && options.lookupProvisioned
+					? options.lookupProvisioned(variable)
+					: (resolve(variable.name) ?? derived[variable.name]) || undefined,
+			reads,
+		),
+	);
 
-	const prefix = PUBLIC_PREFIX[site.variant];
 	if (options.requireFileOrigins) {
 		for (const value of publicValues(site, manifest)) {
 			if (value.kind === 'file-server' && value.role === 'url') {
@@ -141,11 +158,6 @@ export function publicBuildValues(
 		);
 	if (images && origins) args[images.key] = origins;
 
-	for (const [key, value] of Object.entries(secrets)) {
-		if (key.startsWith(prefix) && args[key] === undefined && value) {
-			args[key] = value;
-		}
-	}
 	args[publicStageKey(site)] ??= options.stage;
 
 	return args;
@@ -184,7 +196,7 @@ export function offlineBuildHosts(
 	if (site.prerender === 'stage') return [];
 	const sources = [
 		providedKeyFor(site.id, site.kind, 'url'),
-		...Object.values(publicEnvFor(site, manifest)),
+		...publicValues(site, manifest).map(({ key }) => key),
 	];
 	const hosts = new Set<string>();
 	for (const source of sources) {

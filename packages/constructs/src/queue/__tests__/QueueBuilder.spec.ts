@@ -211,7 +211,7 @@ describe('Queue.service', () => {
 
 		expect(producer.services).toEqual([orderEvents.service]);
 		expect(producer.constructs).toEqual(['OrderEvents']);
-		expect(await producer.getEnvironment()).toContain(
+		expect(Object.keys(await producer.getEnvironment())).toContain(
 			'ORDER_EVENTS_PUBLISHER_CONNECTION_STRING',
 		);
 	});
@@ -223,7 +223,7 @@ describe('Queue.service', () => {
 			.message(schema)
 			.handle(async () => {});
 
-		expect(await queue.getEnvironment()).not.toContain(
+		expect(Object.keys(await queue.getEnvironment())).not.toContain(
 			'ORDER_EVENTS_PUBLISHER_CONNECTION_STRING',
 		);
 	});

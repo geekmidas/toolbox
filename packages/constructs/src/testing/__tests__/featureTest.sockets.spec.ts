@@ -40,6 +40,7 @@ const postMessage = api
 const source = (file: string, name: string) => ({ file, export: name });
 
 const manifest: TestManifest = {
+	processEnvironments: { Api: {} },
 	stage: 'test',
 	constructs: {
 		Realtime: {

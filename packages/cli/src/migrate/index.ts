@@ -50,7 +50,6 @@ export {
 	MigrationsOutsideFolder,
 	migrateAndSeed,
 	migrateDatabases,
-	NoOwnerCredential,
 	NoSuchMigrationTarget,
 	type PendingMigrations,
 	pendingMigrations,

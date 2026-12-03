@@ -1,6 +1,6 @@
 import {
 	type ConstructManifest,
-	PUBLIC,
+	mapsEnvironment,
 	PUBLIC_PREFIX,
 	providedKeyFor,
 	schemeBase,
@@ -106,6 +106,17 @@ function manifest(): ConstructManifest {
 		Web: {
 			kind: 'site',
 			id: 'Web',
+			environment: {
+				client: {
+					API_URL: {
+						name: 'API_URL',
+						required: false,
+						public: true,
+						source: 'derived',
+						from: { construct: 'Api', role: 'url' },
+					},
+				},
+			},
 			variant: 'static',
 			app: { path: 'apps/web' },
 			dependencies: [
@@ -210,8 +221,61 @@ describe('fromManifest', () => {
 		const apiKey = `${PUBLIC_PREFIX.static}${providedKeyFor('Api', 'rest-api', 'url')}`;
 		expect(env[apiKey]).toBe(provisioned.Api!.provides().url);
 		// A topic has nothing a browser may see, so the site gets nothing from it.
-		expect(PUBLIC.topic ?? []).toEqual([]);
+
 		expect(Object.keys(env)).toEqual([apiKey]);
+	});
+
+	it('gives the Maps caller credential only to the route with the Maps edge', () => {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const provisioned = fromManifest(
+			stack,
+			{
+				Maps: { kind: 'maps', id: 'Maps', apis: ['geocoding'] },
+				Api: {
+					kind: 'rest-api',
+					id: 'Api',
+					path: 'apps/api',
+					provides: keys('Api', 'rest-api', SURFACE),
+					environment: {
+						server: mapsEnvironment('Maps', {
+							construct: 'Api',
+							side: 'server',
+							relation: 'caller',
+						}),
+					},
+					endpoints: [
+						{
+							id: 'Geocode',
+							method: 'GET',
+							path: '/places',
+							handler: 'places.handler',
+							dependencies: [{ target: 'Maps', kind: 'maps' }],
+						},
+						{
+							id: 'Health',
+							method: 'GET',
+							path: '/health',
+							handler: 'health.handler',
+							dependencies: [],
+						},
+					],
+				},
+			},
+			{},
+			{ stageEnvironment: { MAPS_API_KEY_API: 'api-maps-key' } },
+		);
+		const { routes } = provisioned.Api as unknown as {
+			routes: {
+				key: string;
+				handler: { environment?: Record<string, unknown> };
+			}[];
+		};
+		expect(
+			routes.map(({ key, handler }) => [key, handler.environment]),
+		).toEqual([
+			['GET /places', { MAPS_API_KEY: 'api-maps-key' }],
+			['GET /health', undefined],
+		]);
 	});
 
 	it('keeps a db-backed cache in the declared database, in its own table', async () => {

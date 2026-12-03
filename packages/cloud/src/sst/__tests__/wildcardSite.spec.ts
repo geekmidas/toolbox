@@ -53,6 +53,24 @@ function manifest(): ConstructManifest {
 			kind: 'site',
 			id: 'App',
 			variant: 'next',
+			environment: {
+				client: Object.fromEntries(
+					['domain', 'protectedSubdomains'].map((role) => {
+						const name = providedKeyFor('App', 'site', role);
+						return [
+							name,
+							{
+								name,
+								public: true,
+								required: false,
+								source: 'derived',
+								from: { construct: 'App', role },
+							},
+						];
+					}),
+				),
+				server: {},
+			},
 			subdomain: '*',
 			hosts: { surface: 'Api', path: '/tenants/hosts' },
 			app: { path: 'apps/web' },

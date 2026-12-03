@@ -2,8 +2,6 @@ import {
 	dependenciesOf,
 	dependentsOf,
 	InvalidHostLabel,
-	PUBLIC,
-	publicEnvFor,
 } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { BetterAuth } from '../auth';
@@ -78,7 +76,13 @@ describe('Telemetry', () => {
 	});
 
 	it('is never part of a site’s public values', () => {
-		expect(PUBLIC.telemetry).toEqual([]);
+		expect(
+			new Telemetry('Telemetry').environment({
+				construct: 'Web',
+				side: 'client',
+				relation: 'caller',
+			}),
+		).toEqual({});
 	});
 });
 
@@ -139,29 +143,13 @@ describe('Telemetry edges', () => {
 		});
 	});
 
-	it('inlines none of its keys into a site that uses it', () => {
-		const api = new RestApi('Api', {
-			path: 'apps/api',
-			defaultAuthorizer: 'none',
-			telemetry,
-		});
-		const web = new StaticSite('Web', {
-			path: 'apps/web',
-			telemetry,
-		}).dependsOn([api]);
-		const manifest = manifestOf(telemetry, api, web);
-
-		const inlined = publicEnvFor(manifest.Web, manifest);
-
-		// The API's address and the site's own — and no OTEL_* under any
-		// prefix.
-		expect(inlined).toEqual({
-			VITE_WEB_URL: 'WEB_URL',
-			VITE_API_URL: 'API_URL',
-		});
-		for (const [name, source] of Object.entries(inlined)) {
-			expect(name).not.toMatch(/OTEL_/);
-			expect(source).not.toMatch(/OTEL_/);
-		}
+	it('offers no telemetry keys to a client bundle', () => {
+		expect(
+			telemetry.environment({
+				construct: 'Web',
+				side: 'client',
+				relation: 'caller',
+			}),
+		).toEqual({});
 	});
 });

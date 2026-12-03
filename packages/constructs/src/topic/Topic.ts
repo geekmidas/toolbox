@@ -6,6 +6,7 @@ import {
 	Publisher,
 } from '@geekmidas/events';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -17,6 +18,12 @@ import type { InferStandardSchema } from '@geekmidas/schema';
 import type { Service } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Construct, ConstructType } from '../Construct';
+import { serverHalfOf } from '../construct-interface';
+import {
+	EVENT_PUBLISHER_KEY,
+	environmentValues,
+	runtimeEnvironmentValues,
+} from '../environment';
 
 /** A topic's event contract — a map of event type → payload schema. */
 export type TopicEvents = Record<string, StandardSchemaV1>;
@@ -142,6 +149,22 @@ export class Topic<
 	 * depending on it, so the binding is an edge the deploy target reads and not
 	 * an env key anyone can hold. Locally both sides meet on the same broker.
 	 */
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (
+			reader.side !== 'server' ||
+			(reader.relation !== 'caller' && reader.relation !== 'bound')
+		)
+			return {};
+		return {
+			...environmentValues(this.id, 'topic', ['publisherConnectionString']),
+			...runtimeEnvironmentValues([EVENT_PUBLISHER_KEY]),
+		};
+	}
+
 	declare(): Declaration[] {
 		return [
 			{

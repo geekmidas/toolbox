@@ -14,8 +14,10 @@ import {
 	type ConstructManifest,
 	canonicalId,
 	DATABASE_FOLDERS,
+	environmentOf,
 	MIGRATIONS_ROOT,
 	type MigrationTarget,
+	migrationOwner,
 	migrationTargets,
 	providedKeyFor,
 } from '@geekmidas/manifest';
@@ -155,19 +157,6 @@ export class SeedFailed extends Error {
 }
 
 /** A construct with roles has no owner URL to migrate with. */
-export class NoOwnerCredential extends GkmError {
-	constructor(
-		readonly construct: string,
-		readonly key: string,
-	) {
-		super(
-			`${construct} has no ${key} to migrate with. Migrations run as the owner ` +
-				`role — the runtime one cannot create a table — and nothing ` +
-				`resolved its URL. Is the stage reconciled?`,
-		);
-		this.name = 'NoOwnerCredential';
-	}
-}
 
 /** A migration failed; the ones before it in the run stay applied. */
 export class MigrationFailed extends Error {
@@ -319,18 +308,24 @@ export async function plannedSeeds(
  * cannot run before the database that owns its schema exists — and only it is
  * seeded.
  */
-export async function migrateAndSeed(options: SeedOptions): Promise<{
-	migrations: MigrationRun[];
-	seeds: SeedRun[];
-}> {
-	const migrations: MigrationRun[] = [];
-	for (const target of await withParents(options)) {
-		migrations.push(
-			...(await migrateDatabases({ ...options, only: target.id })),
-		);
+export async function migrateAndSeed(
+	options: SeedOptions,
+	{
+		migrate = migrateDatabases,
+		seed = seedDatabases,
+	}: { migrate?: typeof migrateDatabases; seed?: typeof seedDatabases } = {},
+): Promise<{ migrations: MigrationRun[]; seeds: SeedRun[] }> {
+	if (!options.only) {
+		const migrations = await migrate(options);
+		return { migrations, seeds: await seed(options) };
 	}
 
-	return { migrations, seeds: await seedDatabases(options) };
+	const migrations: MigrationRun[] = [];
+	for (const target of await withParents(options)) {
+		migrations.push(...(await migrate({ ...options, only: target.id })));
+	}
+
+	return { migrations, seeds: await seed(options) };
 }
 
 /** The targets `only` names, after the ones it lives in; all without it. */
@@ -541,17 +536,19 @@ function clientConfigOf(
  * no owner — both URLs are the master credential by design.
  */
 function ownerUrl(options: DatabasesOptions, target: MigrationTarget): string {
-	const key = providedKeyFor(target.id, 'database', 'ownerUrl');
-	const owner = options.env[key];
-	if (owner) return owner;
-
+	const owner = migrationOwner(target);
 	const database = options.manifest[target.of ?? target.id];
-	if (database?.kind === 'database' && database.roles === false) {
-		const url = options.env[providedKeyFor(target.id, 'database', 'url')];
-		if (url) return url;
-	}
-
-	throw new NoOwnerCredential(target.id, key);
+	const resolved = environmentOf(
+		options.manifest,
+		{ construct: target.id, side: 'server', relation: 'self' },
+		({ name }) =>
+			options.env[name] ||
+			(database?.kind === 'database' && database.roles === false
+				? options.env[providedKeyFor(target.id, 'database', 'url')] || undefined
+				: undefined),
+		{ [owner.name]: owner },
+	);
+	return resolved[owner.name]!;
 }
 
 /**

@@ -1,3 +1,5 @@
+import type { Environment } from './environment';
+
 /**
  * The construct manifest — every construct the application declares, keyed by
  * id, with its dependency edges — is the shape `gkm build` writes to
@@ -77,7 +79,6 @@ export {
 	DERIVES_FROM,
 	isPublicDeclaration,
 	isWildcardSite,
-	PUBLIC,
 	TELEMETRY_KEYS,
 	WILDCARD_SUBDOMAIN,
 } from './declaration';
@@ -85,6 +86,9 @@ export {
 	assertDerivations,
 	dependenciesOf,
 	dependentsOf,
+	fileServersOf,
+	frontendProvidersOf,
+	frontendReader,
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
 	imageOrigins,
@@ -95,9 +99,9 @@ export {
 	type PublicValue,
 	provisionOrder,
 	publicEnvFor,
+	publicEnvironmentReads,
 	publicStageKey,
 	publicValues,
-	reachesServerHalf,
 } from './derive';
 export {
 	bucketExpiry,
@@ -106,6 +110,16 @@ export {
 } from './derived';
 export { DEFAULT_SENDER, senderAddress, senderDomain } from './email';
 export { KMS_SCHEME, kmsUrl } from './encryption';
+export {
+	type Environment,
+	type EnvironmentReference,
+	type EnvironmentVariable,
+	environmentReads,
+	type Holder,
+	mergeEnvironmentReads,
+	type Reader,
+	requiredEnvironmentNames,
+} from './environment';
 export {
 	IllegalDerivation,
 	InvalidConstructId,
@@ -136,6 +150,7 @@ export {
 export {
 	INBOX_EVENT,
 	INBOX_MESSAGES_PREFIX,
+	INBOX_RELAY_TOKEN_KEY,
 	type InboxAddressing,
 	type InboxRecipient,
 	inboxDomain,
@@ -147,9 +162,11 @@ export {
 	MAPS_ROLES,
 	type MapsRole,
 	mapsCallerOf,
+	mapsCredentialValue,
+	mapsEnvironment,
+	mapsHolderFor,
 	mapsKeyOf,
 	mapsRoleOf,
-	mapsRolesFor,
 } from './maps';
 export {
 	DATABASE_FOLDERS,
@@ -157,6 +174,7 @@ export {
 	MIGRATIONS_ROOT,
 	type MigrationTarget,
 	migrationFolder,
+	migrationOwner,
 	migrationTargets,
 	seedFolder,
 } from './migrations';
@@ -182,6 +200,13 @@ export {
 } from './naming';
 export { trustsOrigin, wildcardDomainOf } from './origins';
 export {
+	bindEnvironment,
+	environmentOf,
+	NonPublicEnvironmentVariable,
+	StageValueMissing,
+	UngivenEnvironmentVariable,
+} from './resolveEnvironment';
+export {
 	drawSecret,
 	SECRET_LENGTH,
 	SECRET_SYMBOLS,
@@ -205,8 +230,8 @@ export interface RouteInfo {
 	handler: string;
 	timeout?: number;
 	memorySize?: number;
-	/** Required environment variables (a trailing `?` marks an optional var). */
-	environment?: readonly string[];
+	/** Environment variables read by the handler. */
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -239,7 +264,7 @@ export interface FunctionInfo {
 	handler: string;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -259,7 +284,7 @@ export interface CronInfo {
 	schedule: string;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -295,7 +320,7 @@ export interface SubscriberInfo {
 	inbox?: string;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs this handler declared an edge to, by id.
 	 *
@@ -332,7 +357,7 @@ export interface ProcessorInfo {
 	native?: readonly string[];
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/** See {@link RouteInfo.dependencies} — same field, same reason. */
 	dependencies?: readonly string[];
 }
@@ -347,7 +372,7 @@ export interface QueueInfo {
 	fifo?: boolean;
 	timeout?: number;
 	memorySize?: number;
-	environment?: readonly string[];
+	environment?: Environment;
 	/**
 	 * The constructs the worker declared an edge to, by id.
 	 *

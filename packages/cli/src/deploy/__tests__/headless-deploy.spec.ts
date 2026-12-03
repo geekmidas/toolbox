@@ -1058,6 +1058,7 @@ export const echo = assets
           : { issues: [{ message: 'required', path: ['apiKey'] }] },
     },
   },
+  environment: () => ({}),
   declare: () => [
     {
       kind: 'external-api',
@@ -1106,6 +1107,7 @@ export const echo = assets
 				join(root, 'src', 'constructs', 'database.ts'),
 				`export const Orders = {
   id: 'Orders',
+  environment: () => ({}),
   declare: () => [{ kind: 'database', id: 'Orders', provides: ['ORDERS_URL'] }],
 };
 `,
@@ -1144,15 +1146,28 @@ export const echo = assets
 	describe("a deployed stage's mail and storage", () => {
 		beforeEach(() => {
 			mkdirSync(join(root, 'src', 'constructs'), { recursive: true });
-			// Discovery is structural: an id and a declaration are a construct.
+			// The API receives its mail and bucket values from the connected constructs.
 			writeFileSync(
 				join(root, 'src', 'constructs', 'services.ts'),
-				`export const Uploads = {
+				`const serverReads = (reader, names) => reader.side === 'server' && reader.relation === 'caller'
+  ? Object.fromEntries(names.map((name) => [name, { name, public: false, required: true, source: 'derived' }]))
+  : {};
+export const Api = {
+  id: 'Api',
+  environment: () => ({}),
+  declare: () => [{
+    kind: 'rest-api', id: 'Api', path: 'apps/api', endpoints: [],
+    dependencies: [{ target: 'Uploads', kind: 'objects' }, { target: 'Mail', kind: 'email' }],
+  }],
+};
+export const Uploads = {
   id: 'Uploads',
+  environment: (reader) => serverReads(reader, ['UPLOADS_CONNECTION_STRING']),
   declare: () => [{ kind: 'objects', id: 'Uploads', provides: ['UPLOADS_CONNECTION_STRING'] }],
 };
 export const Mail = {
   id: 'Mail',
+  environment: (reader) => serverReads(reader, ['MAIL_URL', 'MAIL_FROM']),
   declare: () => [{ kind: 'email', id: 'Mail', provides: ['MAIL_URL', 'MAIL_FROM'] }],
 };
 `,

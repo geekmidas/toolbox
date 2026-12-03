@@ -1,4 +1,4 @@
-import type { ConstructManifest } from '@geekmidas/manifest';
+import { type ConstructManifest, mapsEnvironment } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { appEnvKeys } from '../apps';
 
@@ -33,6 +33,13 @@ const manifest = {
 			},
 		],
 		provides: ['API_URL'],
+		environment: {
+			server: mapsEnvironment('Maps', {
+				construct: 'Api',
+				side: 'server',
+				relation: 'caller',
+			}),
+		},
 	},
 	Web: {
 		kind: 'site',
@@ -41,11 +48,28 @@ const manifest = {
 		app: { path: 'apps/web' },
 		dependencies: [edge],
 		provides: ['WEB_URL'],
+		environment: {
+			client: mapsEnvironment('Maps', {
+				construct: 'Web',
+				side: 'client',
+				relation: 'caller',
+			}),
+		},
 	},
 	App: {
 		kind: 'mobile-app',
 		id: 'App',
 		variant: 'expo',
+		android: { package: 'com.shop.app' },
+		environment: {
+			client: mapsEnvironment('Maps', {
+				construct: 'App',
+				side: 'client',
+				relation: 'caller',
+				mobile: ['android', 'ios'],
+			}),
+		},
+		ios: { bundleIdentifier: 'com.shop.app' },
 		app: { path: 'apps/app' },
 		dependencies: [edge],
 	},

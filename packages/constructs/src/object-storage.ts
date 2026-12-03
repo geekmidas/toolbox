@@ -7,6 +7,7 @@
  * injected URL with S3's values, local dev with MinIO's.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -21,6 +22,7 @@ import {
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
+import { environmentValues, storageEnvironmentValues } from './environment';
 import { expiryDays, type ObjectExpiry } from './expire';
 import { readOnlyStorage } from './readOnlyStorage';
 
@@ -100,6 +102,28 @@ export class ObjectStorage<TName extends string = string>
 		this.service = {
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (options) => this.connect(options),
+		};
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.relation === 'bound' && reader.side === 'server') {
+			return environmentValues(this.id, 'objects', [
+				'eventsConnectionString',
+				'eventsToken',
+			]);
+		}
+		if (reader.relation !== 'caller') return {};
+		if (reader.side === 'client') {
+			return environmentValues(this.id, 'objects', ['signedOrigin'], {
+				public: true,
+			});
+		}
+		return {
+			...environmentValues(this.id, 'objects', [
+				'connectionString',
+				'signedOrigin',
+			]),
+			...storageEnvironmentValues(),
 		};
 	}
 

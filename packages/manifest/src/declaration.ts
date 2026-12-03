@@ -1,3 +1,4 @@
+import type { Environment, Reader } from './environment';
 import type { SecretFormat } from './secret';
 
 /**
@@ -44,6 +45,8 @@ export type ConstructName<S extends string> = S extends ''
 /** Shared by every declaration. */
 export interface Node {
 	id: ConstructId;
+	/** Environment answers, keyed by the side of the construct receiving them. */
+	environment?: Partial<Record<Reader['side'], Environment>>;
 	/**
 	 * Env keys this construct resolves onto anything that depends on it.
 	 * Names only — the values are composed by the adapter from the provisioned
@@ -78,7 +81,7 @@ export interface Dependency<TTarget extends ConstructId = ConstructId> {
 	 * A site's or a mobile app's plain edge to a bucket hands it where the
 	 * bucket's links are signed and nothing that writes to it; this edge hands
 	 * its server half the connection and the key pair too
-	 * (`reachesServerHalf`). Meaningless on a server process's edge, whose
+	 * Meaningless on a server process's edge, whose
 	 * plain edge is already the full one.
 	 */
 	server?: true;
@@ -317,7 +320,7 @@ export type MapsApi =
  * Who holds a key is read off the graph, never written down: each caller
  * gets a key of its own, restricted to these APIs and to it alone — a server
  * process a server key, a site one restricted to its host, a mobile app one
- * per platform restricted to its package and bundle id (`mapsRolesFor`).
+ * per platform restricted to its package and bundle id (`mapsEnvironment`).
  * Every caller reads it under the role's name; the stage keeps each caller's
  * apart (`mapsKeyOf`).
  */
@@ -463,6 +466,8 @@ export interface DatabaseSchemaDeclaration extends Node {
  */
 export interface SecretDeclaration extends Node, SecretFormat {
 	kind: 'secret';
+	/** Stored secrets are supplied by the stage. Other secrets are generated. */
+	source?: 'stored';
 }
 
 /**
@@ -882,7 +887,7 @@ export interface SiteDeclaration extends PublicDeclaration {
 	dependencies: readonly Dependency[];
 	/**
 	 * The `Telemetry` node it emits through, by id. A site is handed none of
-	 * the node's keys: they are a server's, and `PUBLIC.telemetry` is empty, so
+	 * the node's keys: they are a server's, so
 	 * nothing of it can reach a bundle.
 	 */
 	telemetry?: ConstructId;
@@ -1438,7 +1443,7 @@ export interface ProvidesByKind {
 	 * The name each caller reads its own key by: a server process's
 	 * (`apiKey`), a site's (`browserKey`, by referrer), a mobile app's on
 	 * Android and on iOS. Each caller holds a key of its own under its role's
-	 * name (`mapsRolesFor`, `mapsKeyOf`).
+	 * name (`mapsEnvironment`, `mapsKeyOf`).
 	 */
 	maps: {
 		apiKey: string;
@@ -1504,85 +1509,3 @@ export interface ProvidesByKind {
 }
 
 export type Provides<K extends keyof ProvidesByKind> = ProvidesByKind[K];
-
-/**
- * Which provided values may be shipped to a browser.
- *
- * Drives client-side prefixing (`VITE_`, `NEXT_PUBLIC_`) and nothing else — it
- * is not a restriction on what may be depended on, since a server-side consumer
- * can legitimately use any of them. A bucket's `url` presigns and stays private.
- */
-export const PUBLIC: {
-	readonly [K in keyof ProvidesByKind]: readonly (keyof ProvidesByKind[K])[];
-} = {
-	// Where its signed links point, and nothing else of it: an origin carries
-	// no credentials, and a page showing a signed link has to allow its host.
-	objects: ['signedOrigin'],
-	// The address a browser fetches an image from. The bucket's own URL is not
-	// here and must not be: it presigns, and a presigner in a bundle is a
-	// credential in a bundle.
-	'file-server': ['url'],
-	// Not the URL — it carries the SMTP credentials in its userinfo. The inbox
-	// is a page a browser opens, and exists only locally: it is how a site or
-	// a phone opens the sign-in link the server just sent, without fishing it
-	// out of Mailpit by hand.
-	email: ['inboxUrl'],
-	// Not secret, but read by the decoder in front of a handler and nothing a
-	// browser needs.
-	inbox: [],
-	// Provides nothing: its runnables reach its tenant and key directly.
-	webhooks: [],
-	// A connection string is never shippable, whichever role it carries.
-	database: [],
-	'database-reader': [],
-	'database-schema': [],
-	// Carries its token, and a cache a browser can write is a cache it can
-	// poison.
-	cache: [],
-	// A key a page or a phone calls Maps with is in its bundle by design, and
-	// restricted to the sites' hosts or the app's package instead. The
-	// server's key is not: nothing but its APIs restricts it.
-	maps: ['browserKey', 'androidKey', 'iosKey'],
-	// The whole point of one.
-	secret: [],
-	// A credential a browser can read is a credential anyone can read. A
-	// publishable key belongs in the site's own config, not in this.
-	credential: [],
-	// A keyring in a bundle is a key anyone can read.
-	encryption: [],
-	// A URL a browser calls is a URL a browser may hold. The other two are not
-	// secret either — they are simply server-side facts, and prefixing a value
-	// into a bundle that nothing there reads is how a bundle grows keys nobody
-	// can account for.
-	'rest-api': ['url'],
-	// Where a browser opens it. Not the connection string: whoever holds it can
-	// write to every socket.
-	'websocket-api': ['url'],
-	// Carries broker credentials, and a browser that can publish to a queue can
-	// forge any job the worker trusts.
-	queue: [],
-	topic: [],
-	// A browser doing the sign-in flow needs both, and neither is secret: an
-	// issuer is a public URL and an audience is a client id, which is the half
-	// of an OAuth client that is meant to be seen.
-	oidc: ['issuer', 'audience'],
-	// Called from the server with credentials a browser must never hold, and
-	// the address alone is no use to anyone without them.
-	'external-api': [],
-	// An invocation address is not a public one: reaching it is IAM's business,
-	// not a browser's.
-	function: [],
-	cron: [],
-	// Read by its `app.config.ts` at build time, never shipped as a variable.
-	'mobile-app': [],
-	// Its own address, which it needs in order to build absolute links to
-	// itself — and which an email templating a link to it needs too.
-	site: ['url'],
-	// Nothing calls a worker, so there is no address to hand anyone. It reaches
-	// out — to a queue, a schedule, a topic — and is reached by none of them.
-	worker: [],
-	// An exporter's endpoint and headers are a server's: the headers are a
-	// credential, and a browser exports through its API's ingest route, never
-	// to the provider. Nothing of a `Telemetry` node is ever inlined.
-	telemetry: [],
-};

@@ -1,6 +1,6 @@
 /**
  * An envParser fixture that mixes required and optional/default variables.
- * Used to test the markOptional feature.
+ * Used to test required and optional reads.
  */
 import type { SnifferEnvironmentParser } from '@geekmidas/envkit/sniffer';
 

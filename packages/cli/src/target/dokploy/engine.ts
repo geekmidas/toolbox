@@ -22,7 +22,13 @@
  * @module deploy
  */
 
-import type { ConstructManifest } from '@geekmidas/manifest';
+import {
+	type ConstructManifest,
+	environmentOf,
+	environmentReads,
+	mergeEnvironmentReads,
+	requiredEnvironmentNames,
+} from '@geekmidas/manifest';
 import {
 	type ProcessorUnit,
 	processorUnits,
@@ -74,9 +80,10 @@ import {
 } from '../../deploy/StateStore.js';
 import {
 	type EncryptedAppSecrets,
+	encryptSecretsForApp,
+	filterSecretsForApp,
 	generateSecretsReport,
 	prepareSecretsForAllApps,
-	prepareSecretsForApp,
 } from '../../deploy/secrets.js';
 import { type SniffedEnvironment, sniffAllApps } from '../../deploy/sniffer.js';
 import {
@@ -104,12 +111,7 @@ import {
 	PROCESSOR_ORIGIN_SECRET_ENV,
 	processorOriginHost,
 } from '../../providers/processorOrigin.js';
-import {
-	appEnvKeys,
-	processorEnvKeys,
-	workerEnvKeys,
-} from '../../reconcile/apps.js';
-import { appCaller, callerSecrets } from '../../reconcile/mapsKeys.js';
+import { appCaller } from '../../reconcile/apps.js';
 import { backendsOf, constructGlobs } from '../../reconcile/workspace.js';
 import type { RunOptions } from '../../run';
 import { initStageSecrets } from '../../secrets/storage.js';
@@ -124,7 +126,7 @@ import {
 	telemetryOf,
 	usesTelemetry,
 } from '../../telemetry/edges.js';
-import { appKey, derivedApps } from '../../workspace/derive.js';
+import { derivedApps } from '../../workspace/derive.js';
 import { getAppBuildOrder, getPublicEnvPrefix } from '../../workspace/index.js';
 import type {
 	DokployVerifyConfig,
@@ -149,7 +151,8 @@ import { isMainFrontendApp, resolveHost } from './domain.js';
 import {
 	type EnvResolverContext,
 	formatMissingVarsError,
-	validateEnvVars,
+	resolveFrontendBuildEnvironment,
+	resolveStageVariable,
 } from './env-resolver.js';
 import type { DokployCluster } from './fromManifest';
 import { verifyHealth } from './health';
@@ -207,33 +210,6 @@ export function deployUnits(
 	workspace: NormalizedWorkspace,
 ): Record<string, NormalizedAppConfig> {
 	return derivedApps(manifest, workspace);
-}
-
-/**
- * The variables an app cannot start without.
- *
- * The sniffer reports every key it saw in `requiredEnvVars` and says which of
- * them were read through `.optional()` or `.default()` in `optionalEnvVars`.
- * Reading only the first treats a key that is *absent by design* as a missing
- * secret — `AUTH_COOKIE_DOMAIN` is published only when a surface has a domain
- * to widen a cookie to, and one host has nothing to share it with.
- *
- * The same distinction `bundleServer` draws. It is drawn twice because the
- * bundle and the deploy each validate, and the deploy was the half still
- * failing on an answer that was correct.
- */
-function requiredOf(
-	requirements:
-		| { requiredEnvVars: string[]; optionalEnvVars: string[] }
-		| undefined,
-): string[] {
-	if (!requirements) return [];
-
-	const optional = new Set(requirements.optionalEnvVars);
-
-	return requirements.requiredEnvVars
-		.map((name) => (name.endsWith('?') ? name.slice(0, -1) : name))
-		.filter((name) => !optional.has(name));
 }
 
 /**
@@ -541,17 +517,34 @@ export async function validateDokploy(
 }
 
 /**
- * The stage's secrets as the process `caller` reads them: its own Maps keys
- * under their roles' names, and no other caller's.
+ * A background process uses the same manifest resolver as an app. Values in
+ * its encrypted payload are available at startup alongside provisioned URLs.
  */
-function secretsOf(
+function backgroundEnvironment(
 	manifest: ConstructManifest,
+	unit: { id: string; name: string },
 	stageSecrets: StageSecrets,
-	caller: string | undefined,
-): StageSecrets {
+	declared: Readonly<Record<string, string>>,
+) {
+	const server = manifest[unit.id]?.environment?.server ?? {};
+	const filtered = filterSecretsForApp(
+		stageSecrets,
+		{ appName: unit.name, environment: server },
+		manifest,
+	);
+	const resolved = environmentOf(
+		manifest,
+		{ construct: unit.id, side: 'server', relation: 'self' },
+		({ name }) => declared[name] ?? filtered.secrets[name],
+		server,
+	);
 	return {
-		...stageSecrets,
-		custom: callerSecrets(manifest, caller, stageSecrets.custom ?? {}),
+		secrets: encryptSecretsForApp(filtered),
+		environment: Object.fromEntries(
+			Object.entries(resolved).filter(([name]) =>
+				Object.hasOwn(declared, name),
+			),
+		),
 	};
 }
 
@@ -610,11 +603,33 @@ async function preflight({
 
 	// Prepare encrypted secrets for backend apps — each holding its own Maps
 	// keys under their roles' names.
-	const encryptedSecrets = stageSecrets
-		? prepareSecretsForAllApps(stageSecrets, sniffedApps, (appName) =>
-				secretsOf(manifest, stageSecrets, appCaller(manifest, appName)),
-			)
-		: new Map<string, EncryptedAppSecrets>();
+	const secretsReads = new Map(
+		[...sniffedApps].map(([appName, sniffed]) => {
+			const construct = appCaller(manifest, appName);
+			const server = construct
+				? manifest[construct]?.environment?.server
+				: undefined;
+			// Include provider values even when the read is inside a construct.
+			const stored = Object.fromEntries(
+				Object.entries(server ?? {}).filter(
+					([, read]) =>
+						read.source === 'stored' || read.source === 'provisioned',
+				),
+			);
+			return [
+				appName,
+				{
+					...sniffed,
+					environment: mergeEnvironmentReads(stored, sniffed.environment),
+				},
+			];
+		}),
+	);
+	const encryptedSecrets = prepareSecretsForAllApps(
+		stageSecrets,
+		secretsReads,
+		manifest,
+	);
 
 	// Report on secrets preparation
 	if (stageSecrets) {
@@ -1310,11 +1325,7 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					state,
 					appHostname: backendHost,
 					frontendUrls,
-					userSecrets: secretsOf(
-						run.manifest,
-						stageSecrets,
-						appCaller(run.manifest, appName),
-					),
+					userSecrets: stageSecrets,
 					masterKey: appSecrets?.masterKey,
 					dependencyUrls,
 				};
@@ -1322,53 +1333,30 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				// Resolve all required environment variables
 				// Always include PORT, NODE_ENV, STAGE even if not explicitly required
 				const appRequirements = sniffedApps.get(appName);
-				const sniffedVars = requiredOf(appRequirements);
+				const sniffedVars = requiredEnvironmentNames(
+					appRequirements?.environment ?? {},
+				);
 				const requiredVars = [
 					...new Set(['PORT', 'NODE_ENV', 'STAGE', ...sniffedVars]),
 				];
-				const { valid, missing, resolved } = validateEnvVars(
-					requiredVars,
-					envContext,
+				const construct = appCaller(run.manifest, appName) ?? appName;
+				const resolved = environmentOf(
+					run.manifest,
+					{ construct, side: 'server', relation: 'self' },
+					(variable) =>
+						declaredEnv[variable.name] ??
+						resolveStageVariable(run.manifest, variable, envContext),
+					mergeEnvironmentReads(
+						run.manifest[construct]?.environment?.server ?? {},
+						environmentReads(requiredVars),
+					),
 				);
 
-				if (!valid) {
-					throw new MissingEnvVars(appName, missing, stage);
-				}
-
-				// Declared URLs win over anything sniffed or stored, which is the
-				// same precedence the local target applies: the manifest is the
-				// statement of what exists, and a value left over from before it
-				// was declared is exactly the drift this replaces.
-				//
-				// They are merged *after* validation rather than added to the
-				// required list, because the sniffer cannot see them — a construct
-				// reads its own key inside `@geekmidas/constructs`, so requiring
-				// them would fail every app that declares anything.
-				//
-				// Only the declared keys this app's own edges reach: a surface's
-				// process runs its endpoints, never a worker's crons or consumers,
-				// so it is handed none of their keys. An app no construct
-				// describes states no edges, so nothing narrows what it is handed.
-				//
-				// The stage's telemetry goes to a backend with an edge to the
-				// `Telemetry` node, named for it, and to no other. A site never
-				// gets it — its environment ends up in a browser bundle.
-				const own = appEnvKeys(run.manifest, appName);
-				const withDeclared = scopeTelemetryEnv(
-					{
-						...resolved,
-						...Object.fromEntries(
-							Object.entries(declaredEnv).filter(
-								([key]) => own === undefined || own.has(key),
-							),
-						),
-					},
-					{
-						uses: appTelemetry(run.manifest, appName) !== undefined,
-						serviceName: appName,
-						...(telemetryValues ? { telemetry: telemetryValues } : {}),
-					},
-				);
+				const withDeclared = scopeTelemetryEnv(resolved, {
+					uses: appTelemetry(run.manifest, appName) !== undefined,
+					serviceName: appName,
+					...(telemetryValues ? { telemetry: telemetryValues } : {}),
+				});
 
 				// Build env vars string for Dokploy
 				const envVars: string[] = Object.entries(withDeclared).map(
@@ -1452,14 +1440,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				// Exactly what its constructs read: the stage's secrets among
 				// them embedded, encrypted, as a backend's are; the declared
 				// URLs among them as its environment.
-				const keys = [...(workerEnvKeys(run.manifest, worker.id) ?? [])].sort();
-				const secrets = prepareSecretsForApp(
-					secretsOf(run.manifest, stageSecrets, worker.id),
-					{
-						appName: worker.name,
-						requiredEnvVars: keys,
-						optionalEnvVars: [],
-					},
+				const { secrets, environment } = backgroundEnvironment(
+					run.manifest,
+					worker,
+					stageSecrets,
+					declaredEnv,
 				);
 				const credentials =
 					secrets.secretCount > 0
@@ -1487,16 +1472,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				built(worker.name, image, imageRef);
 
 				const env: Record<string, string> = {
-					...scopeTelemetryEnv(
-						Object.fromEntries(
-							Object.entries(declaredEnv).filter(([key]) => keys.includes(key)),
-						),
-						{
-							uses: telemetryOf(run.manifest, worker.id) !== undefined,
-							serviceName: worker.name,
-							...(telemetryValues ? { telemetry: telemetryValues } : {}),
-						},
-					),
+					...scopeTelemetryEnv(environment, {
+						uses: telemetryOf(run.manifest, worker.id) !== undefined,
+						serviceName: worker.name,
+						...(telemetryValues ? { telemetry: telemetryValues } : {}),
+					}),
 					...(credentials ? { GKM_MASTER_KEY: secrets.masterKey } : {}),
 					NODE_ENV: 'production',
 					PORT: String(WORKER_PORT),
@@ -1571,16 +1551,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					applied,
 				);
 
-				const keys = [
-					...(processorEnvKeys(run.manifest, unit.id) ?? []),
-				].sort();
-				const secrets = prepareSecretsForApp(
-					secretsOf(run.manifest, stageSecrets, unit.id),
-					{
-						appName: unit.name,
-						requiredEnvVars: keys,
-						optionalEnvVars: [],
-					},
+				const { secrets, environment } = backgroundEnvironment(
+					run.manifest,
+					unit,
+					stageSecrets,
+					declaredEnv,
 				);
 				const credentials =
 					secrets.secretCount > 0
@@ -1608,16 +1583,11 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 				built(unit.name, image, imageRef);
 
 				const env: Record<string, string> = {
-					...scopeTelemetryEnv(
-						Object.fromEntries(
-							Object.entries(declaredEnv).filter(([key]) => keys.includes(key)),
-						),
-						{
-							uses: telemetryOf(run.manifest, unit.id) !== undefined,
-							serviceName: unit.name,
-							...(telemetryValues ? { telemetry: telemetryValues } : {}),
-						},
-					),
+					...scopeTelemetryEnv(environment, {
+						uses: telemetryOf(run.manifest, unit.id) !== undefined,
+						serviceName: unit.name,
+						...(telemetryValues ? { telemetry: telemetryValues } : {}),
+					}),
 					...(credentials ? { GKM_MASTER_KEY: secrets.masterKey } : {}),
 					// Dokploy's Traefik routes by host alone: the unit checks the
 					// CDN's header itself.
@@ -1709,25 +1679,35 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 					state,
 					appHostname: frontendHost,
 					frontendUrls: [],
-					userSecrets: secretsOf(
-						run.manifest,
-						stageSecrets,
-						appCaller(run.manifest, appName),
-					),
+					userSecrets: stageSecrets,
 					dependencyUrls,
 				};
 
-				// Resolve all env vars BEFORE Docker build (public-prefixed vars
-				// must be present at bundler build time so they get inlined).
-				const sniffedVars = requiredOf(sniffedApps.get(appName));
-				const { valid, missing, resolved } = validateEnvVars(
-					sniffedVars,
-					envContext,
+				const id = appCaller(run.manifest, appName);
+				const site = id ? run.manifest[id] : undefined;
+				const nextSite = site?.kind === 'site' ? site : undefined;
+				const declaredPublic = nextSite
+					? resolveFrontendBuildEnvironment(nextSite, run.manifest, envContext)
+					: {};
+				const sniffedVars = requiredEnvironmentNames(
+					sniffedApps.get(appName)?.environment ?? {},
+				).filter((key) => !Object.hasOwn(declaredPublic, key));
+				const resolved = environmentOf(
+					run.manifest,
+					{
+						construct: nextSite?.id ?? appName,
+						side: 'server',
+						relation: 'self',
+					},
+					(variable) =>
+						declaredEnv[variable.name] ??
+						resolveStageVariable(run.manifest, variable, envContext),
+					mergeEnvironmentReads(
+						nextSite?.environment?.server ?? {},
+						environmentReads(sniffedVars),
+					),
 				);
-
-				if (!valid) {
-					throw new MissingEnvVars(appName, missing, stage);
-				}
+				Object.assign(resolved, declaredPublic);
 
 				if (Object.keys(resolved).length > 0) {
 					logger.log(
@@ -1752,10 +1732,6 @@ export async function releaseDokploy(run: DokployRun): Promise<void> {
 
 				// A Next site is tagged with its release and built with the
 				// stage's server actions key — ARGs its Dockerfile declares.
-				const site = Object.entries(run.manifest).find(
-					([id, d]) => d.kind === 'site' && appKey(id) === appName,
-				)?.[1];
-				const nextSite = site?.kind === 'site' ? site : undefined;
 				const custom = stageSecrets.custom ?? {};
 				for (const [key, value] of Object.entries(
 					nextBuildValues(nextSite, imageTag, custom),

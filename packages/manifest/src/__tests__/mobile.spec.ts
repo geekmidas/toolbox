@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConstructManifest, MobileAppDeclaration } from '../declaration';
 import { dependentsOf, publicEnvFor } from '../derive';
+import { environmentReads } from '../environment';
 import { isWebOrigin, mobileOrigins, schemeBase } from '../mobile';
 import { cookieDomain } from '../naming';
 
@@ -14,6 +15,7 @@ const app: MobileAppDeclaration = {
 		{ target: 'Auth', kind: 'rest-api' },
 	],
 	provides: ['APP_SCHEME'],
+	environment: { client: environmentReads(['API_URL', 'AUTH_URL'], [], true) },
 } as unknown as MobileAppDeclaration;
 
 const manifest = {

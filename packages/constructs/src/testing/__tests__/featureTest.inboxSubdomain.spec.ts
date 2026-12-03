@@ -26,6 +26,7 @@ const onBill = worker.inbox(inbound).handle(async ({ messages }) => {
 const source = (file: string, name: string) => ({ file, export: name });
 
 const manifest: TestManifest = {
+	processEnvironments: {},
 	stage: 'test',
 	constructs: {
 		Inbound: { kind: 'inbox', source: source('constructs', 'inbound') },

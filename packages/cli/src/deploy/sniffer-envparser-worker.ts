@@ -10,7 +10,7 @@
  *   node --import tsx ./sniffer-envparser-worker.ts /path/to/env.ts envParser
  *
  * Output (JSON, last line of stdout):
- *   { "envVars": [...], "optionalEnvVars": [...], "unhandledRejections": [...],
+ *   { "environment": { ... }, "unhandledRejections": [...],
  *     "warnings": [...], "error": null }
  */
 
@@ -19,6 +19,7 @@ import {
 	SnifferEnvironmentParser,
 	sniffWithFireAndForget,
 } from '@geekmidas/envkit/sniffer';
+import { environmentReads } from '@geekmidas/manifest';
 
 const modulePath = process.argv[2];
 const exportName = process.argv[3] ?? 'default';
@@ -54,8 +55,7 @@ async function sniff(): Promise<void> {
 	});
 
 	const line = JSON.stringify({
-		envVars: result.envVars,
-		optionalEnvVars: result.optionalEnvVars,
+		environment: environmentReads(result.envVars, result.optionalEnvVars),
 		unhandledRejections: result.unhandledRejections.map((e) => e.message),
 		warnings,
 		error: result.error ? result.error.message : null,
@@ -66,6 +66,8 @@ async function sniff(): Promise<void> {
 }
 
 sniff().catch((e) => {
-	console.log(JSON.stringify({ envVars: [], error: e.message || String(e) }));
+	console.log(
+		JSON.stringify({ environment: {}, error: e.message || String(e) }),
+	);
 	process.exit(1);
 });

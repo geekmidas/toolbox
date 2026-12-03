@@ -15,6 +15,7 @@ export type {
 	TelemetryRequest,
 	TelemetryResponse,
 } from './endpoints/lambdaTelemetry';
+export { Secret } from './secret';
 export { onShutdown, runShutdownHooks } from './shutdown';
 // Stage names, typed from the declared stages by `.gkm/stages.d.ts`
 export type {

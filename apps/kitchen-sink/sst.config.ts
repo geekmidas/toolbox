@@ -87,7 +87,10 @@ export default $config({
 			// registered exactly one cache driver for this answer; choosing
 			// differently at deploy would hand the running code a URL it has no
 			// driver for, which is a runtime failure with a build-time cause.
-			backends,
+			{
+				...backends,
+				stageEnvironment: process.env,
+			},
 		);
 	},
 });

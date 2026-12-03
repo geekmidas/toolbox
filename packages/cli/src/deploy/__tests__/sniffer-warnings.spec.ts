@@ -55,7 +55,7 @@ describe('sniffer warnings', () => {
 			entryApps,
 		);
 
-		expect(result.requiredEnvVars.sort()).toEqual([
+		expect(Object.keys(result.environment).sort()).toEqual([
 			'API_KEY',
 			'NEXT_PUBLIC_API_URL',
 			'PORT',
@@ -72,7 +72,7 @@ describe('sniffer warnings', () => {
 			entryApps,
 		);
 
-		expect(result.requiredEnvVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 	});
 
 	it('names an entry that threw', async () => {
@@ -97,7 +97,7 @@ describe('sniffer warnings', () => {
 			envParsers,
 		);
 
-		expect(result.requiredEnvVars.sort()).toEqual(['API_KEY', 'PORT']);
+		expect(Object.keys(result.environment).sort()).toEqual(['API_KEY', 'PORT']);
 		expect(warnings()).toContain(
 			'[sniffer] api: envParser threw error during sniffing',
 		);
@@ -110,7 +110,7 @@ describe('sniffer warnings', () => {
 			entryApps,
 		);
 
-		expect(result.envVars).toEqual([]);
+		expect(Object.keys(result.environment)).toEqual([]);
 		expect(result.error?.message).toMatch(
 			/^Failed to sniff entry file \(exit code 3\)/,
 		);
@@ -124,7 +124,7 @@ describe('sniffer warnings', () => {
 				routeApps,
 			);
 
-			expect(result.requiredEnvVars).toContain('DATABASE_URL');
+			expect(Object.keys(result.environment)).toContain('DATABASE_URL');
 			expect(warnings()).toMatch(
 				/\[sniffer\] Failed to import .*broken\/throws\.ts: route exploded/,
 			);
@@ -137,7 +137,7 @@ describe('sniffer warnings', () => {
 				routeApps,
 			);
 
-			expect(result.requiredEnvVars).toEqual([]);
+			expect(Object.keys(result.environment)).toEqual([]);
 			expect(warnings()).toContain(
 				'[sniffer] api: Route sniffing threw error (env vars still captured): Failed to sniff route files (exit code 4)',
 			);

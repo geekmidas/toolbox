@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
 	ConstructManifest,
-	Declaration,
+	DeclarationKind,
 	SiteDeclaration,
 } from '../declaration';
 import {
@@ -11,8 +11,8 @@ import {
 	provisionOrder,
 	publicEnvFor,
 	publicValues,
-	reachesServerHalf,
 } from '../derive';
+import type { Environment } from '../environment';
 import { cloudName, cookieDomain, providedKeyFor } from '../naming';
 
 const manifest = {
@@ -22,22 +22,46 @@ const manifest = {
 	Login: { kind: 'oidc', id: 'Login' },
 } as unknown as ConstructManifest;
 
+const value = (
+	construct: string,
+	kind: DeclarationKind,
+	role: string,
+): Environment => {
+	const name = providedKeyFor(construct, kind, role);
+	return {
+		[name]: {
+			name,
+			required: false,
+			public: true,
+			source: 'derived',
+			from: { construct, role },
+		},
+	};
+};
+const api = value('Api', 'rest-api', 'url');
+const assets = {
+	...value('AssetsServer', 'file-server', 'url'),
+	...value('Assets', 'objects', 'signedOrigin'),
+};
 const site = (
 	variant: SiteDeclaration['variant'],
-	targets: string[],
-): SiteDeclaration =>
-	({
-		kind: 'site',
-		id: 'Web',
-		variant,
-		app: { path: 'apps/web' },
-		dependencies: targets.map((target) => ({ target, kind: 'x' })),
-	}) as unknown as SiteDeclaration;
+	client: Environment = {},
+): SiteDeclaration => ({
+	kind: 'site',
+	id: 'Web',
+	variant,
+	app: { path: 'apps/web' },
+	dependencies: [],
+	environment: { client: { ...value('Web', 'site', 'url'), ...client } },
+});
 
 describe('publicEnvFor', () => {
 	it('ships only what a browser may hold, under the variant prefix', () => {
 		expect(
-			publicEnvFor(site('static', ['Api', 'Uploads', 'Orders']), manifest),
+			publicEnvFor(
+				site('static', { ...api, ...value('Uploads', 'file-server', 'url') }),
+				manifest,
+			),
 		).toEqual({
 			VITE_WEB_URL: 'WEB_URL',
 			VITE_API_URL: 'API_URL',
@@ -46,14 +70,23 @@ describe('publicEnvFor', () => {
 	});
 
 	it('uses the framework prefix for each variant', () => {
-		expect(publicEnvFor(site('next', ['Login']), manifest)).toEqual({
+		expect(
+			publicEnvFor(
+				site('next', {
+					...value('Login', 'oidc', 'issuer'),
+					...value('Login', 'oidc', 'audience'),
+				}),
+				manifest,
+			),
+		).toEqual({
 			NEXT_PUBLIC_WEB_URL: 'WEB_URL',
 			NEXT_PUBLIC_LOGIN_ISSUER: 'LOGIN_ISSUER',
 			NEXT_PUBLIC_LOGIN_AUDIENCE: 'LOGIN_AUDIENCE',
 		});
-		expect(
-			Object.keys(publicEnvFor(site('tanstack', ['Api']), manifest)),
-		).toEqual(['VITE_WEB_URL', 'VITE_API_URL']);
+		expect(Object.keys(publicEnvFor(site('tanstack', api), manifest))).toEqual([
+			'VITE_WEB_URL',
+			'VITE_API_URL',
+		]);
 	});
 
 	it("inlines a bucket's file server and signed origin, never its connection", () => {
@@ -76,25 +109,22 @@ describe('publicEnvFor', () => {
 			NEXT_PUBLIC_ASSETS_SIGNED_ORIGIN: 'ASSETS_SIGNED_ORIGIN',
 			NEXT_PUBLIC_ASSETS_URL: 'ASSETS_URL',
 		};
-		expect(publicEnvFor(site('next', ['Assets']), served)).toEqual(expected);
-		expect(publicEnvFor(site('next', ['AssetsServer']), served)).toEqual(
-			expected,
-		);
+		expect(publicEnvFor(site('next', assets), served)).toEqual(expected);
 		expect(
-			Object.keys(publicEnvFor(site('next', ['Assets']), served)),
+			Object.keys(publicEnvFor(site('next', assets), served)),
 		).not.toContain('NEXT_PUBLIC_ASSETS_CONNECTION_STRING');
 	});
 
-	it('skips an edge to something the manifest does not have', () => {
-		expect(publicEnvFor(site('static', ['Gone']), manifest)).toEqual({
-			VITE_WEB_URL: 'WEB_URL',
-		});
+	it('uses no graph-based fallback when client answers are absent', () => {
+		expect(
+			publicEnvFor({ ...site('static'), environment: undefined }, manifest),
+		).toEqual({});
 	});
 
 	it('gives a site its own address, edges or none', () => {
 		// What a page links to itself with — a canonical URL, an Open Graph
 		// image. A site that depends on nothing used to get nothing at all.
-		expect(publicEnvFor(site('next', []), manifest)).toEqual({
+		expect(publicEnvFor(site('next'), manifest)).toEqual({
 			NEXT_PUBLIC_WEB_URL: 'WEB_URL',
 		});
 	});
@@ -170,7 +200,11 @@ describe('image origins', () => {
 	it('are the file servers and signed-link hosts a site reaches, not its APIs', () => {
 		expect(
 			imageOriginSources(
-				site('next', ['Api', 'AssetsServer', 'Exports']),
+				site('next', {
+					...api,
+					...assets,
+					...value('Exports', 'objects', 'signedOrigin'),
+				}),
 				files,
 			),
 		).toEqual(['ASSETS_SIGNED_ORIGIN', 'ASSETS_URL', 'EXPORTS_SIGNED_ORIGIN']);
@@ -218,34 +252,13 @@ describe('publicValues', () => {
 			},
 		];
 
-		expect(
-			publicValues(site('next', ['Api', 'AssetsServer', 'Orders']), files),
-		).toEqual([
+		expect(publicValues(site('next', { ...api, ...assets }), files)).toEqual([
 			{ id: 'Api', kind: 'rest-api', role: 'url', key: 'API_URL' },
 			...expected,
 		]);
 		// From the bucket's side, the same two values: one construct to a page.
 		expect(
-			new Set(publicValues(site('next', ['Assets']), files).map((v) => v.key)),
+			new Set(publicValues(site('next', assets), files).map((v) => v.key)),
 		).toEqual(new Set(expected.map((v) => v.key)));
-	});
-});
-
-describe('reachesServerHalf', () => {
-	const bucket = { target: 'Documents', kind: 'objects' } as const;
-	const server = { ...bucket, server: true } as const;
-	const api = { kind: 'rest-api', id: 'Api' } as unknown as Declaration;
-	const app = { kind: 'mobile-app', id: 'App' } as unknown as Declaration;
-
-	it("is every server process's edge, plain or not", () => {
-		expect(reachesServerHalf(api, bucket)).toBe(true);
-		expect(reachesServerHalf(api, server)).toBe(true);
-	});
-
-	it("is a frontend's edge only when it named the server half", () => {
-		for (const frontend of [site('next', []), app]) {
-			expect(reachesServerHalf(frontend, bucket)).toBe(false);
-			expect(reachesServerHalf(frontend, server)).toBe(true);
-		}
 	});
 });

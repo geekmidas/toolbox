@@ -17,17 +17,12 @@ import type {
 	DeclarationKind,
 	Dependency,
 	DerivedDeclaration,
+	Fn,
 	PublicDeclaration,
 } from './declaration';
-import {
-	DERIVES_FROM,
-	isPublicDeclaration,
-	isWildcardSite,
-	PUBLIC,
-} from './declaration';
+import { DERIVES_FROM } from './declaration';
+import type { Environment, Reader } from './environment';
 import { IllegalDerivation, UnknownParent } from './errors';
-import { type MapsRole, mapsRolesFor } from './maps';
-import { providedKeyFor } from './naming';
 
 /** Whether a declaration names a parent. */
 export function isDerived(
@@ -110,8 +105,9 @@ export function provisionOrder(manifest: ConstructManifest): string[] {
  * the graph — reverse lookups, filtering, reference checks — ask one question.
  */
 export function dependenciesOf(
-	declaration: Declaration,
+	declaration: Declaration | Fn,
 ): readonly Dependency[] {
+	if (!('kind' in declaration)) return declaration.dependencies;
 	const own =
 		'dependencies' in declaration ? (declaration.dependencies ?? []) : [];
 
@@ -212,128 +208,96 @@ export interface PublicValue {
 	key: string;
 }
 
-/**
- * Every public value a site's or a mobile app's edges reach — the one walk of
- * its edges that every target makes, so what a bundle inlines cannot differ
- * between `gkm dev`, a compose build and the AWS target.
- *
- * Each edge's `PUBLIC` roles, and, because a bucket and the file server over
- * it are one construct to a page:
- *
- * - an edge to a bucket (a full-stack site's `.dependsOn([assets.server])`)
- *   also reaches each file server over it — its objects are shown from there;
- * - an edge to a file server also reaches its bucket's public values — where
- *   the bucket signs the links to its private objects.
- *
- * A bucket's connection is never one: `PUBLIC.objects` does not list it.
- */
+/** The client side of a frontend dependency. */
+export function frontendReader(declaration: PublicDeclaration): Reader {
+	const reader: Reader = {
+		construct: declaration.id,
+		side: 'client',
+		relation: 'caller',
+	};
+	if (declaration.kind !== 'mobile-app') return reader;
+	return {
+		...reader,
+		mobile: [
+			...(declaration.android ? (['android'] as const) : []),
+			...(declaration.ios ? (['ios'] as const) : []),
+		],
+	};
+}
+
+/** Surface ids of the file servers serving objects from a bucket. */
+export function fileServersOf(
+	manifest: ConstructManifest,
+	bucket: string,
+): string[] {
+	return Object.values(manifest)
+		.filter(
+			(declaration) =>
+				declaration.kind === 'file-server' && declaration.of === bucket,
+		)
+		.map((declaration) => declaration.id);
+}
+
+/** The constructs a frontend asks for client-side values. */
+export function frontendProvidersOf(
+	declaration: PublicDeclaration,
+	manifest: ConstructManifest,
+): string[] {
+	const providers = new Set<string>();
+	for (const edge of dependenciesOf(declaration)) {
+		const target = manifest[edge.target];
+		if (!target) continue;
+		if (
+			edge.server &&
+			target.kind !== 'objects' &&
+			target.kind !== 'file-server'
+		)
+			continue;
+		providers.add(target.id);
+		if (target.kind === 'objects') {
+			for (const server of fileServersOf(manifest, target.id))
+				providers.add(server);
+		}
+		if (target.kind === 'file-server') providers.add(target.of);
+	}
+	return [...providers];
+}
+
+/** The named dependency values a frontend can inline. */
 export function publicValues(
 	declaration: PublicDeclaration,
 	manifest: ConstructManifest,
 ): PublicValue[] {
-	const values = new Map<string, PublicValue>();
-	const reach = (id: string) => {
-		const target = manifest[id];
-		if (!target) return;
-		for (const role of PUBLIC[target.kind] ?? []) {
-			// A Maps key is a caller's own: a site holds the browser key and
-			// never a phone's.
-			if (
-				target.kind === 'maps' &&
-				!mapsRolesFor(declaration.kind).includes(role as MapsRole)
-			) {
-				continue;
-			}
-			const key = providedKeyFor(id, target.kind, role as string);
-			values.set(key, { id, kind: target.kind, role: role as string, key });
-		}
-	};
-
-	for (const edge of declaration.dependencies) {
-		const target = manifest[edge.target];
-		if (!target) continue;
-		reach(edge.target);
-		if (target.kind === 'objects') {
-			for (const [id, other] of Object.entries(manifest)) {
-				if (other.kind === 'file-server' && other.of === edge.target) {
-					reach(id);
-				}
-			}
-		}
-		if (target.kind === 'file-server') reach(target.of);
-	}
-
-	return [...values.values()];
+	return Object.values(declaration.environment?.client ?? {}).flatMap(
+		({ from, name, public: shippable }) => {
+			if (!shippable || !from || from.construct === declaration.id) return [];
+			const target = manifest[from.construct];
+			return target
+				? [{ id: target.id, kind: target.kind, role: from.role, key: name }]
+				: [];
+		},
+	);
 }
 
-/**
- * Whether an edge hands its caller what a server holds of the target — a
- * bucket's connection and the key pair that signs for it — or only the
- * target's public values.
- *
- * A server process's edge always does: it presigns and writes. A site's or a
- * mobile app's does only when it named the server half
- * (`.dependsOn([documents.server])`), for a server half that uploads or
- * presigns. Its plain edge to a bucket is to where the bucket's links are
- * signed (`<T>_SIGNED_ORIGIN`): a page that shows presigned links needs to
- * allow their host, and nothing that writes to the bucket.
- */
-export function reachesServerHalf(
-	caller: Declaration,
-	edge: Dependency,
-): boolean {
-	return !isPublicDeclaration(caller) || edge.server === true;
-}
-
-/**
- * The keys a site's bundle needs, mapped to the key each value comes from —
- * `{ VITE_API_URL: 'API_URL' }` — its edges' public values, and a site's own
- * address (`{ VITE_WEB_URL: 'WEB_URL' }`).
- *
- * A rename, not a second derivation: `API_URL` is resolved once, by whatever
- * resolved it for the server, and the site reads the same value under the name
- * its bundler will inline. That is what keeps a site and its API from coming to
- * disagree about where the API is.
- *
- * Filtered by `PUBLIC` rather than by what the site asked for. A site may
- * legitimately depend on anything — its server half, where it has one, reads env
- * exactly as a function does — so this is not a restriction on edges. It decides
- * one thing: which values may be prefixed into a bundle, which is what keeps
- * `ORDERS_URL` and its password out of a JavaScript file served to the public.
- *
- * Shared by every target for the same reason `providedKeyFor` is: a site built
- * locally and the same site built by a deploy must inline the same names.
- */
+/** The framework's bundle names mapped to their recorded reads. */
 export function publicEnvFor(
 	declaration: PublicDeclaration,
-	manifest: ConstructManifest,
+	_manifest: ConstructManifest,
 ): Record<string, string> {
 	const prefix = PUBLIC_PREFIX[declaration.variant];
-	const keys: Record<string, string> = {};
+	return Object.fromEntries(
+		Object.keys(publicEnvironmentReads(declaration)).map((name) => [
+			`${prefix}${name}`,
+			name,
+		]),
+	);
+}
 
-	// A site's own address, as its bundle reads it: what a page links to
-	// itself with — a canonical URL, an Open Graph image. A site with no edges
-	// still has one.
-	if (declaration.kind === 'site') {
-		const own = providedKeyFor(declaration.id, 'site', 'url');
-		keys[`${prefix}${own}`] = own;
-	}
-
-	// A wildcard site's tenant is the leading label of the host it was
-	// reached on, so its bundle needs the domain to take it off against, and
-	// the labels no tenant may be.
-	if (isWildcardSite(declaration)) {
-		for (const role of ['domain', 'protectedSubdomains']) {
-			const key = providedKeyFor(declaration.id, 'site', role);
-			keys[`${prefix}${key}`] = key;
-		}
-	}
-
-	for (const { key } of publicValues(declaration, manifest)) {
-		keys[`${prefix}${key}`] = key;
-	}
-
-	return keys;
+/** The input variables a frontend can inline, under their unprefixed names. */
+export function publicEnvironmentReads(
+	declaration: PublicDeclaration,
+): Environment {
+	return { ...declaration.environment?.client };
 }
 
 /**

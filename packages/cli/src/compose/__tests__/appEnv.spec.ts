@@ -21,8 +21,7 @@ import { answering, fakeDocker, fakeServer } from './__helpers__/fakeDocker';
 /**
  * The issue's workspace: an API, a Next site that calls it from its server
  * components, and a Worker whose cron builds links to the site and the API —
- * and a stage secret the code reads with `get('STRIPE_KEY')`, which no
- * construct declares.
+ * and a stored secret declared for the site's server.
  *
  * `gkm compose` and `gkm dev`/`gkm exec` must hand each app the same keys,
  * with every surface and site at its public address.
@@ -49,7 +48,11 @@ let composed: Record<string, Record<string, string>>;
 let compose: {
 	services: Record<
 		string,
-		{ env_file?: unknown; environment?: Record<string, string> }
+		{
+			env_file?: unknown;
+			environment?: Record<string, string>;
+			build?: { args?: Record<string, string> };
+		}
 	>;
 };
 
@@ -87,15 +90,18 @@ beforeAll(async () => {
 	await serveFrom(dir);
 	write(
 		'constructs/site.ts',
-		`import { StaticSite } from '@geekmidas/constructs/site';
+		`import { Secret } from '@geekmidas/constructs';
+import { StaticSite } from '@geekmidas/constructs/site';
 import { api } from './api.js';
 import { auth } from './auth.js';
+
+export const stripe = new Secret('StripeKey');
 
 /** A Next site whose server components call the API. */
 export const web = new StaticSite('Web', {
 	path: 'apps/web',
 	variant: 'next',
-}).dependsOn([api, auth]);
+}).dependsOn([api, auth, api.server, auth.server, stripe.server]);
 `,
 	);
 	write(
@@ -180,8 +186,20 @@ describe(
 			expect(compose.services.web?.env_file).toEqual([
 				{ path: './web.env', format: 'raw' },
 			]);
-			// The same keys gkm exec hands `next dev`.
-			expect(keysOf(web)).toEqual(keysOf(own));
+			// Next dev gets its client values inline. Compose passes those at build.
+			expect(keysOf(web)).toEqual(
+				keysOf(own).filter((key) => !key.startsWith('NEXT_PUBLIC_')),
+			);
+			for (const key of [
+				'NEXT_PUBLIC_API_URL',
+				'NEXT_PUBLIC_AUTH_URL',
+				'NEXT_PUBLIC_WEB_URL',
+			]) {
+				expect(compose.services.web?.build?.args?.[key]).toBe(own[key]);
+			}
+			expect(compose.services.web?.build?.args).not.toHaveProperty(
+				'STRIPE_KEY',
+			);
 			// Its server components call the API through the edge, as a browser.
 			for (const key of ['API_URL', 'AUTH_URL', 'WEB_URL']) {
 				expect(web[key]).toMatch(/^https:\/\//);
@@ -213,7 +231,7 @@ describe(
 				expect(api[key]).toMatch(/^https:\/\//);
 				expect(api[key]).toBe(own[key]);
 			}
-			expect(api.STRIPE_KEY).toBe('sk_test_parity');
+			expect(api).not.toHaveProperty('STRIPE_KEY');
 		});
 
 		it('gives the API the identity of each client that calls it, as gkm dev does', () => {
@@ -244,16 +262,16 @@ describe(
 
 			expect(jobs.WEB_URL).toBe(composed.web!.WEB_URL);
 			expect(jobs.API_URL).toBe(composed.api!.API_URL);
-			expect(jobs.STRIPE_KEY).toBe('sk_test_parity');
+			expect(jobs).not.toHaveProperty('STRIPE_KEY');
 		});
 
-		it('keeps the auth server to its own keys, the stage secret aside', async () => {
+		it('keeps the auth server to its own keys', async () => {
 			const auth = composed.auth!;
 			const own = local.auth!;
 
 			expect(keysOf(auth)).toEqual(keysOf(own));
 			expect(auth.AUTH_URL).toBe(own.AUTH_URL);
-			expect(auth.STRIPE_KEY).toBe('sk_test_parity');
+			expect(auth).not.toHaveProperty('STRIPE_KEY');
 			// No other app holds its signing secret.
 			expect(composed.api).not.toHaveProperty('AUTH_SECRET');
 			expect(composed.web).not.toHaveProperty('AUTH_SECRET');

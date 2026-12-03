@@ -22,7 +22,7 @@ import type { BoundSubscriber } from './discover';
 export const INBOX_ROUTE = '/__gkm/inbox';
 
 /** The env key the relaying worker reads its token from. */
-export const INBOX_RELAY_TOKEN_KEY = 'GKM_INBOX_RELAY_TOKEN';
+export { INBOX_RELAY_TOKEN_KEY } from '@geekmidas/manifest';
 
 /**
  * Inbox subscribers in more than one worker. Mailpit posts to one webhook, so

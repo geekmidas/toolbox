@@ -6,20 +6,20 @@ handed out because the workspace happens to resolve it: a key reaches a
 process only if the process declares it, or has an edge to the construct that
 provides it, or is called by a client whose identity it needs.
 
-There is one rule, and every command applies it the same way:
+During discovery, each construct's `environment(reader)` reports the values
+it gives to the requesting side and relation. The manifest records those
+answers along with the requirements detected in handlers and frontend
+config. An unowned read fails discovery with `UngivenEnvironmentVariable`.
 
-| Command | Where the keys go |
-| --- | --- |
-| `gkm dev`, `gkm exec` | the app's process |
-| `gkm compose` (any stage) | the app's env file, `.gkm/compose/<stage>/<app>.env` |
-| `gkm docker` | the app's service in the apps profile |
+The `Environment` record carries each variable's name, requiredness,
+visibility, source, and optional provider reference. Provisioned credentials
+also carry their holder. A holder identifies one side of one construct.
 
-So a key that is missing from a deployed env file is missing under `gkm dev`
-too. Code that reads it fails on its first local request, not in production.
-
-The rule lives in `appEnvKeys` and `callerKeys` (in
-`packages/cli/src/reconcile/apps.ts`). A change to either one goes with a
-change to this page.
+`environmentOf()` resolves those answers using the stage's lookup. The
+lookup supplies the local address, deployed address, or stored value.
+The resolver adds the framework prefix to client names after lookup.
+If a required value is missing, `StageValueMissing` names the reader and
+the command that can supply it.
 
 ## Naming
 
@@ -31,6 +31,20 @@ caller's.
 `<ID>_URL` is the public address, the one a browser or a phone opens. There is
 no separate internal URL. A sibling on the same stack calls the public
 address too, through the edge.
+
+## Stage secrets
+
+Declare a stored value with `new Secret('SigningKey')` from
+`@geekmidas/constructs`, then name the secret in the handler's
+`.dependsOn([signingKey])`. Set `SIGNING_KEY` on the stage with
+`gkm secrets:set`. For a value the stage generates, use `RandomPassword`.
+
+## Maps credentials
+
+A frontend's plain Maps dependency gives the bundle its browser credential. A Next.js
+or TanStack Start site can also name `maps.server` to give its server an independent
+Maps API credential. The browser and server are separate holders. A static site or
+mobile app has no server side to receive that edge.
 
 ## What each side of an edge gets
 
@@ -123,7 +137,7 @@ The same inbound edges set two of the surface's own values:
 ## What a bundle inlines
 
 A site or a mobile app is a bundle. A value it reads is inlined when it is
-built, under the prefix its bundler inlines (`publicEnvFor`):
+built, under the prefix its bundler inlines:
 
 | Variant | Prefix |
 | --- | --- |

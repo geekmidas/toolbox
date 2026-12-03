@@ -2467,11 +2467,11 @@ export const web = new StaticSite('Web', {
 		'AWS_REGION',
 	];
 
-	it('hands its server half where the links are signed, and nothing that writes', async () => {
+	it('keeps a client-only bucket edge out of the server environment', async () => {
 		withDocuments('documents');
 		const env = await webEnv();
 
-		expect(env.DOCUMENTS_SIGNED_ORIGIN).toMatch(/^https?:\/\//);
+		expect(env).not.toHaveProperty('DOCUMENTS_SIGNED_ORIGIN');
 		for (const key of WRITES) expect(env).not.toHaveProperty(key);
 	});
 

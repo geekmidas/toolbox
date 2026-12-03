@@ -13,6 +13,7 @@
  */
 
 import type { EmailClient, TemplateRecord } from '@geekmidas/emailkit';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	assertSubdomainLabel,
 	type ConstructName,
@@ -23,6 +24,8 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues } from './environment';
 import { loadEmailkit } from './optionalPeers';
 
 export interface EmailOptions<TTemplates extends TemplateRecord> {
@@ -119,6 +122,20 @@ export class Email<
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (options) => this.connect(options),
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.relation !== 'caller') return {};
+		if (reader.side === 'client') {
+			return environmentValues(this.id, 'email', ['inboxUrl'], {
+				public: true,
+			});
+		}
+		return environmentValues(this.id, 'email', ['url', 'from', 'inboxUrl']);
 	}
 
 	declare(): Declaration[] {

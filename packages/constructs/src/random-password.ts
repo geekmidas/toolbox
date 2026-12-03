@@ -32,16 +32,19 @@
  * leaves a deployed stage's existing password as it is.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
 	type Declaration,
-	environmentCase,
+	providedKeyFor,
 	type SecretFormat,
 	serviceKey,
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues, serverCaller } from './environment';
 
 export class RandomPassword<TName extends string = string>
 	implements Construct<TName, string>
@@ -67,13 +70,22 @@ export class RandomPassword<TName extends string = string>
 		}
 
 		this.id = canonical as TName;
-		this.key = environmentCase(canonical);
+		this.key = providedKeyFor(canonical, 'secret', 'value');
 
 		// A field, not a getter: consumers cache services by object identity.
 		this.service = {
 			serviceName: serviceKey(canonical) as Uncapitalize<TName>,
 			register: (options) => this.connect(options),
 		};
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return environmentValues(this.id, 'secret', ['value'], { source: 'drawn' });
 	}
 
 	declare(): Declaration[] {

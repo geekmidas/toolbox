@@ -277,6 +277,15 @@ export async function secretsAddCommand(
 				case 'server':
 					await save(await buildServer(ask, io, has));
 					break;
+				case 'secret':
+					await save({
+						[entry.key]: await ask<string>({
+							type: 'password',
+							message: entry.key,
+							validate: (value) => value.length > 0 || 'Enter a value',
+						}),
+					});
+					break;
 				case 'external-api':
 				case 'credential':
 					schemas ??= await loadCredentialSchemas({
@@ -323,6 +332,7 @@ const KIND_LABEL: Record<WorkspaceStageKey['kind'], string> = {
 	'file-server': 'file server',
 	'external-api': 'external API',
 	credential: 'credential',
+	secret: 'secret',
 	maps: 'maps key',
 	server: 'server address',
 };

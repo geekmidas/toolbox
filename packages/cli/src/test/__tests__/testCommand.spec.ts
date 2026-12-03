@@ -188,6 +188,7 @@ describe('testCommand', { timeout: 30_000 }, () => {
 			join(dir, 'src', 'constructs', 'token.ts'),
 			`export const token = {
   id: 'Token',
+  environment: () => ({}),
   declare: () => [{ kind: 'secret', id: 'Token', provides: ['TOKEN'] }],
 };
 `,
@@ -208,6 +209,7 @@ describe('testCommand', { timeout: 30_000 }, () => {
 			join(dir, 'src', 'constructs', 'token.ts'),
 			`export const token = {
   id: 'Token',
+  environment: () => ({}),
   declare: () => [{ kind: 'secret', id: 'Token', provides: ['TOKEN'] }],
 };
 `,

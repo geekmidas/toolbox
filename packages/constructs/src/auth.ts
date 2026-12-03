@@ -27,6 +27,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import type { EnvironmentParser } from '@geekmidas/envkit';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	CLIENT_IP_HEADER,
 	type ConstructName,
@@ -55,7 +56,9 @@ import {
 	type Consumable,
 	edgeTo,
 	type ServicesOf,
+	serverHalfOf,
 } from './construct-interface';
+import { environmentValues, runtimeEnvironmentValues } from './environment';
 import {
 	loadBetterAuth,
 	loadBetterAuthMigration,
@@ -256,6 +259,32 @@ export class BetterAuth<
 	 * surface's job is to send everything under `basePath` to one handler, which
 	 * is exactly what the declaration says.
 	 */
+	environment(reader: Reader): Environment {
+		if (reader.relation === 'caller') {
+			return {
+				...environmentValues(this.id, 'rest-api', ['url'], { public: true }),
+				...(reader.side === 'server'
+					? runtimeEnvironmentValues([EDGE_TOKEN_KEY])
+					: {}),
+			};
+		}
+		if (reader.side === 'server' && reader.relation === 'self') {
+			return {
+				...runtimeEnvironmentValues([EDGE_TOKEN_KEY]),
+				...environmentValues(this.id, 'rest-api', [
+					'url',
+					'trustedOrigins',
+					'cookieDomain',
+				]),
+				...environmentValues(this.keys.secretId, 'secret', ['value'], {
+					source: 'drawn',
+					required: true,
+				}),
+			};
+		}
+		return {};
+	}
+
 	declare(): Declaration[] {
 		return [
 			{
@@ -412,7 +441,11 @@ export class BetterAuth<
 	 * own process, and `.dependsOn([auth])` everywhere else gets
 	 * {@link AuthClient}. `auth` is the better-auth instance behind the app.
 	 */
-	async server(
+	get server() {
+		return serverHalfOf(this, this.serve.bind(this));
+	}
+
+	private async serve(
 		options: ServiceRegisterOptions,
 	): Promise<{ app: Hono; auth: AuthServer }> {
 		const { Hono } = await loadHono('An Auth');

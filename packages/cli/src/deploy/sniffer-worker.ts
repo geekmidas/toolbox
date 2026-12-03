@@ -8,11 +8,12 @@
  *   node --import tsx --import ./sniffer-loader.ts ./sniffer-worker.ts /path/to/entry.ts
  *
  * Output (JSON to stdout):
- *   { "envVars": ["PORT", "DATABASE_URL", ...], "error": null }
+ *   { "environment": { ... }, "error": null }
  */
 
 import { pathToFileURL } from 'node:url';
 import type { SnifferEnvironmentParser } from '@geekmidas/envkit/sniffer';
+import { environmentReads } from '@geekmidas/manifest';
 
 // Extend globalThis type for the sniffer instance
 declare global {
@@ -25,7 +26,7 @@ const entryPath = process.argv[2] as string | undefined;
 
 if (!entryPath) {
 	console.log(
-		JSON.stringify({ envVars: [], error: 'No entry file path provided' }),
+		JSON.stringify({ environment: {}, error: 'No entry file path provided' }),
 	);
 	process.exit(1);
 }
@@ -56,11 +57,13 @@ async function sniff(): Promise<void> {
 
 	// Retrieve captured env vars from the global sniffer
 	const sniffer = globalThis.__envSniffer;
-	const envVars = sniffer ? sniffer.getEnvironmentVariables() : [];
-	const optionalEnvVars = sniffer ? sniffer.getOptionalVariables() : [];
+	const environment = environmentReads(
+		sniffer?.getEnvironmentVariables() ?? [],
+		sniffer?.getOptionalVariables(),
+	);
 
 	// Output result as JSON
-	console.log(JSON.stringify({ envVars, optionalEnvVars, error }));
+	console.log(JSON.stringify({ environment, error }));
 }
 
 // Handle unhandled rejections (fire-and-forget promises)
@@ -70,6 +73,8 @@ process.on('unhandledRejection', () => {
 
 // Run the sniffer
 sniff().catch((e) => {
-	console.log(JSON.stringify({ envVars: [], error: e.message || String(e) }));
+	console.log(
+		JSON.stringify({ environment: {}, error: e.message || String(e) }),
+	);
 	process.exit(1);
 });

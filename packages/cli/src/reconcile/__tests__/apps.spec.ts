@@ -1,4 +1,5 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
+import { environmentReads } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import type { NormalizedWorkspace } from '../../workspace/types';
 import { APPS_PROFILE, appServices, inNetworkEnv } from '../apps';
@@ -83,6 +84,12 @@ const withApps = {
 	Api: {
 		kind: 'rest-api',
 		id: 'Api',
+		environment: {
+			server: environmentReads(
+				['AUTH_URL', 'API_URL', 'WEB_URL'],
+				['AUTH_URL', 'API_URL', 'WEB_URL'],
+			),
+		},
 		path: 'apps/api',
 		endpoints: [
 			{
@@ -98,6 +105,24 @@ const withApps = {
 	Web: {
 		kind: 'site',
 		id: 'Web',
+		environment: {
+			client: {
+				WEB_URL: {
+					name: 'WEB_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Web', role: 'url' },
+				},
+				API_URL: {
+					name: 'API_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Api', role: 'url' },
+				},
+			},
+		},
 		variant: 'static',
 		app: { path: 'apps/web' },
 		dependencies: [{ target: 'Api', kind: 'rest-api' }],
@@ -106,6 +131,9 @@ const withApps = {
 	Signer: {
 		kind: 'rest-api',
 		id: 'Signer',
+		environment: {
+			server: environmentReads(['SIGNER_SECRET'], ['SIGNER_SECRET']),
+		},
 		path: 'apps/signer',
 		provides: ['SIGNER_URL'],
 		endpoints: [
@@ -190,6 +218,12 @@ describe('appServices', () => {
 			// The API's endpoint charges through the credential too.
 			Api: {
 				...withApps.Api,
+				environment: {
+					server: environmentReads(
+						['PAYMENTS_CREDENTIALS'],
+						['PAYMENTS_CREDENTIALS'],
+					),
+				},
 				endpoints: [
 					{
 						id: 'ApiPOST/charges',

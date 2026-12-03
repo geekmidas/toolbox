@@ -29,6 +29,7 @@
  * construct: see `MobileApp`.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	assertHostLabels,
 	type ConstructName,
@@ -40,6 +41,8 @@ import {
 	serviceKey,
 	WILDCARD_SUBDOMAIN,
 } from '@geekmidas/manifest';
+import { serverHalfOf } from './construct-interface';
+import { environmentValues } from './environment';
 
 /** Thrown at construction for an alias or redirect that cannot be a host label. */
 export {
@@ -50,6 +53,7 @@ export {
 
 import type { Service } from '@geekmidas/services';
 import {
+	type ClientDependency,
 	type Construct,
 	type Declarable,
 	frontendEdgeTo,
@@ -297,8 +301,10 @@ export class WildcardSiteCannotBeRoot extends Error {
 	}
 }
 
-export class StaticSite<TName extends string = string>
-	implements Declarable<TName>, Construct<TName, string>
+export class StaticSite<
+	TName extends string = string,
+	TVariant extends SiteDeclaration['variant'] = 'static',
+> implements Declarable<TName>, Construct<TName, string>
 {
 	readonly id: TName;
 	readonly keys: { url: string };
@@ -312,7 +318,7 @@ export class StaticSite<TName extends string = string>
 
 	constructor(
 		id: ConstructName<TName>,
-		private readonly config: StaticSiteConfig,
+		private readonly config: StaticSiteConfig & { variant?: TVariant },
 		/**
 		 * Internal: how `.dependsOn()` carries edges into the copy it returns.
 		 * Written as a parameter rather than a mutable field so the builder can
@@ -374,11 +380,34 @@ export class StaticSite<TName extends string = string>
 	 * asks for the bucket and its credentials too, for a server half that
 	 * uploads or presigns.
 	 */
-	dependsOn(constructs: readonly Declarable[]): StaticSite<TName> {
-		return new StaticSite<TName>(this.id as ConstructName<TName>, this.config, [
-			...this.dependencies,
-			...constructs.map(frontendEdgeTo),
-		]);
+	dependsOn(
+		constructs: readonly (TVariant extends 'static'
+			? ClientDependency
+			: Declarable)[],
+	): StaticSite<TName, TVariant> {
+		return new StaticSite<TName, TVariant>(
+			this.id as ConstructName<TName>,
+			this.config,
+			[...this.dependencies, ...constructs.map(frontendEdgeTo)],
+		);
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.relation === 'self') {
+			const roles =
+				this.config.subdomain === WILDCARD_SUBDOMAIN
+					? ['url', 'domain', 'protectedSubdomains']
+					: ['url'];
+			return environmentValues(this.id, 'site', roles, { public: true });
+		}
+		if (reader.relation === 'caller' || reader.relation === 'callee') {
+			return environmentValues(this.id, 'site', ['url'], { public: true });
+		}
+		return {};
 	}
 
 	declare(): Declaration[] {

@@ -1,7 +1,12 @@
 import path from 'node:path';
 import { EnvValidationError } from '@geekmidas/envkit/sst';
+import { requiredEnvironmentNames } from '@geekmidas/manifest';
 import { type GkmLinkable, ResourceType } from '../Linkable';
-import { LinkedEnvironment } from '../LinkedEnvironment';
+import {
+	type EnvironmentInput,
+	environmentFrom,
+	LinkedEnvironment,
+} from '../LinkedEnvironment';
 import type { StackType } from '../Stack';
 import type { Function } from './Function';
 
@@ -104,9 +109,9 @@ export class Api<
 
 		for (const route of routes) {
 			const routeKey = `${route.method} ${route.path}`;
-			const names = route.environment ?? [];
+			const reads = environmentFrom(route.environment ?? {});
 
-			const result = linked.validator.validate(names);
+			const result = linked.validator.validate(requiredEnvironmentNames(reads));
 			if (!result.valid) {
 				failures.push(
 					new EnvValidationError({
@@ -119,7 +124,7 @@ export class Api<
 				);
 			}
 
-			const link = linked.resolveLink(names);
+			const link = linked.resolveLink(Object.keys(reads));
 
 			const auth = Api.buildRouteAuth(
 				route,
@@ -217,8 +222,8 @@ export interface Route<TAuthorizer extends string = 'iam' | 'none'> {
 	path: string;
 	/** Handler entrypoint, resolved relative to `root` (default `cwd`). */
 	handler: string;
-	/** Required env vars for this route; validated against `links`. */
-	environment?: readonly string[];
+	/** Environment reads for this route. Required reads are validated against `links`. */
+	environment?: EnvironmentInput;
 	/**
 	 * Authorization for this route:
 	 * - `iam` — AWS SigV4 signed requests

@@ -399,13 +399,6 @@ export interface BuildOptions {
 	/** `--profile`: the AWS profile for the stage's account. */
 	profile?: string;
 	/**
-	 * When true, optional environment variables (those with `.optional()` or
-	 * `.default()` in the envParser) are suffixed with `?` within each
-	 * construct's `environment` array in the manifest (e.g. `PORT?`).
-	 * Defaults to false.
-	 */
-	markOptional?: boolean;
-	/**
 	 * Where the apps' own build scripts (turbo) run. Defaults to a
 	 * `LocalSandbox` on the workspace: this machine, with an allowlisted
 	 * environment.

@@ -382,7 +382,6 @@ async function buildOneApp(input: {
 		production,
 		telescope,
 		hooks,
-		markOptional: options.markOptional ?? false,
 		skipBundle: options.skipBundle ?? false,
 		stage: options.stage,
 		...(options.profile ? { profile: options.profile } : {}),
@@ -420,7 +419,6 @@ export interface BuildAppInput {
 	 */
 	databaseApi?: boolean;
 	hooks?: NormalizedHooksConfig;
-	markOptional?: boolean;
 	skipBundle?: boolean;
 	stage?: string;
 	profile?: string;
@@ -704,7 +702,6 @@ export async function buildApp(input: BuildAppInput): Promise<AppBuildOutput> {
 		// Mail is SMTP everywhere; the provider is whatever the stage's URL
 		// names, so there is no choice to read here.
 		emailBackend: DEFAULT_EMAIL,
-		markOptional: input.markOptional ?? false,
 		...(input.workspace?.domains ? { domains: input.workspace.domains } : {}),
 	};
 
@@ -1181,7 +1178,7 @@ async function buildProcessors(input: {
 		});
 		const handler = relative(input.workspaceRoot, entryPoint);
 		for (const { key, construct } of processors) {
-			infos.push(await processorInfo(key, construct, handler, context));
+			infos.push(await processorInfo(key, construct, handler));
 		}
 		logger.log(
 			`Generated processors for ${fileServerId}: ${processors.map(({ key }) => key).join(', ')}`,
@@ -1300,8 +1297,6 @@ async function buildForTarget(
 	const options = { target, root: workspaceRoot };
 
 	// Build all constructs in parallel.
-	// context.markOptional is forwarded to each generator so that
-	// getEnvironment({ markOptional }) produces `VARNAME?` for optional vars.
 	const [
 		routes,
 		functionInfos,
@@ -1345,9 +1340,7 @@ async function buildForTarget(
 					path: construct._path,
 					method: construct.method,
 					handler,
-					environment: await construct.getEnvironment({
-						markOptional: context.markOptional,
-					}),
+					environment: await construct.getEnvironment(),
 					dependencies: construct.constructs,
 					authorizer: construct.authorizer?.name ?? 'none',
 				})),

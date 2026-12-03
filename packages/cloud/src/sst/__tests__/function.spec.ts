@@ -1,3 +1,4 @@
+import { environmentReads } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { Cron } from '../aws/Cron';
@@ -43,6 +44,20 @@ describe('Function', () => {
 				FEATURE: 'on',
 			}),
 		});
+		expect(fn.validate().valid).toBe(true);
+	});
+
+	it('links an available optional read and accepts an absent one', () => {
+		const fn = new Function(stack, 'Reports', {
+			handler: 'reports.handler',
+			links: [db],
+			envVars: environmentReads(
+				['DB_URL', 'SENTRY_DSN'],
+				['DB_URL', 'SENTRY_DSN'],
+			),
+		});
+
+		expect(argsOf(fn)).toMatchObject({ link: [db] });
 		expect(fn.validate().valid).toBe(true);
 	});
 

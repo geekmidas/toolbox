@@ -201,7 +201,7 @@ describe('gkm eas:sync', () => {
 			},
 		});
 
-		// The public addresses, the scheme, the public stage secret and the
+		// The public addresses, the scheme and the
 		// stage itself; no server key, and no inbox on a deployed stage.
 		const written = Object.fromEntries(set.map((v) => [v.name, v.value]));
 		expect(written).toEqual({
@@ -209,11 +209,12 @@ describe('gkm eas:sync', () => {
 			EXPO_PUBLIC_API_URL: 'https://api.shop.example.com',
 			EXPO_PUBLIC_AUTH_URL: 'https://auth.shop.example.com',
 			EXPO_PUBLIC_STAGE: 'production',
-			EXPO_PUBLIC_STORE_URL: 'https://store.example.com',
+			EXPO_PUBLIC_APP_SCHEME: 'compose-app',
 		});
 		expect(
 			set.every((v) => v.environment === 'preview' && v.dir === appDir),
 		).toBe(true);
+		expect(written).not.toHaveProperty('EXPO_PUBLIC_STORE_URL');
 		expect(JSON.stringify(set)).not.toContain('the-production-signing-secret');
 	});
 

@@ -44,6 +44,31 @@ const manifest = {
 	Console: {
 		kind: 'site',
 		id: 'Console',
+		environment: {
+			client: {
+				API_URL: {
+					name: 'API_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Api', role: 'url' },
+				},
+				UPLOADS_URL: {
+					name: 'UPLOADS_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'UploadsServer', role: 'url' },
+				},
+				UPLOADS_SIGNED_ORIGIN: {
+					name: 'UPLOADS_SIGNED_ORIGIN',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Uploads', role: 'signedOrigin' },
+				},
+			},
+		},
 		variant: 'static',
 		path: 'apps/console',
 		dependencies: [
@@ -149,6 +174,24 @@ describe('siteEnvironment', () => {
 		const env = siteEnvironment(
 			{
 				...manifest.Console,
+				environment: {
+					client: {
+						UPLOADS_URL: {
+							name: 'UPLOADS_URL',
+							required: false,
+							public: true,
+							source: 'derived',
+							from: { construct: 'UploadsServer', role: 'url' },
+						},
+						UPLOADS_SIGNED_ORIGIN: {
+							name: 'UPLOADS_SIGNED_ORIGIN',
+							required: false,
+							public: true,
+							source: 'derived',
+							from: { construct: 'Uploads', role: 'signedOrigin' },
+						},
+					},
+				},
 				dependencies: [{ target: 'Uploads', kind: 'objects' }],
 			},
 			context({
@@ -173,7 +216,7 @@ describe('siteEnvironment', () => {
 
 	it('keeps a connection string out of the bundle entirely', () => {
 		// A site may legitimately depend on a database — its server half, where
-		// it has one, reads env like anything else. `PUBLIC` decides only what
+		// it has one, reads env like anything else. the client environment records what
 		// may be *prefixed*, and a password may not.
 		expect(built()).not.toHaveProperty('VITE_ORDERS_URL');
 	});

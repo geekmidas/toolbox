@@ -1,5 +1,5 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
-import { provisionOrder } from '@geekmidas/manifest';
+import { environmentReads, provisionOrder } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { portKeys } from '../containers';
 import { envFor } from '../env';
@@ -49,6 +49,13 @@ const manifest = {
 	Console: {
 		kind: 'site',
 		id: 'Console',
+		environment: {
+			client: environmentReads(
+				['AUTH_API_URL', 'CONSOLE_URL'],
+				['AUTH_API_URL', 'CONSOLE_URL'],
+				true,
+			),
+		},
 		variant: 'static',
 		app: { path: 'apps/console' },
 		dependencies: [

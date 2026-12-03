@@ -36,6 +36,7 @@
  * deployed bundle however the bundler follows imports.
  */
 
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -46,7 +47,9 @@ import {
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Consumable } from './construct-interface';
+import { serverHalfOf } from './construct-interface';
 import { readCredentials } from './credential';
+import { environmentValues, serverCaller } from './environment';
 import type { DeployedStage, LocalStage } from './stages';
 import { traceClient } from './tracing';
 
@@ -132,6 +135,20 @@ export class ExternalApi<
 	 */
 	get credentialsSchema(): TSchema {
 		return this.options.credentials;
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (!serverCaller(reader)) return {};
+		return {
+			...environmentValues(this.id, 'external-api', ['url']),
+			...environmentValues(this.id, 'external-api', ['credentials'], {
+				source: 'stored',
+			}),
+		};
 	}
 
 	declare(): Declaration[] {

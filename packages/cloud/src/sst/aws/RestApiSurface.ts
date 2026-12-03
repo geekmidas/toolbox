@@ -82,6 +82,7 @@ export class RestApiSurface<
 			{
 				handler: endpoint.handler,
 				link: endpoint.link ?? [],
+				...(endpoint.environment ? { environment: endpoint.environment } : {}),
 				runtime: 'nodejs26.x',
 				...(endpoint.vpc ? { vpc: endpoint.vpc } : {}),
 			},
@@ -108,6 +109,7 @@ export interface SurfaceRoute {
 	handler: string;
 	/** What the endpoint depends on, and nothing else. */
 	link?: unknown[];
+	environment?: sst.aws.FunctionArgs['environment'];
 	/** The database's network, when the endpoint reaches one. */
 	vpc?: sst.aws.Vpc;
 	authorizer?: string;

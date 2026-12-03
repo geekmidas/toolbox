@@ -1,3 +1,4 @@
+import { EVENT_PUBLISHER_KEY, runtimeEnvironmentValues } from './environment';
 /**
  * A process with no port.
  *
@@ -74,6 +75,7 @@
 import type { EnvironmentParser } from '@geekmidas/envkit';
 import type { Logger } from '@geekmidas/logger';
 import { DEFAULT_LOGGER } from '@geekmidas/logger/console';
+import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	type ConstructName,
 	canonicalId,
@@ -87,6 +89,7 @@ import {
 	type Consumable,
 	type Declarable,
 	edgeTo,
+	serverHalfOf,
 } from './construct-interface';
 import type { ScheduleExpression } from './crons/Cron';
 import { CronBuilder } from './crons/CronBuilder';
@@ -519,6 +522,15 @@ export class Worker<
 		owned._scheduleStore = this.scheduleStore;
 
 		return owned;
+	}
+
+	get server() {
+		return serverHalfOf(this);
+	}
+
+	environment(reader: Reader): Environment {
+		if (reader.side !== 'server' || reader.relation !== 'self') return {};
+		return runtimeEnvironmentValues([EVENT_PUBLISHER_KEY]);
 	}
 
 	declare(): Declaration[] {

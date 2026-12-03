@@ -19,6 +19,7 @@ import type {
 	Declaration,
 	DeclarationKind,
 	Dependency,
+	EnvironmentVariable,
 	SecretDeclaration,
 	SecretFormat,
 	SiteDeclaration,
@@ -28,18 +29,21 @@ import {
 	cookieDomain,
 	DEFAULT_POSTGRES_VERSION,
 	dependentsOf,
+	environmentOf,
 	hostLabels,
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
 	imageOrigins,
 	isHostedDeclaration,
 	isWildcardSite,
+	mapsCredentialValue,
+	mapsHolderFor,
 	mobileOrigins,
 	PUBLIC_PREFIX,
 	providedKeyFor,
 	provisionOrder,
+	publicEnvironmentReads,
 	publicStageKey,
-	publicValues,
 	SECRET_LENGTH,
 	SECRET_SYMBOLS,
 	schemeBase,
@@ -64,6 +68,7 @@ import { ExternalApi, type ExternalApiProps } from './aws/ExternalApi';
 import { FileServer } from './aws/FileServer';
 import { Function } from './aws/Function';
 import { Inbox, InboxTopic } from './aws/Inbox';
+import { NextSite } from './aws/NextSite';
 import { ObjectStorage } from './aws/ObjectStorage';
 import { Queue } from './aws/Queue';
 import { RestApiSurface } from './aws/RestApiSurface';
@@ -130,6 +135,7 @@ export interface ProvisionContext {
 	email?: 'resend' | 'ses' | 'smtp';
 	/** The labels no tenant of a wildcard site may take. */
 	protectedSubdomains?: readonly string[];
+	stageEnvironment?: ManifestBackends['stageEnvironment'];
 	/**
 	 * One deferred caller list per surface, resolved once everything exists.
 	 *
@@ -196,19 +202,43 @@ const PROVISIONERS: Partial<Record<DeclarationKind, Provisioner>> = {
 	site: (stack, d, props, context) => {
 		if (d.kind !== 'site') throw new UnknownDeclarationKind(d.kind, []);
 
-		return new StaticSite(stack, d.id, {
+		const shared = {
 			path: d.app.path,
-			variant: d.variant,
 			environment: siteEnvironment(d, context, stack),
-			// Every subdomain, on one distribution: see `StaticSite`.
 			...(isWildcardSite(d)
 				? {
-						tenants: {
-							protectedSubdomains: context.protectedSubdomains ?? [],
-						},
+						tenants: { protectedSubdomains: context.protectedSubdomains ?? [] },
 					}
 				: {}),
+		};
+		if (d.variant !== 'next') {
+			return new StaticSite(stack, d.id, {
+				...shared,
+				variant: d.variant,
+				...props,
+			});
+		}
+
+		const runtimeEnvironment = environmentOf<$util.Input<string>>(
+			context.manifest,
+			{ construct: d.id, side: 'server', relation: 'self' },
+			(variable) => siteValue(d, context, stack, variable),
+		);
+		const runtimeLink = [
+			...new Set(
+				Object.values(d.environment?.server ?? {}).flatMap(({ from }) => {
+					const component = from && context.provisioned[from.construct];
+					return component ? [component] : [];
+				}),
+			),
+		];
+		const vpc = vpcFor(runtimeLink);
+		return new NextSite(stack, d.id, {
+			...shared,
+			...(vpc ? { vpc } : {}),
 			...props,
+			runtimeEnvironment,
+			runtimeLink,
 		});
 	},
 
@@ -434,7 +464,9 @@ const PROVISIONERS: Partial<Record<DeclarationKind, Provisioner>> = {
 	// back. One set with `sst secret set` wins over it.
 	secret: (stack, d, props) =>
 		new Secret(stack, d.id, {
-			placeholder: generatedSecret(d.id, d as SecretDeclaration),
+			...(d.kind === 'secret' && d.source !== 'stored'
+				? { placeholder: generatedSecret(d.id, d satisfies SecretDeclaration) }
+				: {}),
 			...(props as SecretProps),
 		}),
 
@@ -466,6 +498,57 @@ const PROVISIONERS: Partial<Record<DeclarationKind, Provisioner>> = {
 	},
 };
 
+function awsMapsValue(
+	holder: NonNullable<ReturnType<typeof mapsHolderFor>>,
+	stage: ManifestBackends['stageEnvironment'],
+): $util.Input<string> | undefined {
+	const value = mapsCredentialValue(
+		holder.maps,
+		holder.role,
+		holder.caller,
+		stage ?? {},
+	);
+	return value === undefined ? undefined : $util.secret(value);
+}
+
+/** A provider value for the exact reader and role recorded at discovery. */
+function siteValue(
+	declaration: SiteDeclaration,
+	context: ProvisionContext,
+	stack: StackType | undefined,
+	variable: EnvironmentVariable,
+): $util.Input<string> | undefined {
+	const holder = mapsHolderFor(context.manifest, variable);
+	if (holder) return awsMapsValue(holder, context.stageEnvironment);
+	const { from } = variable;
+	if (!from) return variable.name === 'STAGE' ? stack?.stage : undefined;
+	const { construct, role } = from;
+	if (construct === declaration.id) {
+		if (!isWildcardSite(declaration) || !stack?.domain) return undefined;
+		if (role === 'domain') return stack.domain;
+		if (role === 'protectedSubdomains')
+			return (context.protectedSubdomains ?? []).join(',');
+		return undefined;
+	}
+
+	const component = context.provisioned[construct];
+	if (!component) {
+		throw new UnresolvedDependency(construct, Object.keys(context.provisioned));
+	}
+	const supplied = component.provides();
+	if (
+		supplied[role] === undefined &&
+		context.manifest[construct]?.kind === 'objects' &&
+		role === 'signedOrigin' &&
+		supplied.connectionString !== undefined
+	) {
+		return $util
+			.output(supplied.connectionString)
+			.apply((connection) => s3Url.signedOrigin(s3Url.parse(connection)));
+	}
+	return supplied[role];
+}
+
 /**
  * A site's build-time environment: the actual values, under the names its
  * bundler inlines.
@@ -485,53 +568,13 @@ export function siteEnvironment(
 	stack?: StackType,
 ): Record<string, $util.Input<string>> {
 	const prefix = PUBLIC_PREFIX[declaration.variant];
-	const environment: Record<string, $util.Input<string>> = {};
-
-	// The stage it is built for (`NEXT_PUBLIC_STAGE`), as every other target
-	// inlines it: what a bundle gates production-only code on.
-	if (stack?.stage) environment[publicStageKey(declaration)] = stack.stage;
-
-	// A wildcard site takes its tenant off the host it is reached on, so it
-	// inlines the domain to take the label off against, and the labels no
-	// tenant may be — the same two keys `publicEnvFor` names locally.
-	if (isWildcardSite(declaration) && stack?.domain) {
-		const own = {
-			domain: stack.domain,
-			protectedSubdomains: (context.protectedSubdomains ?? []).join(','),
-		};
-		for (const [role, value] of Object.entries(own)) {
-			environment[`${prefix}${providedKeyFor(declaration.id, 'site', role)}`] =
-				value;
-		}
-	}
-
-	// The one walk of a frontend's edges every target makes (`publicValues`):
-	// each value is read off the component that provides it.
-	for (const { id, kind, role, key } of publicValues(
-		declaration,
+	const environment = environmentOf<$util.Input<string>>(
 		context.manifest,
-	)) {
-		const component = context.provisioned[id];
-		if (!component) {
-			throw new UnresolvedDependency(id, Object.keys(context.provisioned));
-		}
-
-		const provided = component.provides();
-		let value = provided[role];
-		// A bucket's signed origin is derived from its connection, not
-		// provided: where its presigned links point is a function of it.
-		if (
-			value === undefined &&
-			kind === 'objects' &&
-			role === 'signedOrigin' &&
-			provided.connectionString !== undefined
-		) {
-			value = $util
-				.output(provided.connectionString)
-				.apply((connection) => s3Url.signedOrigin(s3Url.parse(connection)));
-		}
-		if (value !== undefined) environment[`${prefix}${key}`] = value;
-	}
+		{ construct: declaration.id, side: 'client', relation: 'self' },
+		(variable) => siteValue(declaration, context, stack, variable),
+		publicEnvironmentReads(declaration),
+	);
+	if (stack?.stage) environment[publicStageKey(declaration)] = stack.stage;
 
 	// The origins its pages load files from, as one list: composed from the
 	// values just inlined, under the names `imageOriginSources` gives them.
@@ -906,6 +949,7 @@ export const PROVISIONED_ELSEWHERE: ReadonlySet<DeclarationKind> =
 		'cron',
 		'function',
 		'telemetry',
+		'maps',
 	]);
 
 /**
@@ -1061,6 +1105,7 @@ export function vpcFor(link: readonly Provisioned[]): sst.aws.Vpc | undefined {
 export function mountRoutes(
 	manifest: ConstructManifest,
 	provisioned: ProvisionedManifest,
+	stageEnvironment?: ManifestBackends['stageEnvironment'],
 ): void {
 	for (const [id, declaration] of Object.entries(manifest)) {
 		if (declaration?.kind !== 'rest-api') continue;
@@ -1069,12 +1114,39 @@ export function mountRoutes(
 		if (!(surface instanceof RestApiSurface)) continue;
 
 		for (const endpoint of declaration.endpoints) {
-			const { link } = resolveEdges(endpoint.dependencies, provisioned);
+			const dependencies = new Set(
+				endpoint.dependencies.map(({ target }) => target),
+			);
+			const maps = new Set<string>();
+			const reads = Object.fromEntries(
+				Object.entries(declaration.environment?.server ?? {}).filter(
+					([, variable]) => {
+						const holder = mapsHolderFor(manifest, variable);
+						if (!holder || !dependencies.has(holder.maps)) return false;
+						maps.add(holder.maps);
+						return true;
+					},
+				),
+			);
+			const environment = environmentOf<$util.Input<string>>(
+				manifest,
+				{ construct: id, side: 'server', relation: 'self' },
+				(variable) => {
+					const holder = mapsHolderFor(manifest, variable);
+					return holder && awsMapsValue(holder, stageEnvironment);
+				},
+				reads,
+			);
+			const { link } = resolveEdges(
+				endpoint.dependencies.filter(({ target }) => !maps.has(target)),
+				provisioned,
+			);
 			const vpc = vpcFor(link);
 			surface.mount({
 				method: endpoint.method,
 				path: endpoint.path,
 				handler: endpoint.handler,
+				...(Object.keys(environment).length ? { environment } : {}),
 				link,
 				...(vpc ? { vpc } : {}),
 				...(endpoint.authorizer ? { authorizer: endpoint.authorizer } : {}),
@@ -1316,6 +1388,9 @@ export function fromManifest<
 		provisioned,
 		callers,
 		bootstraps: new Map<string, DatabaseBootstrap>(),
+		...(backends.stageEnvironment
+			? { stageEnvironment: backends.stageEnvironment }
+			: {}),
 		...(backends.cache ? { cache: backends.cache } : {}),
 		...(backends.email ? { email: backends.email } : {}),
 		...(backends.protectedSubdomains
@@ -1362,7 +1437,7 @@ export function fromManifest<
 	subscribeInboxes(manifest, provisioned);
 	provisionProcessors(stack, manifest, provisioned);
 	subscribeConsumers(manifest, provisioned);
-	mountRoutes(manifest, provisioned);
+	mountRoutes(manifest, provisioned, context.stageEnvironment);
 	mountWebSocketRoutes(manifest, provisioned);
 
 	for (const line of describeRoutes(manifest)) console.log(line);

@@ -1,6 +1,11 @@
 import type { EnvValidator, ValidationResult } from '@geekmidas/envkit/sst';
+import { requiredEnvironmentNames } from '@geekmidas/manifest';
 import { type GkmLinkable, ResourceType } from '../Linkable';
-import { LinkedEnvironment } from '../LinkedEnvironment';
+import {
+	type EnvironmentInput,
+	environmentFrom,
+	LinkedEnvironment,
+} from '../LinkedEnvironment';
 import type { StackType } from '../Stack';
 
 /**
@@ -24,7 +29,7 @@ export class Function<
 {
 	readonly _id!: string;
 	private readonly validator: EnvValidator;
-	private readonly envVars: readonly string[];
+	private readonly requiredNames: readonly string[];
 
 	get _type() {
 		return ResourceType.Function;
@@ -37,7 +42,7 @@ export class Function<
 	) {
 		const {
 			links = [],
-			envVars = [],
+			envVars = {},
 			autoValidate = true,
 			environment,
 			runtime,
@@ -54,8 +59,11 @@ export class Function<
 			whitelist: Object.keys(mergedEnvironment),
 			context: id,
 		});
+		const reads = environmentFrom(envVars);
+		const names = Object.keys(reads);
+		const required = requiredEnvironmentNames(reads);
 		if (autoValidate) {
-			linked.validator.assert(envVars);
+			linked.validator.assert(required);
 		}
 
 		super(id, {
@@ -63,15 +71,14 @@ export class Function<
 			environment: mergedEnvironment,
 			// Resolved from `links` when `envVars` names what it needs; otherwise
 			// the `link` it was given — the edges a manifest declared.
-			link:
-				envVars.length > 0 ? linked.resolveLink(envVars) : (fnArgs.link ?? []),
+			link: names.length > 0 ? linked.resolveLink(names) : (fnArgs.link ?? []),
 			runtime: runtime ?? 'nodejs26.x',
 			logging: logging ?? { format: 'json' },
 		});
 
 		this._id = id;
 		this.validator = linked.validator;
-		this.envVars = envVars;
+		this.requiredNames = required;
 	}
 
 	/** Its address, for whatever declared an edge to it. */
@@ -81,13 +88,13 @@ export class Function<
 
 	/** Re-runs validation and returns the result (does not throw). */
 	validate(): ValidationResult {
-		return this.validator.validate(this.envVars);
+		return this.validator.validate(this.requiredNames);
 	}
 }
 
 export interface FunctionProps extends sst.aws.FunctionArgs {
-	/** Required env vars for this function; validated against `links`. */
-	envVars?: readonly string[];
+	/** Environment reads for this function. Required reads are validated against `links`. */
+	envVars?: EnvironmentInput;
 	/** Pool of linkable resources `envVars` are resolved and validated against. */
 	links?: GkmLinkable[];
 	/**

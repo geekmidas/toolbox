@@ -1,6 +1,8 @@
 import { describe, expect } from 'vitest';
+import { z } from 'zod';
 import { Maps } from '../../maps';
 import { FAKE_MAPS_KEY } from '../../maps/fake';
+import { RestApi } from '../../rest-api';
 import { type ClientOf, featureTest } from '../featureTest';
 import type { TestManifest } from '../manifest';
 
@@ -12,13 +14,29 @@ import type { TestManifest } from '../manifest';
 
 const maps = new Maps('Maps', { apis: ['geocoding', 'places', 'routes'] });
 
+const api = new RestApi('Api', { path: '.', defaultAuthorizer: 'none' });
+const credential = api
+	.get('/credential')
+	.dependsOn([maps])
+	.output(z.object({ key: z.string() }))
+	.handle(async ({ services }) => ({ key: services.maps.apiKey }));
+
 const manifest: TestManifest = {
 	stage: 'test',
 	constructs: {
 		Maps: { kind: 'maps', source: { file: 'constructs', export: 'maps' } },
 	},
-	endpoints: [],
-	env: {},
+	endpoints: [
+		{ surface: 'Api', source: { file: 'endpoints', export: 'credential' } },
+	],
+	processEnvironments: {
+		Api: maps.environment({
+			construct: 'Api',
+			side: 'server',
+			relation: 'caller',
+		}),
+	},
+	env: { API_URL: 'https://api.maps.test', MAPS_API_KEY_API: 'api-test-key' },
 };
 
 const it = featureTest<
@@ -26,7 +44,7 @@ const it = featureTest<
 	{},
 	{},
 	{ maps: ClientOf<typeof maps> }
->({ manifest, modules: { constructs: { maps } } });
+>({ manifest, modules: { constructs: { maps }, endpoints: { credential } } });
 
 describe('a Maps under featureTest', () => {
 	it('hands its client the fake key, with no key on the stage', async ({
@@ -35,6 +53,14 @@ describe('a Maps under featureTest', () => {
 		const client = await services.get('maps');
 
 		expect(client.apiKey).toBe(FAKE_MAPS_KEY);
+	});
+
+	it('resolves the endpoint with its process-specific key', async ({
+		browser,
+	}) => {
+		const result = await browser.fetch('https://api.maps.test/credential');
+		expect(result.status).toBe(200);
+		expect(await result.json()).toEqual({ key: 'api-test-key' });
 	});
 
 	it('answers geocoding from the fake, the same point every time', async ({

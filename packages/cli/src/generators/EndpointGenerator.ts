@@ -247,9 +247,7 @@ export class EndpointGenerator extends ConstructGenerator<
 				handler: relative(root, handlerFile).replace(/\.ts$/, '.handler'),
 				timeout: construct.timeout,
 				memorySize: construct.memorySize,
-				environment: await construct.getEnvironment({
-					markOptional: context.markOptional,
-				}),
+				environment: await construct.getEnvironment(),
 				dependencies: construct.constructs,
 				authorizer: construct.authorizer?.name ?? 'none',
 			};

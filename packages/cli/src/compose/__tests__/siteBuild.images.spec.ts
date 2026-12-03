@@ -30,6 +30,38 @@ const manifest = {
 			{ target: 'AssetsServer', kind: 'file-server' },
 		],
 		provides: ['WEB_URL'],
+		environment: {
+			client: {
+				WEB_URL: {
+					name: 'WEB_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Web', role: 'url' },
+				},
+				API_URL: {
+					name: 'API_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Api', role: 'url' },
+				},
+				ASSETS_URL: {
+					name: 'ASSETS_URL',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'AssetsServer', role: 'url' },
+				},
+				ASSETS_SIGNED_ORIGIN: {
+					name: 'ASSETS_SIGNED_ORIGIN',
+					required: false,
+					public: true,
+					source: 'derived',
+					from: { construct: 'Assets', role: 'signedOrigin' },
+				},
+			},
+		},
 	},
 } as unknown as ConstructManifest;
 
@@ -46,7 +78,6 @@ describe("a Next site's build, showing a file server's objects", () => {
 		manifest.Web as SiteDeclaration,
 		manifest,
 		(key) => stage[key],
-		{},
 		{ stage: 'prod' },
 	);
 
@@ -70,23 +101,16 @@ describe("a Next site's build, showing a file server's objects", () => {
 });
 
 describe('the stage a site is built for', () => {
-	const build = (secrets: Record<string, string> = {}) =>
+	const build = () =>
 		publicBuildValues(
 			manifest.Web as SiteDeclaration,
 			manifest,
 			(key) => stage[key],
-			secrets,
 			{ stage: 'prod' },
 		);
 
 	it("is inlined under the variant's prefix, as STAGE is for a process", () => {
 		expect(build().NEXT_PUBLIC_STAGE).toBe('prod');
-	});
-
-	it('is the stage secret of that name where the stage set one', () => {
-		expect(build({ NEXT_PUBLIC_STAGE: 'production' }).NEXT_PUBLIC_STAGE).toBe(
-			'production',
-		);
 	});
 
 	it.for([
@@ -98,7 +122,6 @@ describe('the stage a site is built for', () => {
 			{ ...(manifest.Web as SiteDeclaration), variant } as SiteDeclaration,
 			manifest,
 			(key) => stage[key],
-			{},
 			{ stage: 'prod' },
 		);
 		expect(args[key]).toBe('prod');

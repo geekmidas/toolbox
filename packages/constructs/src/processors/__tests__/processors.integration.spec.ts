@@ -276,7 +276,7 @@ describe('a processor as a construct', () => {
 		expect(thumbnails.owner).toBe('MediaServer');
 		expect(thumbnails.constructs).toEqual(['Media']);
 		expect(thumbnails.prefix).toBe('/i/');
-		expect(await thumbnails.getEnvironment()).toEqual([
+		expect(Object.keys(await thumbnails.getEnvironment())).toEqual([
 			'MEDIA_CONNECTION_STRING',
 		]);
 	});

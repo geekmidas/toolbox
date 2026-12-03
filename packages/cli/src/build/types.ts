@@ -115,11 +115,6 @@ export interface BuildContext {
 	/** Production build configuration */
 	production?: NormalizedProductionConfig;
 	/**
-	 * When true, optional env vars get a `?` suffix in each construct's
-	 * environment array (e.g. `PORT?` instead of `PORT`).
-	 */
-	markOptional?: boolean;
-	/**
 	 * Storage drivers the generated entry points should register.
 	 *
 	 * The scheme in an injected URL picks the driver, so registering is the entry

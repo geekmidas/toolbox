@@ -32,7 +32,7 @@ export class StaticSite<
 	implements GkmLinkable
 {
 	readonly _id!: string;
-	private readonly tenants?: { domain: string; protectedSubdomains: string };
+	private readonly tenants: ReturnType<typeof siteTenants>;
 
 	get _type() {
 		return ResourceType.StaticSite;
@@ -44,7 +44,7 @@ export class StaticSite<
 		props: StaticSiteProps = {},
 	) {
 		const { variant = 'static', tenants, ...args } = props;
-		if (tenants && !_stack.domain) throw new WildcardSiteNeedsDomain(name);
+		const wildcard = siteTenants(_stack, name, tenants);
 
 		super(name, {
 			// The variant's build, unless the caller supplied one. A site is
@@ -53,30 +53,11 @@ export class StaticSite<
 			// exactly what the variant knows and the declaration deliberately does
 			// not.
 			build: BUILDS[variant],
-			// Every tenant's host on one distribution. SST requests the `*.`
-			// certificate and validates it through the zone, then writes the
-			// alias; a zone left unresolved is looked up by the domain's name.
-			...(tenants
-				? {
-						domain: {
-							name: `*.${_stack.domain}`,
-							dns: sst.aws.dns(
-								_stack.app.hostedZoneId
-									? { zone: _stack.app.hostedZoneId }
-									: {},
-							),
-						},
-					}
-				: {}),
+			...(wildcard ? { domain: wildcard.host } : {}),
 			...args,
 		});
 		this._id = name;
-		if (tenants) {
-			this.tenants = {
-				domain: _stack.domain,
-				protectedSubdomains: tenants.protectedSubdomains.join(','),
-			};
-		}
+		this.tenants = wildcard;
 	}
 
 	/**
@@ -88,11 +69,7 @@ export class StaticSite<
 	 * site was meant to remove.
 	 */
 	provides(): Record<string, $util.Input<string>> {
-		// A tenants' site is at `https://*.<domain>`, the address every target
-		// gives it: what the surfaces it calls trust, one label in for the `*`.
-		if (this.tenants) {
-			return { url: `https://*.${this.tenants.domain}`, ...this.tenants };
-		}
+		if (this.tenants) return this.tenants.values;
 		return { url: this.url };
 	}
 
@@ -103,6 +80,30 @@ export class StaticSite<
 			properties: { ...link.properties, ...this.provides() },
 		};
 	}
+}
+
+/** One wildcard address and DNS policy for both static and server-rendered sites. */
+export function siteTenants(
+	stack: StackType,
+	name: string,
+	tenants: StaticSiteProps['tenants'],
+) {
+	if (!tenants) return undefined;
+	if (!stack.domain) throw new WildcardSiteNeedsDomain(name);
+	const domain = stack.domain;
+	return {
+		host: {
+			name: `*.${domain}`,
+			dns: sst.aws.dns(
+				stack.app.hostedZoneId ? { zone: stack.app.hostedZoneId } : {},
+			),
+		},
+		values: {
+			url: `https://*.${domain}`,
+			domain,
+			protectedSubdomains: tenants.protectedSubdomains.join(','),
+		},
+	};
 }
 
 export interface StaticSiteProps extends sst.aws.StaticSiteArgs {
