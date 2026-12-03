@@ -87,10 +87,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -109,10 +109,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -174,10 +174,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -211,10 +211,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -278,10 +278,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
