@@ -21,20 +21,40 @@ on:
       build-runner:
         type: string
         default: ''
+      build-script:
+        description: Package script that generates the project build outputs
+        type: string
+        default: build
+      coverage:
+        description: Collect workspace coverage, or merge coverage enabled by test:once
+        type: boolean
+        default: false
       build-outputs:
-        description: Repository-relative directory of generated files needed by typecheck and tests
+        description: Repository-relative paths or globs of generated build outputs, one per line
         type: string
         default: ''
       shards:
         description: Number of jobs that split the root Vitest suite
         type: number
         default: 1
+      isolate:
+        description: Explicitly isolate each Vitest test file
+        type: boolean
+        default: false
+      test-only:
+        description: Build and test when the caller handles lint and typecheck
+        type: boolean
+        default: false
+      compose:
+        description: Start Docker Compose services on each test shard
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  GKM_AUTO_SETUP: '1'
+  GKM_AUTO_SETUP: ${{ inputs.workspace && '1' || '' }}
 
 jobs:
   matrix:
@@ -56,6 +76,7 @@ jobs:
 
   lint:
     name: Lint
+    if: ${{ !inputs.test-only }}
     runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -66,10 +87,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -88,20 +109,48 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
           skip-cache: ${{ inputs.skip-cache }}
-      - run: project-run build
+      - name: Build project
+        env:
+          BUILD_SCRIPT: ${{ inputs.build-script }}
+        run: project-run "$BUILD_SCRIPT"
       - name: Archive generated files
         if: inputs.build-outputs != ''
         env:
           BUILD_OUTPUTS: ${{ inputs.build-outputs }}
-        run: tar -czf "$RUNNER_TEMP/toolbox-ci-build.tar.gz" -- "$BUILD_OUTPUTS"
+        shell: bash
+        run: |
+          paths=()
+          while IFS= read -r path; do
+            if [[ -z "$path" ]]; then continue; fi
+            case "$path" in
+              /*|.|..|../*|*/../*|*/..)
+                echo "::error::Build outputs must be repository-relative paths."
+                exit 1 ;;
+            esac
+            if [[ -e "$path" ]]; then
+              paths+=("$path")
+            else
+              mapfile -t matches < <(compgen -G "$path")
+              if (( ${#matches[@]} == 0 )); then
+                echo "::error::Build output does not exist: $path"
+                exit 1
+              fi
+              paths+=("${matches[@]}")
+            fi
+          done <<< "$BUILD_OUTPUTS"
+          if (( ${#paths[@]} == 0 )); then
+            echo "::error::List at least one build output."
+            exit 1
+          fi
+          tar -czf "$RUNNER_TEMP/toolbox-ci-build.tar.gz" -- "${paths[@]}"
       - uses: actions/upload-artifact@v4
         if: inputs.build-outputs != ''
         with:
@@ -113,6 +162,7 @@ jobs:
 
   typecheck:
     name: Typecheck
+    if: ${{ !inputs.test-only }}
     needs: build
     runs-on: ${{ inputs.runner }}
     steps:
@@ -124,10 +174,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -161,10 +211,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           sparse-checkout: /actions/
           sparse-checkout-cone-mode: false
-          path: .gkm/toolbox-actions
+          path: .toolbox-ci-actions
           persist-credentials: false
 
-      - uses: ./.gkm/toolbox-actions/actions/project-setup
+      - uses: ./.toolbox-ci-actions/actions/project-setup
         with:
           node-version: ${{ inputs.node-version }}
           package-manager: ${{ inputs.package-manager }}
@@ -176,10 +226,15 @@ jobs:
           path: ${{ runner.temp }}
       - if: inputs.build-outputs != ''
         run: tar -xzf "$RUNNER_TEMP/toolbox-ci-build.tar.gz"
+      - name: Start test services
+        if: inputs.compose
+        uses: hoverkraft-tech/compose-action@v2.2.0
       - name: Run tests
         shell: bash
         env:
           WORKSPACE: ${{ inputs.workspace }}
+          COVERAGE: ${{ inputs.coverage }}
+          ISOLATE: ${{ inputs.isolate }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ inputs.shards }}
         run: |
@@ -187,15 +242,68 @@ jobs:
           if (( SHARDS > 1 )); then
             args+=(--shard "$SHARD/$SHARDS")
           fi
+          if [[ "$ISOLATE" == true ]]; then args+=(--isolate); fi
           if [[ "$WORKSPACE" == true ]]; then
+            if [[ "$COVERAGE" == true ]]; then args+=(--coverage); fi
             project-run gkm test "${args[@]}"
           else
+            if [[ "$COVERAGE" == true && "$SHARDS" -gt 1 ]]; then
+              # Thresholds apply to the combined coverage of all shards.
+              args+=(--reporter=default --reporter=blob)
+              args+=(--coverage.thresholds.branches=0 --coverage.thresholds.functions=0)
+              args+=(--coverage.thresholds.lines=0 --coverage.thresholds.statements=0)
+              args+=("--outputFile.blob=$RUNNER_TEMP/vitest-blob-$SHARD.json")
+            fi
             project-run test:once "${args[@]:1}"
           fi
+      - uses: actions/upload-artifact@v4
+        if: inputs.coverage && !inputs.workspace && inputs.shards > 1
+        with:
+          name: toolbox-vitest-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/vitest-blob-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 1
+
+  coverage:
+    name: Merged unit coverage
+    if: inputs.coverage && !inputs.workspace && inputs.shards > 1
+    needs: test
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Toolbox actions
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: /actions/
+          sparse-checkout-cone-mode: false
+          path: .toolbox-ci-actions
+          persist-credentials: false
+
+      - uses: ./.toolbox-ci-actions/actions/project-setup
+        with:
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          skip-cache: ${{ inputs.skip-cache }}
+      - uses: actions/download-artifact@v4
+        if: inputs.build-outputs != ''
+        with:
+          name: toolbox-ci-build
+          path: ${{ runner.temp }}
+      - if: inputs.build-outputs != ''
+        run: tar -xzf "$RUNNER_TEMP/toolbox-ci-build.tar.gz"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: toolbox-vitest-shard-*
+          path: ${{ runner.temp }}/vitest-blobs
+          merge-multiple: true
+      - name: Check combined coverage
+        run: project-run test:once --merge-reports="$RUNNER_TEMP/vitest-blobs"
 
   passed:
     name: CI passed
-    needs: [matrix, lint, build, typecheck, test]
+    needs: [matrix, lint, build, typecheck, test, coverage]
     if: ${{ always() }}
     runs-on: ${{ inputs.runner }}
     steps:
@@ -207,8 +315,11 @@ jobs:
           BUILD: ${{ needs.build.result }}
           TYPECHECK: ${{ needs.typecheck.result }}
           TEST: ${{ needs.test.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          EXPECT_CHECKS: ${{ inputs.test-only && 'skipped' || 'success' }}
+          EXPECT_COVERAGE: ${{ inputs.coverage && !inputs.workspace && inputs.shards > 1 && 'success' || 'skipped' }}
         run: |
-          if [[ "$MATRIX" != success || "$LINT" != success || "$BUILD" != success || "$TYPECHECK" != success || "$TEST" != success ]]; then
-            printf 'Matrix: %s\nLint: %s\nBuild: %s\nTypecheck: %s\nTest: %s\n' "$MATRIX" "$LINT" "$BUILD" "$TYPECHECK" "$TEST"
+          if [[ "$MATRIX" != success || "$LINT" != "$EXPECT_CHECKS" || "$BUILD" != success || "$TYPECHECK" != "$EXPECT_CHECKS" || "$TEST" != success || "$COVERAGE" != "$EXPECT_COVERAGE" ]]; then
+            printf 'Matrix: %s\nLint: %s\nBuild: %s\nTypecheck: %s\nTest: %s\nCoverage: %s\n' "$MATRIX" "$LINT" "$BUILD" "$TYPECHECK" "$TEST" "$COVERAGE"
             exit 1
           fi

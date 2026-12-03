@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { BetterAuth } from '@geekmidas/constructs/auth';
 import { KyselyDatabase } from '@geekmidas/constructs/database/kysely';
+import { build as postgresUrl } from '@geekmidas/db/pg/url';
 import {
 	ensureLocalAuthority,
 	issueLocalCertificate,
@@ -32,6 +33,7 @@ import { TRAEFIK_IMAGE, traefikDynamic } from '@geekmidas/edge/proxy/traefik';
 import type { EdgeRoute } from '@geekmidas/edge/routes';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import { serviceContext } from '@geekmidas/services';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
 import { POSTGRES_PORT } from '../../../../testkit/test/ports';
@@ -47,7 +49,15 @@ const id = randomBytes(4).toString('hex');
 /** A name that resolves to this machine, where the proxy publishes its port. */
 const HOST = 'localhost';
 const TOKEN = edgeToken('client-ip-spec', randomBytes(16).toString('hex'));
-const DATABASE = `postgres://geekmidas:geekmidas@localhost:${POSTGRES_PORT}/geekmidas`;
+const schema = `client_ip_${id}`;
+const DATABASE = postgresUrl({
+	host: 'localhost',
+	port: POSTGRES_PORT,
+	username: 'geekmidas',
+	password: 'geekmidas',
+	database: 'geekmidas',
+	searchPath: schema,
+});
 /** A first run pulls both images. */
 const SETUP_TIMEOUT = 180_000;
 
@@ -81,7 +91,7 @@ async function authServer(
 			},
 		},
 	});
-	const { app } = await auth.server({
+	const options = {
 		envParser: new EnvironmentParser({
 			AUTH_DB_URL: DATABASE,
 			AUTH_SECRET: 'a-signing-secret-that-is-at-least-32-chars',
@@ -89,7 +99,10 @@ async function authServer(
 			GKM_EDGE_TOKEN: TOKEN,
 		}),
 		context: serviceContext,
-	} as never);
+	};
+	const migration = await auth.pendingMigration(options);
+	if (migration) await schemaQuery(migration);
+	const { app } = await auth.server(options);
 	const server = createServer(async (req, res) => {
 		const headers = new Headers();
 		for (const [name, value] of Object.entries(req.headers)) {
@@ -202,14 +215,26 @@ function itKeepsTheStacksClientAddressOnly(
 	});
 }
 
-beforeAll(() => {
+async function schemaQuery(sql: string): Promise<void> {
+	const client = new pg.Client({ connectionString: DATABASE });
+	await client.connect();
+	try {
+		await client.query(sql);
+	} finally {
+		await client.end();
+	}
+}
+
+beforeAll(async () => {
+	await schemaQuery(`CREATE SCHEMA "${schema}"`);
 	// The proxies' certificate is gkm's local CA's, which this process does
 	// not trust; what is under test is the edge, not the chain.
 	vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
 });
 
-afterAll(() => {
+afterAll(async () => {
 	vi.unstubAllEnvs();
+	await schemaQuery(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
 });
 
 describe(
@@ -272,7 +297,9 @@ describe(
 
 		afterAll(async () => {
 			await docker('rm', '-f', '-v', container).catch(() => {});
-			await new Promise((resolve) => server.server.close(resolve));
+			await new Promise(
+				(resolve) => server?.server.close(resolve) ?? resolve(),
+			);
 		});
 
 		itKeepsTheStacksClientAddressOnly(() => port, '/caddy-auth');
@@ -340,7 +367,9 @@ describe(
 
 		afterAll(async () => {
 			await docker('rm', '-f', '-v', edge).catch(() => {});
-			await new Promise((resolve) => server.server.close(resolve));
+			await new Promise(
+				(resolve) => server?.server.close(resolve) ?? resolve(),
+			);
 		});
 
 		itKeepsTheStacksClientAddressOnly(() => port, '/traefik-auth');

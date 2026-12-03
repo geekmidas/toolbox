@@ -147,6 +147,9 @@ export interface WorkspaceReconcileOptions {
  */
 export const FAKE_ENV = 'GKM_FAKE';
 
+/** Set for apps launched by the workspace process that serves the fakes. */
+export const WORKSPACE_FAKES_ENV = 'GKM_WORKSPACE_FAKES';
+
 /**
  * Whether third parties are faked — external APIs, and credentials with a
  * fake: always for `gkm test`, and for `gkm dev`
@@ -228,6 +231,7 @@ export async function reconcileWorkspace(
 		processorAddresses: processorAddresses(workspace, manifest),
 		metroPorts: metroPorts(workspace, manifest),
 		fakes,
+		workspaceServesFakes: process.env[WORKSPACE_FAKES_ENV] === '1',
 		credentialFakes,
 		...(objectWebhooks.length > 0 ? { objectWebhooks } : {}),
 		...(inboxRelay ? { inboxRelay } : {}),

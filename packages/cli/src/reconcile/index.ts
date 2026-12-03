@@ -42,6 +42,7 @@ import {
 	toYaml,
 } from './compose';
 import {
+	fakeKey,
 	portKeys,
 	portsOf,
 	primaryPortKey,
@@ -231,6 +232,8 @@ export interface ReconcileOptions {
 	extraContainers?: readonly string[];
 	/** Each external API's fake, by id — see `readFakes`. */
 	fakes?: PlanOptions['fakes'];
+	/** The workspace dev launcher is already serving these fakes. */
+	workspaceServesFakes?: boolean;
 	/** Each credential's fake value, by id — see `readCredentialFakes`. */
 	credentialFakes?: PlanOptions['credentialFakes'];
 	/**
@@ -413,9 +416,12 @@ export async function reconcile(
 	// to `docker compose up` to fail on. Compose's own project name decides
 	// what is ours, and `COMPOSE_PROJECT_NAME` overrides the file's.
 	const composeProject = process.env.COMPOSE_PROJECT_NAME || project;
+	const workspaceFakeKeys = new Set(Object.keys(plan.fakes ?? {}).map(fakeKey));
 	const held = await heldElsewhere(
 		kept,
-		keys,
+		options.workspaceServesFakes
+			? keys.filter((key) => !workspaceFakeKeys.has(key))
+			: keys,
 		observed,
 		probe,
 		async (port) => (await docker.publisher?.(port)) === composeProject,

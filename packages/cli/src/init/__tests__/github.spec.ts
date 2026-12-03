@@ -113,7 +113,7 @@ function workflow(name: string) {
 }
 
 describe('Toolbox reusable workflows', () => {
-	it('gates CI on lint, build, typecheck and tests', () => {
+	it('gates CI on lint, build, typecheck, tests and combined coverage', () => {
 		const { jobs } = workflow('project-ci');
 		expect(jobs.passed.needs).toEqual([
 			'matrix',
@@ -121,11 +121,12 @@ describe('Toolbox reusable workflows', () => {
 			'build',
 			'typecheck',
 			'test',
+			'coverage',
 		]);
-		for (const job of ['lint', 'build', 'typecheck', 'test']) {
+		for (const job of ['lint', 'build', 'typecheck', 'test', 'coverage']) {
 			expect(jobs[job].steps).toContainEqual(
 				expect.objectContaining({
-					uses: './.gkm/toolbox-actions/actions/project-setup',
+					uses: './.toolbox-ci-actions/actions/project-setup',
 				}),
 			);
 		}
