@@ -49,7 +49,11 @@ import {
 import { LOCAL_CA_KEY, stageEnv } from '../reconcile/env.js';
 import { TELEMETRY_CONTAINER } from '../reconcile/plan.js';
 import { describeLogins } from '../reconcile/serviceLogins.js';
-import { FAKE_ENV, reconcileWorkspace } from '../reconcile/workspace.js';
+import {
+	FAKE_ENV,
+	fakesApply,
+	reconcileWorkspace,
+} from '../reconcile/workspace.js';
 import { toEmbeddableSecrets } from '../secrets/storage.js';
 import { FileSecretsStore, secretsStoreFor } from '../secrets/store.js';
 import {
@@ -1054,9 +1058,10 @@ async function workspaceDevCommand(
 	// the URLs name, and inject those URLs. Safe to do on every start because
 	// the blast radius is this project's containers and `.gkm/`, and because the
 	// converged case costs one hash and one health check.
+	const faked = fakesApply(workspace.stages.local, options.fake);
 	const reconciled = await reconcileWorkspace(workspace, {
 		stage: workspace.stages.local,
-		...(options.fake ? { fake: true } : {}),
+		fake: faked,
 		progress: (message) => logger.log(message),
 	});
 
@@ -1090,10 +1095,10 @@ async function workspaceDevCommand(
 		{ uses: false, serviceName: workspace.name },
 	);
 
-	// Only with `--fake`, and here rather than in reconcile: every app's own
+	// Only the workspace launcher serves the fakes: every app's own
 	// `gkm dev` reconciles too, and only this process — the one that outlives
 	// them — may own the ports.
-	const fakes = options.fake
+	const fakes = faked
 		? await serveFakes(reconciled.fakes, reconciled.ports)
 		: [];
 	for (const { id, port } of fakes) {
@@ -1266,7 +1271,7 @@ async function workspaceDevCommand(
 		// Inject config path so child processes can find the workspace config
 		...(configPath ? { GKM_CONFIG_PATH: configPath } : {}),
 		// Each app reconciles again, and must point at the same fakes.
-		...(options.fake ? { [FAKE_ENV]: '1' } : {}),
+		...(faked ? { [FAKE_ENV]: '1' } : {}),
 		// The connect URL was printed above; the apps need not repeat it.
 		[DISCOVERY_QUIET_ENV]: '1',
 	};

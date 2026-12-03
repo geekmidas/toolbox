@@ -411,14 +411,14 @@ export async function prepareEntryCredentials(options: {
 	const credentials =
 		store && stage ? await loadSecretsForApp(store, stage) : {};
 
-	// Always inject PORT into credentials so apps can read it
-	credentials.PORT = String(resolvedPort);
-	// Expo reads its Metro port from here when `expo start` is given none, so
-	// a mobile app runs where the workspace placed it — and where the `exp://`
-	// origins its auth server trusts say it is.
-	if (appInfo?.app.type === 'mobile') {
-		credentials.RCT_METRO_PORT = String(resolvedPort);
-	}
+	// The launcher supplies the process's port independently of stage values.
+	const portEnvironment = {
+		PORT: String(resolvedPort),
+		...(appInfo?.app.type === 'mobile'
+			? { RCT_METRO_PORT: String(resolvedPort) }
+			: {}),
+	};
+	Object.assign(credentials, portEnvironment);
 
 	const declaredKeys: string[] = [];
 	let reconciled: ReconcileResult | undefined;
@@ -446,7 +446,7 @@ export async function prepareEntryCredentials(options: {
 				result.env,
 			);
 			for (const key of Object.keys(credentials)) delete credentials[key];
-			Object.assign(credentials, own);
+			Object.assign(credentials, own, portEnvironment);
 		} else {
 			Object.assign(credentials, reconciled.env);
 		}
