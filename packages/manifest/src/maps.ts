@@ -92,7 +92,7 @@ export function mapsCredentialValue(
 	maps: string,
 	role: MapsRole,
 	caller: string,
-	stored: Readonly<Record<string, string>>,
+	stored: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
 	return (
 		stored[mapsKeyOf(maps, role, caller)] ??

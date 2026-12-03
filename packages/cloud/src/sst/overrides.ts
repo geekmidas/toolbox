@@ -23,6 +23,7 @@ import type { EncryptionProps } from './aws/Encryption';
 import type { ExternalApiProps } from './aws/ExternalApi';
 import type { FileServerProps } from './aws/FileServer';
 import type { InboxProps } from './aws/Inbox';
+import type { NextSiteProps } from './aws/NextSite';
 import type { ObjectStorageProps } from './aws/ObjectStorage';
 import type { QueueProps } from './aws/Queue';
 import type { SecretProps } from './aws/Secret';
@@ -33,6 +34,8 @@ import type { TopicProps } from './aws/Topic';
 export interface ManifestBackends {
 	cache?: 'upstash' | 'elasticache' | 'db';
 	email?: 'resend' | 'ses' | 'smtp';
+	/** Stage values supplied by provisioning outside SST, keyed by their stored names. */
+	stageEnvironment?: Readonly<Record<string, string | undefined>>;
 	/**
 	 * The labels no tenant of a wildcard site may take: every app's own and
 	 * the workspace's `protectedSubdomains`, as `gkm build` derived them.
@@ -77,12 +80,23 @@ export type OverrideFor<D, B extends ManifestBackends = {}> = D extends {
 		: K extends 'file-server'
 			? Partial<Omit<FileServerProps, 'origin'>>
 			: K extends 'site'
-				? Partial<
-						Omit<
-							StaticSiteProps,
-							'path' | 'variant' | 'environment' | 'tenants'
+				? D extends { variant: 'next' }
+					? Partial<
+							Omit<
+								NextSiteProps,
+								| 'path'
+								| 'environment'
+								| 'runtimeEnvironment'
+								| 'runtimeLink'
+								| 'tenants'
+							>
 						>
-					>
+					: Partial<
+							Omit<
+								StaticSiteProps,
+								'path' | 'variant' | 'environment' | 'tenants'
+							>
+						>
 				: K extends 'queue'
 					? Partial<Omit<QueueProps, 'fifo'>>
 					: K extends 'topic'

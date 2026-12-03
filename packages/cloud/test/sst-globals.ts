@@ -209,6 +209,7 @@ Object.assign(globalThis, {
 			Dynamo: StubDynamo,
 			CronV2: StubComponent,
 			StaticSite: StubComponent,
+			Nextjs: StubComponent,
 			Router: StubRouter,
 			Postgres: StubPostgres,
 			/** A grant, recorded as given, so a link's IAM is assertable. */
