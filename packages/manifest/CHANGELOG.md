@@ -1,5 +1,18 @@
 # @geekmidas/manifest
 
+## 10.0.0-alpha.214
+
+### Patch Changes
+
+- [#611](https://github.com/geekmidas/toolbox/pull/611) [`5909738`](https://github.com/geekmidas/toolbox/commit/5909738c5a13efe69f6a052bf5be91c724e502b5) Thanks [@geekmidas](https://github.com/geekmidas)! - Return environment read metadata as an `Environment` record from handler
+  `getEnvironment()` and CLI app sniffing. Generated handler metadata uses the same
+  record. Check each entry's `required` field to identify optional reads. The
+  `markOptional` and `--mark-optional` options were removed.
+
+  For handwritten SST configuration, use an `Environment` record when a read is optional. An array of names represents required reads.
+
+  Custom implementations of the structural `Construct` interface now implement `environment(reader)`. Return the environment values the requesting side receives, or an empty record when it receives none.
+
 ## 10.0.0-alpha.213
 
 ## 10.0.0-alpha.212

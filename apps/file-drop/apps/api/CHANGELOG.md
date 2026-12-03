@@ -1,5 +1,12 @@
 # @file-drop/api
 
+## 0.0.1-alpha.54
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/services@10.0.0-alpha.214
+
 ## 0.0.1-alpha.53
 
 ### Patch Changes

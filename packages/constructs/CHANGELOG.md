@@ -1,5 +1,36 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.214
+
+### Patch Changes
+
+- [#611](https://github.com/geekmidas/toolbox/pull/611) [`5909738`](https://github.com/geekmidas/toolbox/commit/5909738c5a13efe69f6a052bf5be91c724e502b5) Thanks [@geekmidas](https://github.com/geekmidas)! - Return environment read metadata as an `Environment` record from handler
+  `getEnvironment()` and CLI app sniffing. Generated handler metadata uses the same
+  record. Check each entry's `required` field to identify optional reads. The
+  `markOptional` and `--mark-optional` options were removed.
+
+  For handwritten SST configuration, use an `Environment` record when a read is optional. An array of names represents required reads.
+
+  Custom implementations of the structural `Construct` interface now implement `environment(reader)`. Return the environment values the requesting side receives, or an empty record when it receives none.
+
+- Updated dependencies [[`5909738`](https://github.com/geekmidas/toolbox/commit/5909738c5a13efe69f6a052bf5be91c724e502b5)]:
+  - @geekmidas/envkit@10.0.0-alpha.214
+  - @geekmidas/manifest@10.0.0-alpha.214
+  - @geekmidas/audit@10.0.0-alpha.214
+  - @geekmidas/auth@10.0.0-alpha.214
+  - @geekmidas/cache@10.0.0-alpha.214
+  - @geekmidas/db@10.0.0-alpha.214
+  - @geekmidas/emailkit@10.0.0-alpha.214
+  - @geekmidas/errors@10.0.0-alpha.214
+  - @geekmidas/events@10.0.0-alpha.214
+  - @geekmidas/logger@10.0.0-alpha.214
+  - @geekmidas/rate-limit@10.0.0-alpha.214
+  - @geekmidas/schema@10.0.0-alpha.214
+  - @geekmidas/services@10.0.0-alpha.214
+  - @geekmidas/storage@10.0.0-alpha.214
+  - @geekmidas/telescope@10.0.0-alpha.214
+  - @geekmidas/testkit@10.0.0-alpha.214
+
 ## 10.0.0-alpha.213
 
 ### Patch Changes
