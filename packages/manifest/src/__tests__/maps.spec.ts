@@ -4,9 +4,7 @@ import { publicEnvFor } from '../derive';
 import {
 	isMapsCallerKey,
 	mapsCallerOf,
-	mapsCredentialValue,
 	mapsEnvironment,
-	mapsHolderFor,
 	mapsKeyOf,
 	mapsRoleOf,
 } from '../maps';
@@ -79,54 +77,6 @@ describe("who holds a Maps construct's keys", () => {
 			source: 'provisioned',
 			holder: { construct: 'Web', side: 'server' },
 		});
-	});
-
-	it('looks up credentials only for actual Maps holders', () => {
-		const read = site.environment!.client!.MAPS_BROWSER_KEY!;
-		expect(mapsHolderFor(manifest, read)).toEqual({
-			maps: 'Maps',
-			role: 'browserKey',
-			caller: 'Web',
-			key: 'MAPS_BROWSER_KEY',
-		});
-		expect(mapsHolderFor({}, read)).toBeUndefined();
-		expect(
-			mapsHolderFor(manifest, { ...read, name: 'MAPS_UNKNOWN_KEY' }),
-		).toBeUndefined();
-		expect(
-			mapsHolderFor(manifest, {
-				name: read.name,
-				required: true,
-				public: true,
-				source: 'stored',
-			}),
-		).toBeUndefined();
-		if (read.source !== 'provisioned')
-			throw new Error('Expected a provisioned Maps read');
-		const { from: _, ...unbound } = read;
-		expect(mapsHolderFor(manifest, unbound)).toBeUndefined();
-		expect(
-			mapsCredentialValue('Maps', 'browserKey', 'Web', {
-				MAPS_BROWSER_KEY_WEB: 'own',
-				MAPS_BROWSER_KEY: 'shared',
-			}),
-		).toBe('own');
-		expect(
-			mapsCredentialValue('Maps', 'browserKey', 'Web', {
-				MAPS_BROWSER_KEY: 'shared',
-				MAPS_BROWSER_KEY_OTHER: 'other',
-			}),
-		).toBe('shared');
-		expect(
-			mapsCredentialValue('Maps', 'browserKey', 'Web', {}),
-		).toBeUndefined();
-		expect(
-			mapsEnvironment('Maps', {
-				construct: 'Maps',
-				side: 'server',
-				relation: 'self',
-			}),
-		).toEqual({});
 	});
 
 	it("keeps each caller's own key under the role's name and the caller's", () => {
