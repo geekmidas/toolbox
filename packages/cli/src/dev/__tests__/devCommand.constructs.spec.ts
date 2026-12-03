@@ -25,6 +25,7 @@ import {
 } from 'vitest';
 import { TEST_DATABASE_CONFIG } from '../../../../testkit/test/globalSetup';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
+import { discover } from '../../reconcile/discover';
 import type { DiscoveryResponse } from '../discovery';
 import { auth } from './__fixtures__/constructs-app/constructs/auth';
 
@@ -48,15 +49,22 @@ vi.mock('../../reconcile/workspace.js', async (importOriginal) => {
 		await importOriginal<typeof import('../../reconcile/workspace.js')>();
 	return {
 		...actual,
-		reconcileWorkspace: vi.fn(async () => ({
-			changed: false,
-			plan: { containers: [], resources: [] },
-			services: [],
-			env: fakes.env,
-			// No declarations to scope by: the app is handed every key.
-			manifest: {},
-			background: {},
-		})),
+		reconcileWorkspace: vi.fn(async (workspace) => {
+			const background: Record<string, string[]> = {};
+			const manifest = await discover({
+				patterns: actual.constructGlobs(workspace),
+				cwd: workspace.root,
+				background,
+			});
+			return {
+				changed: false,
+				plan: { containers: [], resources: [] },
+				services: [],
+				env: fakes.env,
+				manifest,
+				background,
+			};
+		}),
 	};
 });
 

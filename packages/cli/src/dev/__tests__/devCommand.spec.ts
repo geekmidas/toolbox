@@ -652,7 +652,7 @@ ${apps}
 	}
 
 	describe('run from inside a workspace app', () => {
-		it('runs an app that names its own entry, with the stage secrets', async () => {
+		it('runs an app that names its own entry', async () => {
 			const auth = workspaceWithApp(
 				`    auth: { type: 'backend', path: 'apps/auth', port: 3320, entry: './src/main.ts' },`,
 				'auth',
@@ -674,7 +674,7 @@ ${apps}
 			const said = output(log);
 			expect(said).toContain('Using entry point: ./src/main.ts');
 			expect(said).toContain('App: auth (port 3320)');
-			expect(said).toMatch(/Loaded \d+ secret\(s\) \+ PORT/);
+			expect(said).toContain('Loading secrets from stage: dev');
 
 			// A clean exit and a SIGTERM are not errors; a restart debounces.
 			fakes.spawned[0]!.emit('exit', 143);
@@ -688,7 +688,7 @@ ${apps}
 			expect(exit).toHaveBeenCalledTimes(1);
 		});
 
-		it('serves an app on its workspace port, with its secrets written for it', async () => {
+		it('serves an app on its workspace port with only declared environment keys', async () => {
 			const api = workspaceWithApp(
 				[
 					`    api: { type: 'backend', path: 'apps/api', port: 3321 },`,
@@ -708,7 +708,7 @@ ${apps}
 			const written = JSON.parse(
 				readFileSync(join(dir, '.gkm', 'dev-secrets-api.json'), 'utf-8'),
 			);
-			expect(written.STRIPE_KEY).toBe('sk_dev');
+			expect(written).not.toHaveProperty('STRIPE_KEY');
 			expect(fakes.spawned[0]!.options.env?.[LOCAL_CA_KEY]).toBe(caPath);
 			expect(output(log)).toMatch(
 				/api ready in [\d.]+s {2}http:\/\/localhost:3321/,
@@ -771,7 +771,7 @@ ${apps}
 			await until(() => fakes.spawned.length === 1);
 
 			expect(fakes.spawned[0]!.command).toBe('pnpm');
-			expect(fakes.spawned[0]!.options.env?.SHARED).toBe('yes');
+			expect(fakes.spawned[0]!.options.env).not.toHaveProperty('SHARED');
 			fakes.spawned[0]!.emit('exit', 0);
 			await running;
 		});

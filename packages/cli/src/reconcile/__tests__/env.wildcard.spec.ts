@@ -1,5 +1,5 @@
 import type { ConstructManifest } from '@geekmidas/manifest';
-import { provisionOrder } from '@geekmidas/manifest';
+import { environmentReads, provisionOrder } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { toCaddyfile } from '../caddyfile';
 import { portKeys, primaryPortKey } from '../containers';
@@ -33,6 +33,13 @@ const manifest = {
 		id: 'App',
 		variant: 'next',
 		subdomain: '*',
+		environment: {
+			client: environmentReads(
+				['APP_DOMAIN', 'APP_PROTECTED_SUBDOMAINS'],
+				[],
+				true,
+			),
+		},
 		hosts: { surface: 'Api', path: '/tenants/hosts' },
 		app: { path: 'apps/app' },
 		dependencies: [{ target: 'Api', kind: 'rest-api' }],

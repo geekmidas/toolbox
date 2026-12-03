@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Construct } from '@geekmidas/constructs';
+import { environmentReads } from '@geekmidas/manifest';
 import { itWithDir } from '@geekmidas/testkit/os';
 import { beforeEach, describe, expect, vi } from 'vitest';
 import type { StageSecrets } from '../../secrets/types';
@@ -15,7 +16,7 @@ vi.mock('node:child_process', () => ({
 // Mock construct that returns specific environment variables
 function createMockConstruct(envVars: string[]): Construct {
 	return {
-		getEnvironment: vi.fn().mockResolvedValue(envVars),
+		getEnvironment: vi.fn().mockResolvedValue(environmentReads(envVars)),
 	} as unknown as Construct;
 }
 

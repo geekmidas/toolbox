@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { ConstructManifest } from '@geekmidas/manifest';
-import { provisionOrder } from '@geekmidas/manifest';
+import { environmentReads, provisionOrder } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { workspaceStageKeys } from '../../secrets/stageKeys';
 import { envFor } from '../env';
@@ -155,6 +155,7 @@ describe('a credential, on a deployed stage', () => {
 				Api: {
 					kind: 'rest-api',
 					id: 'Api',
+					environment: { server: environmentReads(['PAYMENTS_CREDENTIALS']) },
 					endpoints: [
 						{
 							id: 'ApiPOST/charges',
