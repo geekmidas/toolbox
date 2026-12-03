@@ -2,7 +2,7 @@ import type { ConstructManifest } from '@geekmidas/manifest';
 import { environmentReads, provisionOrder } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { portKeys } from '../containers';
-import { envFor } from '../env';
+import { envFor, stageEnv } from '../env';
 import { planFor } from '../plan';
 import { TEST_CREDENTIALS } from './__helpers__/credentials';
 
@@ -564,5 +564,34 @@ describe('the broker a worker schedules through', () => {
 		expect(
 			workerEnv({ Jobs }).EVENT_PUBLISHER_CONNECTION_STRING,
 		).toBeUndefined();
+	});
+});
+
+describe('stage environment precedence', () => {
+	it('keeps live local addresses and explicit deployed overrides', () => {
+		const stored = {
+			DATABASE_URL: 'postgres://stale',
+			NEXT_PUBLIC_STAGE: 'preview',
+		};
+		const resolved = {
+			DATABASE_URL: 'postgres://live',
+			NEXT_PUBLIC_STAGE: 'development',
+			GKM_SERVER_IPV4: '192.0.2.10',
+		};
+		expect(stageEnv(stored, resolved)).toMatchObject({
+			DATABASE_URL: 'postgres://live',
+			NEXT_PUBLIC_STAGE: 'preview',
+		});
+		expect(
+			stageEnv(stored, resolved, {
+				explicit: {
+					DATABASE_URL: stored.DATABASE_URL,
+					GKM_SERVER_IPV4: '192.0.2.10',
+				},
+			}),
+		).toEqual({
+			DATABASE_URL: 'postgres://stale',
+			NEXT_PUBLIC_STAGE: 'preview',
+		});
 	});
 });

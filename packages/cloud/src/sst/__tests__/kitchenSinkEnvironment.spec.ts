@@ -2,7 +2,9 @@ import { resolve } from 'node:path';
 import { type ConstructManifest, StageValueMissing } from '@geekmidas/manifest';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { discover } from '../../../../cli/src/reconcile/discover';
+import { NextSite } from '../aws/NextSite';
 import { fromManifest } from '../fromManifest';
+import { ResourceType } from '../Linkable';
 
 describe('Kitchen Sink Next environment on SST', () => {
 	let manifest: ConstructManifest;
@@ -59,6 +61,45 @@ describe('Kitchen Sink Next environment on SST', () => {
 		} finally {
 			logger.mockRestore();
 		}
+	});
+
+	it.for([
+		'callback',
+		'object',
+	] as const)('preserves %s server transforms and appends only runtime links', (type) => {
+		const runtimeResource = { id: 'RuntimeResource' };
+		const configuredLink = { id: 'ConfiguredLink' };
+		const existing = { TRACE: 'enabled' };
+		const override: NonNullable<sst.aws.NextjsArgs['transform']>['server'] =
+			type === 'callback'
+				? (fn, opts) => {
+						fn.environment = existing;
+						fn.link = [configuredLink];
+						opts.protect = true;
+						return undefined;
+					}
+				: { environment: existing };
+		const site = new NextSite({} as never, 'Admin', {
+			environment: { NEXT_PUBLIC_MODE: 'preview' },
+			runtimeEnvironment: { TOKEN: 'server-token' },
+			runtimeLink: [runtimeResource],
+			transform: { server: override },
+		});
+		const { args } = site as unknown as { args: sst.aws.NextjsArgs };
+		expect(args.environment).toEqual({ NEXT_PUBLIC_MODE: 'preview' });
+		const fn: sst.aws.FunctionArgs = { handler: 'server.handler' };
+		const opts: Record<string, unknown> = {};
+		const transform = args.transform?.server;
+		if (typeof transform === 'function') transform(fn, opts, 'AdminServer');
+		expect(fn.environment).toEqual({ ...existing, TOKEN: 'server-token' });
+		expect(fn.link).toEqual(
+			type === 'callback'
+				? [configuredLink, runtimeResource]
+				: [runtimeResource],
+		);
+		expect(opts.protect).toBe(type === 'callback' ? true : undefined);
+		expect(site._type).toBe(ResourceType.StaticSite);
+		expect(site.getSSTLink().properties).toMatchObject(site.provides());
 	});
 
 	it('reports a required server credential missing before constructing the Next site', () => {
