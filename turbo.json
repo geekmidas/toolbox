@@ -16,7 +16,13 @@
 		"dev": {
 			"cache": false,
 			"persistent": true,
-			"passThroughEnv": ["GKM_FAKE"]
+			"passThroughEnv": [
+				"COMPOSE_PROJECT_NAME",
+				"GKM_DISCOVERY_QUIET",
+				"GKM_FAKE",
+				"GKM_HOME",
+				"GKM_WORKSPACE_FAKES"
+			]
 		}
 	}
 }

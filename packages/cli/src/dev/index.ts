@@ -53,6 +53,7 @@ import {
 	FAKE_ENV,
 	fakesApply,
 	reconcileWorkspace,
+	WORKSPACE_FAKES_ENV,
 } from '../reconcile/workspace.js';
 import { toEmbeddableSecrets } from '../secrets/storage.js';
 import { FileSecretsStore, secretsStoreFor } from '../secrets/store.js';
@@ -1271,7 +1272,7 @@ async function workspaceDevCommand(
 		// Inject config path so child processes can find the workspace config
 		...(configPath ? { GKM_CONFIG_PATH: configPath } : {}),
 		// Each app reconciles again, and must point at the same fakes.
-		...(faked ? { [FAKE_ENV]: '1' } : {}),
+		...(faked ? { [FAKE_ENV]: '1', [WORKSPACE_FAKES_ENV]: '1' } : {}),
 		// The connect URL was printed above; the apps need not repeat it.
 		[DISCOVERY_QUIET_ENV]: '1',
 	};
