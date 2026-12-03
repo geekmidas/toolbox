@@ -26,7 +26,7 @@ on:
         type: string
         default: build
       coverage:
-        description: Collect Vitest coverage in each workspace test shard
+        description: Collect workspace coverage, or merge coverage enabled by test:once
         type: boolean
         default: false
       build-outputs:
@@ -249,7 +249,7 @@ jobs:
           else
             if [[ "$COVERAGE" == true && "$SHARDS" -gt 1 ]]; then
               # Thresholds apply to the combined coverage of all shards.
-              args+=(--coverage --reporter=default --reporter=blob)
+              args+=(--reporter=default --reporter=blob)
               args+=(--coverage.thresholds.branches=0 --coverage.thresholds.functions=0)
               args+=(--coverage.thresholds.lines=0 --coverage.thresholds.statements=0)
               args+=("--outputFile.blob=$RUNNER_TEMP/vitest-blob-$SHARD.json")
