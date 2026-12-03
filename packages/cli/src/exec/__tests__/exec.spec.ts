@@ -137,12 +137,14 @@ describe('execCommand', () => {
 			[
 				process.execPath,
 				'-e',
-				"require('fs').writeFileSync('key.txt', process.env.STRIPE_KEY ?? '')",
+				"require('fs').writeFileSync('key.txt', JSON.stringify({ port: process.env.PORT, stripe: process.env.STRIPE_KEY }))",
 			],
 			{ cwd: api },
 		);
 
-		expect(readFileSync(join(api, 'key.txt'), 'utf-8')).toBe('');
+		expect(JSON.parse(readFileSync(join(api, 'key.txt'), 'utf-8'))).toEqual({
+			port: '3600',
+		});
 		const said = (console.log as unknown as MockInstance).mock.calls
 			.flat()
 			.join('\n');
