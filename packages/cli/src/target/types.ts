@@ -14,6 +14,7 @@ import type { DeployEvent } from '../deploy/events';
 import type { DeployIdentity } from '../deploy/identity';
 import type { StateStore } from '../deploy/StateStore';
 import type { DeployResult } from '../deploy/types';
+import type { ImageScanOptions } from '../docker/imageScan';
 import type { BoundSubscriber } from '../reconcile/discover';
 import type { StageSecrets } from '../secrets/types';
 import type { NormalizedWorkspace } from '../workspace/types';
@@ -139,7 +140,8 @@ export type TargetEvent = Exclude<
 >;
 
 /** Everything a phase is handed. The same object for every phase of a run. */
-export interface DeployPhaseContext<Options = undefined> {
+export interface DeployPhaseContext<Options = undefined>
+	extends ImageScanOptions {
 	/** The name the target was resolved by — `deploy.default`, `--target`. */
 	readonly target: string;
 	/**
@@ -217,8 +219,6 @@ export interface DeployPhaseContext<Options = undefined> {
 	 * proxy in front of it, or records written by another step.
 	 */
 	readonly skipDns?: boolean;
-	/** Skip scanning newly built Docker images. */
-	readonly skipImageScan?: boolean;
 	/** Where every credential comes from. Nothing prompts. */
 	readonly credentials: CredentialProvider;
 	/**

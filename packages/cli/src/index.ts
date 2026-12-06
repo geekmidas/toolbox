@@ -28,6 +28,11 @@ import {
 	stateUnlockCommand,
 } from './deploy/state-commands';
 import { devCommand, execCommand } from './dev/index';
+import {
+	IMAGE_SCAN_SEVERITIES,
+	type ImageScanOptions,
+	imageScanOptions,
+} from './docker/imageScan';
 import { type DockerOptions, dockerCommand } from './docker/index';
 import { type InitOptions, initCommand } from './init/index';
 import { openapiCommand, parseTelemetryFlag } from './openapi';
@@ -47,6 +52,23 @@ import { isCacheBackend } from './types';
 import { type UpgradeOptions, upgradeCommand } from './upgrade/index';
 
 const program = new Command();
+
+function imageBuildCommand(name: string): Command {
+	return program
+		.command(name)
+		.option('--skip-image-scan', 'Skip vulnerability scans for built images')
+		.option('--skip-scan-error', 'Warn and continue if the image scan fails')
+		.option(
+			'--notify-image-scan',
+			'Warn and continue when vulnerabilities are found',
+		)
+		.addOption(
+			new Option(
+				'--image-scan-severity <severity>',
+				'Minimum vulnerability severity (default: high)',
+			).choices(IMAGE_SCAN_SEVERITIES),
+		);
+}
 
 function requireStage(command: Command): void {
 	if (command.opts().stage === undefined) {
@@ -630,11 +652,9 @@ program
 		}
 	});
 
-program
-	.command('docker')
+imageBuildCommand('docker')
 	.description('Generate Docker deployment files')
 	.option('--build', 'Build Docker image after generating files')
-	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option('--push', 'Push image to registry after building')
 	.option('--tag <tag>', 'Image tag', 'latest')
 	.option('--registry <registry>', 'Container registry URL')
@@ -650,8 +670,7 @@ program
 		}
 	});
 
-program
-	.command('compose')
+imageBuildCommand('compose')
 	.description(
 		"Run the workspace's APIs and sites for a stage as one Docker Compose stack behind Caddy",
 	)
@@ -661,7 +680,6 @@ program
 		'Run the images CI pushed at this tag (sites: <tag>-<stage>); nothing is built',
 	)
 	.option('--build', 'Build images from this checkout, tagged with the commit')
-	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option('--pull', 'Pull images (at --tag, or latest) rather than build them')
 	.option(
 		'--push',
@@ -713,40 +731,30 @@ program
 		}
 	});
 
-program
-	.command('prepack')
+imageBuildCommand('prepack')
 	.description('Generate Docker files for production deployment')
 	.option('--build', 'Build Docker image after generating files')
-	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option('--push', 'Push image to registry after building')
 	.option('--tag <tag>', 'Image tag', 'latest')
 	.option('--registry <registry>', 'Container registry URL')
-	.action(
-		async (options: {
-			build?: boolean;
-			skipImageScan?: boolean;
-			push?: boolean;
-			tag?: string;
-			registry?: string;
-		}) => {
-			try {
-				const globalOptions = program.opts();
-				if (globalOptions.cwd) {
-					process.chdir(globalOptions.cwd);
-				}
-
-				await dockerCommand({
-					build: options.build,
-					skipImageScan: options.skipImageScan,
-					push: options.push,
-					tag: options.tag,
-					registry: options.registry,
-				});
-			} catch (error) {
-				exitWithError(error);
+	.action(async (options: DockerOptions) => {
+		try {
+			const globalOptions = program.opts();
+			if (globalOptions.cwd) {
+				process.chdir(globalOptions.cwd);
 			}
-		},
-	);
+
+			await dockerCommand({
+				build: options.build,
+				...imageScanOptions(options),
+				push: options.push,
+				tag: options.tag,
+				registry: options.registry,
+			});
+		} catch (error) {
+			exitWithError(error);
+		}
+	});
 
 // Secrets management commands
 program
@@ -1070,8 +1078,7 @@ program
 
 // Deploy command — the terminal around `deploy()`: it prompts, prints and
 // sets the exit code; the deploy itself does none of the three.
-program
-	.command('deploy')
+imageBuildCommand('deploy')
 	.description('Deploy a stage through its target')
 	.option(
 		'--target <name>',
@@ -1085,7 +1092,6 @@ program
 	)
 	.option('--skip-push', 'Skip pushing image to registry')
 	.option('--skip-build', 'Skip build step (use existing build)')
-	.option('--skip-image-scan', 'Skip vulnerability scans for built images')
 	.option(
 		'--json',
 		'Write events as JSON lines instead of progress; never prompts',
@@ -1115,22 +1121,23 @@ program
 		'Deployed stage: delete a rotated-out key now instead of on the next deploy',
 	)
 	.action(
-		async (options: {
-			target?: string;
-			provider?: string;
-			stage: string;
-			tag?: string;
-			json?: boolean;
-			dryRun?: boolean;
-			atomic?: boolean;
-			allowDevServices?: boolean;
-			skipDns?: boolean;
-			skipImageScan?: boolean;
-			rotateKeys?: boolean;
-			retireOldKeys?: boolean;
-			profile?: string;
-			project?: string;
-		}) => {
+		async (
+			options: ImageScanOptions & {
+				target?: string;
+				provider?: string;
+				stage: string;
+				tag?: string;
+				json?: boolean;
+				dryRun?: boolean;
+				atomic?: boolean;
+				allowDevServices?: boolean;
+				skipDns?: boolean;
+				rotateKeys?: boolean;
+				retireOldKeys?: boolean;
+				profile?: string;
+				project?: string;
+			},
+		) => {
 			const { deployCli } = await import('./deploy/cli');
 			const globalOptions = program.opts();
 			// Passed down, not `process.chdir`ed into: the deploy is told which
@@ -1146,7 +1153,7 @@ program
 				...(options.atomic ? { atomic: true } : {}),
 				...(options.allowDevServices ? { allowDevServices: true } : {}),
 				...(options.skipDns ? { skipDns: true } : {}),
-				...(options.skipImageScan ? { skipImageScan: true } : {}),
+				...imageScanOptions(options),
 				...(options.rotateKeys ? { rotateKeys: true } : {}),
 				...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 				...(options.profile ? { profile: options.profile } : {}),

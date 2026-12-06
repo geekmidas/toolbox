@@ -167,6 +167,7 @@ jobs:
       DEPLOY_SSH_KEY: \${{ secrets.DEPLOY_SSH_KEY }}
       DOKPLOY_API_TOKEN: \${{ secrets.DOKPLOY_API_TOKEN }}
       EXPO_TOKEN: \${{ secrets.EXPO_TOKEN }}
+      GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL: \${{ secrets.GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL }}
       GKM_SECRETS_KEY: \${{ secrets.GKM_SECRETS_KEY }}
       GODADDY_API_TOKEN: \${{ secrets.GODADDY_API_TOKEN }}
       HOSTINGER_API_TOKEN: \${{ secrets.HOSTINGER_API_TOKEN }}

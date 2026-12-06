@@ -16,6 +16,7 @@ import {
 	loadWorkspaceConfig,
 	withLoadedConfig,
 } from '../config';
+import { type ImageScanOptions, imageScanOptions } from '../docker/imageScan';
 import { gkmHome } from '../home';
 import { type OutputLevel, withOutput } from '../output';
 import { LocalSandbox } from '../sandbox/local';
@@ -40,7 +41,7 @@ export interface DeployLogger {
 	error?(message: string): void;
 }
 
-export interface DeployInput {
+export interface DeployInput extends ImageScanOptions {
 	/**
 	 * The project to deploy: the directory holding `gkm.config.ts`, or any
 	 * directory inside it. Never assumed to be `process.cwd()`.
@@ -116,8 +117,6 @@ export interface DeployInput {
 	 * CDN or proxy in front of the server, or records written by another step.
 	 */
 	skipDns?: boolean;
-	/** Skip scanning newly built Docker images. */
-	skipImageScan?: boolean;
 	/** Each provider issues its runtime keys a successor. */
 	rotateKeys?: boolean;
 	/** Delete a rotated-out key now, not after the next deploy. */
@@ -302,7 +301,7 @@ export function deploy(input: DeployInput): DeployRun {
 									? { allowDevServices: input.allowDevServices }
 									: {}),
 								...(input.skipDns ? { skipDns: true } : {}),
-								...(input.skipImageScan ? { skipImageScan: true } : {}),
+								...imageScanOptions(input),
 								...(input.rotateKeys ? { rotateKeys: true } : {}),
 								...(input.retireOldKeys ? { retireOldKeys: true } : {}),
 								...(input.project ? { project: input.project } : {}),

@@ -22,6 +22,14 @@ on:
       skip-image-scan:
         type: boolean
         default: false
+      skip-scan-error:
+        type: boolean
+        default: false
+      notify-image-scan:
+        type: boolean
+        default: false
+      image-scan-severity:
+        type: string
       skip-cache:
         type: boolean
         default: false
@@ -40,6 +48,8 @@ on:
       GODADDY_API_TOKEN:
         required: false
       HOSTINGER_API_TOKEN:
+        required: false
+      GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL:
         required: false
       REGISTRY_PASSWORD:
         required: false
@@ -200,12 +210,19 @@ jobs:
         run: |
           check=()
           if [[ "$SKIP_SCAN" == true ]]; then check+=(--skip-image-scan); fi
+          if [[ "$SKIP_SCAN_ERROR" == true ]]; then check+=(--skip-scan-error); fi
+          if [[ "$NOTIFY_SCAN" == true ]]; then check+=(--notify-image-scan); fi
+          if [[ -n "$SCAN_SEVERITY" ]]; then check+=(--image-scan-severity "$SCAN_SEVERITY"); fi
           if [ "$PROTECTED" = false ]; then check+=(--check); fi
           project-run gkm compose --stage "$STAGE" --build "${check[@]}" --push --tag "$SHA" --digests-file digests.json
         env:
           STAGE: ${{ matrix.stage }}
           SHA: ${{ needs.stages.outputs.commit }}
           SKIP_SCAN: ${{ inputs.skip-image-scan }}
+          SKIP_SCAN_ERROR: ${{ inputs.skip-scan-error }}
+          NOTIFY_SCAN: ${{ inputs.notify-image-scan }}
+          SCAN_SEVERITY: ${{ inputs.image-scan-severity }}
+          GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL: ${{ secrets.GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL }}
           PROTECTED: ${{ contains(fromJSON(needs.stages.outputs.protected), matrix.stage) }}
           GODADDY_API_TOKEN: ${{ secrets.GODADDY_API_TOKEN }}
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
@@ -375,9 +392,18 @@ jobs:
         shell: bash
         run: |
           args=(--stage "$STAGE" --tag "$SHA")
+          if [[ "$SKIP_SCAN" == true ]]; then args+=(--skip-image-scan); fi
+          if [[ "$SKIP_SCAN_ERROR" == true ]]; then args+=(--skip-scan-error); fi
+          if [[ "$NOTIFY_SCAN" == true ]]; then args+=(--notify-image-scan); fi
+          if [[ -n "$SCAN_SEVERITY" ]]; then args+=(--image-scan-severity "$SCAN_SEVERITY"); fi
           if [ -f digests.json ]; then args+=(--digests-file digests.json); fi
           project-run gkm compose "${args[@]}"
         env:
+          SKIP_SCAN: ${{ inputs.skip-image-scan }}
+          SKIP_SCAN_ERROR: ${{ inputs.skip-scan-error }}
+          NOTIFY_SCAN: ${{ inputs.notify-image-scan }}
+          SCAN_SEVERITY: ${{ inputs.image-scan-severity }}
+          GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL: ${{ secrets.GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL }}
           STAGE: ${{ matrix.stage }}
           SHA: ${{ needs.stages.outputs.commit }}
           GODADDY_API_TOKEN: ${{ secrets.GODADDY_API_TOKEN }}
@@ -479,9 +505,16 @@ jobs:
         run: |
           args=(--stage "$STAGE" --target "$TARGET")
           if [[ "$SKIP_SCAN" == true ]]; then args+=(--skip-image-scan); fi
+          if [[ "$SKIP_SCAN_ERROR" == true ]]; then args+=(--skip-scan-error); fi
+          if [[ "$NOTIFY_SCAN" == true ]]; then args+=(--notify-image-scan); fi
+          if [[ -n "$SCAN_SEVERITY" ]]; then args+=(--image-scan-severity "$SCAN_SEVERITY"); fi
           project-run gkm deploy "${args[@]}"
         env:
           SKIP_SCAN: ${{ inputs.skip-image-scan }}
+          SKIP_SCAN_ERROR: ${{ inputs.skip-scan-error }}
+          NOTIFY_SCAN: ${{ inputs.notify-image-scan }}
+          SCAN_SEVERITY: ${{ inputs.image-scan-severity }}
+          GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL: ${{ secrets.GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL }}
           TARGET: ${{ needs.stages.outputs.target }}
           STAGE: ${{ matrix.stage }}
           DOKPLOY_API_TOKEN: ${{ secrets.DOKPLOY_API_TOKEN }}

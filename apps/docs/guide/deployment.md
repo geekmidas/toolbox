@@ -1366,7 +1366,14 @@ when there are multiple lockfiles. The default runner is `ubuntu-latest` and its
 Docker builds use the GitHub Actions BuildKit cache. Set `runner` to your
 Blacksmith runner label to use its persistent builder. Set `skip-cache: true`
 for a run with fresh dependencies, image layers, and Trivy data. Set
-`skip-image-scan: true` to pass the CLI's Trivy opt-out.
+`skip-image-scan: true` to pass the CLI's Trivy opt-out. To keep scanning
+while allowing a deploy with findings, set `notify-image-scan: true` in
+the caller's `with` block. Set `skip-scan-error: true` to continue if the
+scanner itself fails. Set `image-scan-severity` to `low`, `medium`,
+`high` (the default), or `critical` to choose the minimum reported severity.
+To send findings to Slack in notify mode, add a Slack incoming webhook URL
+as the `GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL` repository secret and forward it
+under the caller's `secrets` block.
 
 The workflow uses the stage matrix from the project's installed CLI and checks
 out that same commit for the build and deploy jobs. For manually composed
