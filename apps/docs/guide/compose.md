@@ -2417,7 +2417,9 @@ whatever base the image has — and runs with `wal_level=replica`,
 `archive_mode=on`, `archive_command='wal-g wal-push %p'` and
 `archive_timeout=60`: a segment ships at least every minute, even when writes
 are quiet. WAL-G reads its key from its own env file, `postgres.env`, as the
-`backups` service does.
+`backups` service does. The build also upgrades the image's Alpine packages and
+swaps its `gosu` for Alpine's `su-exec`, so the image passes the deploy's
+vulnerability scan; the entrypoint still drops to `postgres` the same way.
 
 **Base backups run from the `backups` service.** Its image gets the same WAL-G,
 the data volume is mounted into it read-only, and it runs `wal-g backup-push`

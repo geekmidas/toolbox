@@ -274,11 +274,30 @@ describe("a stage with point-in-time recovery's stack", () => {
 
 		const dockerfile = s.backups?.pitr?.postgres.files.Dockerfile ?? '';
 		expect(dockerfile).toContain('FROM golang:1-alpine AS wal-g');
-		expect(dockerfile).toContain('--branch v3.0.9');
+		expect(dockerfile).toContain('--branch v3.0.10');
 		expect(dockerfile).toContain('-tags libsodium');
+		// Stamped with its release, not a v0.0.0 pseudo-version scanners
+		// match against advisories fixed in WAL-G 1.1.
+		expect(dockerfile).toContain('go build -buildvcs=false');
+		expect(dockerfile).toContain(
+			'-X github.com/wal-g/wal-g/cmd/pg.walgVersion=v3.0.10',
+		);
 		expect(dockerfile).toContain('FROM postgres:18-alpine');
 		expect(dockerfile).toContain(
 			'COPY --from=wal-g /wal-g /usr/local/bin/wal-g',
+		);
+	});
+
+	it('patches its Postgres image: upgraded packages, and su-exec where the entrypoint calls gosu', () => {
+		const dockerfile = stack().backups?.pitr?.postgres.files.Dockerfile ?? '';
+		const postgresStage = dockerfile.slice(
+			dockerfile.indexOf('FROM postgres:18-alpine'),
+		);
+		expect(postgresStage).toBe(
+			'FROM postgres:18-alpine\n' +
+				'RUN apk upgrade --no-cache && apk add --no-cache su-exec && rm -f /usr/local/bin/gosu\n' +
+				'RUN ln -s /sbin/su-exec /usr/local/bin/gosu\n' +
+				'COPY --from=wal-g /wal-g /usr/local/bin/wal-g\n',
 		);
 	});
 
