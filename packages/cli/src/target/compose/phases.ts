@@ -584,6 +584,7 @@ export async function validateCompose(
 		allowDevServices: ctx.allowDevServices,
 		ports: edgePorts(deps.env),
 		...(layout ? { layout } : {}),
+		...(check ? { startupCheck: true } : {}),
 		// A checked image is started, so it reads the stage's env files.
 		...(push && !check ? { buildOnly: true } : {}),
 		// A site pre-rendered against the stage fetches its data afresh on

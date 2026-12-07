@@ -48,6 +48,7 @@ import {
 	ProcessorOriginSecretMissing,
 	PushSubscriptionMissing,
 	type StackInput,
+	StageSecretMissing,
 	StageSeedMissing,
 } from '../stack';
 import { loadComposeApp, writeComposeApp } from './__helpers__/composeApp';
@@ -1762,7 +1763,12 @@ describe('a worker SNS pushes to', () => {
 				environment: {
 					server: {
 						...base.Jobs?.environment?.server,
-						...runtimeReads('ALERTS_PUBLISHER_CONNECTION_STRING'),
+						ALERTS_PUBLISHER_CONNECTION_STRING: {
+							name: 'ALERTS_PUBLISHER_CONNECTION_STRING',
+							public: false,
+							required: true,
+							source: 'derived',
+						},
 					},
 				},
 			},
@@ -1871,6 +1877,45 @@ describe('a worker SNS pushes to', () => {
 		).env!;
 
 		expect(JSON.parse(env.GKM_SNS_SUBSCRIPTIONS!)).toEqual(RECORDED.Jobs);
+	});
+
+	const withInbox = (): ConstructManifest => ({
+		...withTopic(),
+		Requests: {
+			id: 'Requests',
+			kind: 'inbox',
+			addresses: ['requests'],
+			topic: 'Alerts',
+		},
+	});
+
+	it('passes the inbox SNS connection to the startup check before subscriptions exist', () => {
+		const env = jobs(
+			deployed({
+				startupCheck: true,
+				pushSubscriptions: undefined,
+				manifest: withInbox(),
+			}),
+		).env;
+
+		expect(env).toMatchObject({
+			ALERTS_PUBLISHER_CONNECTION_STRING: SNS,
+			GKM_SNS_STARTUP_CHECK: '1',
+		});
+		expect(env).not.toHaveProperty('GKM_SNS_SUBSCRIPTIONS');
+	});
+
+	it('reports a missing provisioned inbox transport before starting the stack', () => {
+		const run = () =>
+			deployed({
+				startupCheck: true,
+				pushSubscriptions: undefined,
+				secrets: production(),
+				manifest: withInbox(),
+			});
+
+		expect(run).toThrow(StageSecretMissing);
+		expect(run).toThrow(/'jobs' reads ALERTS_PUBLISHER_CONNECTION_STRING/);
 	});
 
 	it('refuses a pushed subscriber the deploy recorded no subscription for', () => {

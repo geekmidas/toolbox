@@ -18,6 +18,7 @@ import {
 } from './Generator';
 import {
 	OBJECTS_ROUTE_PREFIX,
+	SNS_STARTUP_CHECK_KEY,
 	SNS_SUBSCRIPTIONS_KEY,
 	SUBSCRIBER_ROUTE_PREFIX,
 } from './subscriberRoute.js';
@@ -515,6 +516,10 @@ ${
           });
 
         if (!address.endpoint) {
+          if (process.env.${SNS_STARTUP_CHECK_KEY} === '1') {
+            logger.info({ subscriber: id }, 'SNS delivery starts after deployment registers the subscription');
+            continue;
+          }
           // SNS itself: the deploy subscribed this route and recorded the ARN.
           // Nothing is subscribed from here, so this server's credentials need
           // only sns:ConfirmSubscription on the topic.

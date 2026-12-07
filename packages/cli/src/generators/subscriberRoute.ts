@@ -21,6 +21,9 @@ export function subscriberRoute(exportName: string): string {
  */
 export const SNS_SUBSCRIPTIONS_KEY = 'GKM_SNS_SUBSCRIPTIONS';
 
+/** The temporary Compose startup check leaves real SNS delivery to deployment. */
+export const SNS_STARTUP_CHECK_KEY = 'GKM_SNS_STARTUP_CHECK';
+
 /**
  * Where a local object store posts a bucket's events, on the process that runs
  * the bucket's subscribers: named after the bucket. Never on a public host —

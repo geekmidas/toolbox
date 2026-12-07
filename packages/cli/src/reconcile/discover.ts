@@ -21,6 +21,7 @@ import { Function } from '@geekmidas/constructs/functions';
 import { Processor } from '@geekmidas/constructs/processors';
 import { Queue } from '@geekmidas/constructs/queue';
 import { Subscriber } from '@geekmidas/constructs/subscribers';
+import { Topic } from '@geekmidas/constructs/topic';
 import { WebSocketRoute } from '@geekmidas/constructs/websocket-api';
 import {
 	assertDerivations,
@@ -32,6 +33,7 @@ import {
 	dependenciesOf,
 	dependentsOf,
 	type Environment,
+	environmentReads,
 	fileServersOf,
 	frontendProvidersOf,
 	frontendReader,
@@ -451,7 +453,16 @@ export async function discover(
 
 				manifest[id] = { ...declaration, id };
 				sources[id] = source;
-				providers.set(id, exported.environment.bind(exported));
+				// An inbox declares its topic alongside itself. The topic
+				// answers for its own connection when a worker binds to it.
+				const topic = (exported as { topic?: unknown }).topic;
+				const environment =
+					declaration.kind === 'topic' &&
+					Topic.isTopic(topic) &&
+					topic.id === id
+						? topic.environment.bind(topic)
+						: exported.environment.bind(exported);
+				providers.set(id, environment);
 				if (out) out[id] = { file, exportName, construct: exported };
 			}
 		}
@@ -581,7 +592,16 @@ async function bindHandlerEnvironment(
 			(Queue.isQueue(construct) || Subscriber.isSubscriber(construct)) &&
 			construct.owner
 		) {
-			collect(canonicalId(construct.owner), await construct.getEnvironment());
+			const connectionKey = Queue.isQueue(construct)
+				? providedKeyFor(construct.id, 'queue', 'publisherConnectionString')
+				: subscriberConnectionKey(construct);
+			collect(
+				canonicalId(construct.owner),
+				mergeEnvironmentReads(
+					await construct.getEnvironment(),
+					environmentReads(connectionKey ? [connectionKey] : []),
+				),
+			);
 		}
 	}
 	for (const { processor } of processors) {

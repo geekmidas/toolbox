@@ -103,6 +103,7 @@ import { environmentOf } from '../environment/index.js';
 import { GkmError } from '../errors';
 import {
 	objectsRoute,
+	SNS_STARTUP_CHECK_KEY,
 	SNS_SUBSCRIPTIONS_KEY,
 	subscriberRoute,
 } from '../generators/subscriberRoute.js';
@@ -846,6 +847,8 @@ export interface StackInput {
 	 * refused: this stack is read, never run.
 	 */
 	recordingSubscriptions?: boolean;
+	/** This temporary stack checks startup before deployment registers SNS delivery. */
+	startupCheck?: boolean;
 	stage: string;
 	identity: DeployIdentity;
 	images: {
@@ -1215,6 +1218,20 @@ export function composeStack(input: StackInput): ComposeStack {
 				owners.set(providedKeyFor(resource.id, resource.kind, role), resource);
 			}
 		}
+	}
+
+	// An inbox's deployed transport is provisioned alongside the inbox, even
+	// when the stage's ordinary topics use the stack's broker.
+	for (const resource of plan.resources) {
+		if (local || !resource.inbox) continue;
+		owners.set(
+			providedKeyFor(
+				resource.inbox.topic,
+				'topic',
+				'publisherConnectionString',
+			),
+			resource,
+		);
 	}
 
 	const domain = workspace.domains?.[stage];
@@ -1810,7 +1827,8 @@ export function composeStack(input: StackInput): ComposeStack {
 				serviceName: worker.name,
 				...(telemetryValues ? { telemetry: telemetryValues } : {}),
 			}),
-			...(push && !input.recordingSubscriptions
+			...(push && input.startupCheck ? { [SNS_STARTUP_CHECK_KEY]: '1' } : {}),
+			...(push && !input.recordingSubscriptions && !input.startupCheck
 				? {
 						[SNS_SUBSCRIPTIONS_KEY]: recordedSubscriptions(
 							worker,
