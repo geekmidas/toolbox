@@ -34,6 +34,7 @@ import type {
 } from '../workspace/types.js';
 import { validateImageRef } from './imageRef';
 import {
+	type ImageScanOptions,
 	ImagesContainVulnerabilities,
 	ImageVulnerabilitiesFound,
 	scanImage,
@@ -111,11 +112,9 @@ export class PushNeedsRegistry extends GkmError {
 	}
 }
 
-export interface DockerOptions {
+export interface DockerOptions extends ImageScanOptions {
 	/** Build each app's image after generating files */
 	build?: boolean;
-	/** Skip scanning newly built images. */
-	skipImageScan?: boolean;
 	/** Push the images to the registry after building */
 	push?: boolean;
 	/** Image tag (default: 'latest') */
@@ -185,7 +184,7 @@ export async function dockerCommand(
 				await scanImage(
 					registryImageRef(app.imageName, options),
 					{ cwd: result.buildRoot },
-					options.skipImageScan,
+					options,
 				);
 			}
 		}
@@ -239,7 +238,7 @@ async function buildDockerImage(
 	} catch (error) {
 		throw new DockerBuildFailed(fullImageName, error);
 	}
-	await scanImage(fullImageName, { cwd: buildRoot }, options.skipImageScan);
+	await scanImage(fullImageName, { cwd: buildRoot }, options);
 }
 
 function registryImageRef(imageName: string, options: DockerOptions): string {

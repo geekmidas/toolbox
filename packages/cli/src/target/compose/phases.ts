@@ -164,6 +164,7 @@ import {
 } from '../../deploy/state.js';
 import type { DeployResult } from '../../deploy/types';
 import type { Route53DnsConfig } from '../../dns/providers';
+import { imageScanOptions } from '../../docker/imageScan';
 import { ensureDockerignore } from '../../docker/index.js';
 import { fromBuildRoot, imageLayout } from '../../docker/layout.js';
 import {
@@ -726,7 +727,7 @@ export async function validateCompose(
 			cwd: root,
 			...(server ? { host: dockerHost(server) } : {}),
 			output: ctx.childOutput,
-			...(ctx.skipImageScan ? { skipImageScan: true } : {}),
+			...imageScanOptions(ctx),
 			signal: ctx.signal,
 		},
 		secrets,

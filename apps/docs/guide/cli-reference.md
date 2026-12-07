@@ -776,6 +776,9 @@ Options:
   --tag <tag>            Image tag (default: latest)
   --registry <registry>  Container registry URL
   --skip-image-scan      Skip vulnerability scans and log the opt-out
+  --skip-scan-error      Warn and continue if the image scan fails
+  --notify-image-scan    Warn and continue when vulnerabilities are found
+  --image-scan-severity <severity>  Minimum severity to report (default: high)
 ```
 
 Every image is built inside Docker from a `turbo prune`d slice of the build
@@ -796,9 +799,18 @@ and verifies the pinned release on first use and caches it under `GKM_HOME`
 scanner needs access to its vulnerability database and temporary
 disk space for the exported image. The report identifies the image and lists
 each affected package, advisory ID, installed version, and fixed version when
-available. High or critical findings and scanner errors make the command exit
-with a nonzero status. Pass `--skip-image-scan` on the build command to bypass
-the scan and log the opt-out.
+available. Findings at or above `--image-scan-severity` block the build by
+default. Choose `low`, `medium`, `high` (the default), or `critical`.
+
+Pass `--notify-image-scan` to log findings and continue. To also send a summary
+to Slack, set `GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL` to a
+[Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
+The message identifies the image and threshold. The full Trivy report stays in
+the command log. Slack delivery errors produce a warning, and scanner errors
+block the build by default. Pass `--skip-scan-error` to warn and continue if
+the scan fails. Findings from completed scans still follow the configured
+severity and notify settings. Pass `--skip-image-scan` to bypass the scan
+entirely.
 
 Writes the Dockerfiles under `.gkm/docker/`, and `docker-compose.constructs.yml`
 at the project root: the containers the constructs imply, with each app behind

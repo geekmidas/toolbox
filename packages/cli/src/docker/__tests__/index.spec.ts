@@ -61,6 +61,8 @@ describe('gkm docker', () => {
 	afterEach(() => {
 		process.chdir(cwd);
 		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
 		rmSync(root, { recursive: true, force: true });
 	});
 
@@ -330,6 +332,109 @@ export default defineConfig({
 				['docker', 'image'],
 				['trivy', 'image'],
 			]);
+		});
+
+		it.each([
+			200, 500,
+		])('continues after Slack responds with %i', async (status) => {
+			project();
+			const webhook = 'https://hooks.slack.com/services/test/channel/token';
+			vi.stubEnv('GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL', webhook);
+			const fetch = vi.fn().mockResolvedValue(new Response(null, { status }));
+			vi.stubGlobal('fetch', fetch);
+			vi.mocked(run).mockImplementation(async (command, args) => {
+				if (command === 'trivy') {
+					expect(args).toContain('--severity=MEDIUM,HIGH,CRITICAL');
+					throw new CommandFailed(command, args, 42, null);
+				}
+			});
+
+			await dockerCommand({
+				build: true,
+				push: true,
+				registry: 'ghcr.io/acme',
+				notifyImageScan: true,
+				imageScanSeverity: 'medium',
+			});
+
+			expect(fetch).toHaveBeenCalledOnce();
+			const [[url, request]] = fetch.mock.calls;
+			expect(String(url)).toBe(webhook);
+			expect(JSON.parse(request.body).text).toContain('MEDIUM severity');
+			expect(commands().at(-1)).toEqual([
+				'docker',
+				'push',
+				'ghcr.io/acme/api:latest',
+			]);
+			if (status === 500) {
+				expect(console.warn).toHaveBeenCalledWith(
+					expect.stringContaining(
+						'Slack image scan notification failed (HTTP 500)',
+					),
+				);
+			}
+		});
+
+		it('keeps scanner errors blocking in notify mode', async () => {
+			project();
+			vi.mocked(run).mockImplementation(async (command, args) => {
+				if (command === 'trivy') {
+					throw new CommandFailed(command, args, 1, null);
+				}
+			});
+
+			await expect(
+				dockerCommand({
+					build: true,
+					push: true,
+					registry: 'ghcr.io/acme',
+					notifyImageScan: true,
+				}),
+			).rejects.toBeInstanceOf(ImageScanFailed);
+			expect(commands().at(-1)?.slice(0, 2)).toEqual(['trivy', 'image']);
+		});
+		it('warns and pushes when a scanner error is skipped', async () => {
+			project();
+			vi.mocked(run).mockImplementation(async (command, args) => {
+				if (command === 'trivy') {
+					throw new CommandFailed(command, args, 1, null);
+				}
+			});
+
+			await dockerCommand({
+				build: true,
+				push: true,
+				registry: 'ghcr.io/acme',
+				skipScanError: true,
+			});
+
+			expect(console.warn).toHaveBeenCalledWith(
+				expect.stringContaining('Continuing (--skip-scan-error)'),
+			);
+			expect(commands().at(-1)).toEqual([
+				'docker',
+				'push',
+				'ghcr.io/acme/api:latest',
+			]);
+		});
+
+		it('blocks findings when scanner errors are skipped', async () => {
+			project();
+			vi.mocked(run).mockImplementation(async (command, args) => {
+				if (command === 'trivy') {
+					throw new CommandFailed(command, args, 42, null);
+				}
+			});
+
+			await expect(
+				dockerCommand({
+					build: true,
+					push: true,
+					registry: 'ghcr.io/acme',
+					skipScanError: true,
+				}),
+			).rejects.toBeInstanceOf(ImageVulnerabilitiesFound);
+			expect(commands().at(-1)?.slice(0, 2)).toEqual(['trivy', 'image']);
 		});
 
 		it('logs the explicit opt-out and pushes without invoking Trivy', async () => {

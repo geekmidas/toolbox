@@ -9,12 +9,13 @@
 
 import { loadRawWorkspaceConfig } from '../config';
 import { formatError } from '../debug';
+import { type ImageScanOptions, imageScanOptions } from '../docker/imageScan';
 import { targetForProvider } from '../target/provider';
 import { storedCredentials } from './credentials';
 import { deploy } from './deploy';
 import { terminalCredentials } from './terminal';
 
-export interface DeployCliOptions {
+export interface DeployCliOptions extends ImageScanOptions {
 	/** The project directory: `--cwd`, else where the command was run. */
 	cwd: string;
 	/** `--target`: where to deploy. Defaults to `deploy.default`. */
@@ -36,8 +37,6 @@ export interface DeployCliOptions {
 	allowDevServices?: boolean;
 	/** `--skip-dns`. */
 	skipDns?: boolean;
-	/** Skip scanning newly built Docker images. */
-	skipImageScan?: boolean;
 	/** `--rotate-keys`. */
 	rotateKeys?: boolean;
 	/** `--retire-old-keys`. */
@@ -95,7 +94,7 @@ export async function deployCli(
 		...(options.atomic ? { atomic: true } : {}),
 		...(options.allowDevServices ? { allowDevServices: true } : {}),
 		...(options.skipDns ? { skipDns: true } : {}),
-		...(options.skipImageScan ? { skipImageScan: true } : {}),
+		...imageScanOptions(options),
 		...(options.rotateKeys ? { rotateKeys: true } : {}),
 		...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 		...(options.profile ? { profile: options.profile } : {}),

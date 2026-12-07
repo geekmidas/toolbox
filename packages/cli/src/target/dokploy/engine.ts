@@ -100,6 +100,10 @@ import {
 } from '../../deploy/state.js';
 import type { AppDeployResult, DeployResult } from '../../deploy/types';
 import { orchestrateDns, verifyDnsRecords } from '../../dns/index';
+import {
+	type ImageScanOptions,
+	imageScanOptions,
+} from '../../docker/imageScan';
 import { workerDockerfileOf } from '../../docker/index.js';
 import { PROCESSOR_PORT, WORKER_PORT } from '../../docker/templates.js';
 import { GkmError } from '../../errors';
@@ -216,8 +220,7 @@ export function deployUnits(
  * What the Dokploy engine is handed by its target: where its events go,
  * where it gets credentials, and whether it may change anything.
  */
-interface DokployContext {
-	skipImageScan?: boolean;
+interface DokployContext extends ImageScanOptions {
 	emit: (event: TargetEvent) => void;
 	credentials: CredentialProvider;
 	signal: AbortSignal;
@@ -415,7 +418,7 @@ export async function validateDokploy(
 		credentials: phase.credentials,
 		signal: phase.signal,
 		dryRun: phase.dryRun,
-		...(phase.skipImageScan ? { skipImageScan: true } : {}),
+		...imageScanOptions(phase),
 		...(phase.profile ? { profile: phase.profile } : {}),
 		...(phase.childOutput !== 'inherit'
 			? { stdio: CHILD_STDIO[phase.childOutput] }
@@ -2309,10 +2312,9 @@ function dockerRun(
 	workspace: NormalizedWorkspace,
 	app: NormalizedAppConfig | undefined,
 	ctx: DokployContext,
-): {
+): ImageScanOptions & {
 	cwd: string;
 	appPath?: string;
-	skipImageScan?: boolean;
 	signal?: AbortSignal;
 	stdio?: RunOptions['stdio'];
 } {
@@ -2322,7 +2324,7 @@ function dockerRun(
 		// same image.
 		cwd: workspace.root,
 		...(app ? { appPath: app.path } : {}),
-		...(ctx.skipImageScan ? { skipImageScan: true } : {}),
+		...imageScanOptions(ctx),
 		...(ctx.signal ? { signal: ctx.signal } : {}),
 		...(ctx.stdio ? { stdio: ctx.stdio } : {}),
 	};

@@ -12,13 +12,81 @@ export { TRIVY_VERSION } from './trivy';
 
 const FINDINGS_EXIT_CODE = 42;
 
+export const IMAGE_SCAN_SEVERITIES = [
+	'low',
+	'medium',
+	'high',
+	'critical',
+] as const;
+type ImageScanSeverity = (typeof IMAGE_SCAN_SEVERITIES)[number];
+
+export interface ImageScanOptions {
+	readonly skipImageScan?: boolean;
+	readonly skipScanError?: boolean;
+	readonly notifyImageScan?: boolean;
+	readonly imageScanSeverity?: ImageScanSeverity;
+}
+
+export function imageScanOptions(options: ImageScanOptions): ImageScanOptions {
+	const { skipImageScan, skipScanError, notifyImageScan, imageScanSeverity } =
+		options;
+	return {
+		...(skipImageScan ? { skipImageScan } : {}),
+		...(skipScanError ? { skipScanError } : {}),
+		...(notifyImageScan ? { notifyImageScan } : {}),
+		...(imageScanSeverity ? { imageScanSeverity } : {}),
+	};
+}
+
+async function notifySlack(
+	message: string,
+	signal?: AbortSignal,
+): Promise<void> {
+	const webhook = process.env.GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL;
+	if (!webhook) return;
+
+	try {
+		const url = new URL(webhook);
+		if (
+			!['https://hooks.slack.com', 'https://hooks.slack-gov.com'].includes(
+				url.origin,
+			) ||
+			!url.pathname.startsWith('/services/')
+		) {
+			output.warn(
+				'GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL must be a Slack incoming webhook URL.',
+			);
+			return;
+		}
+
+		const timeout = AbortSignal.timeout(5_000);
+		const response = await fetch(url, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ text: message, mrkdwn: false }),
+			redirect: 'error',
+			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+		});
+		await response.body?.cancel();
+		if (!response.ok) {
+			output.warn(
+				`Slack image scan notification failed (HTTP ${response.status}).`,
+			);
+		}
+	} catch {
+		// Fetch errors can include the secret webhook URL.
+		output.warn('Could not send the Slack image scan notification.');
+	}
+}
+
 export class ImageVulnerabilitiesFound extends GkmError {
 	constructor(
 		readonly imageRef: string,
+		readonly minimumSeverity: ImageScanSeverity,
 		cause: unknown,
 	) {
 		super(
-			`Docker image '${imageRef}' contains high or critical vulnerabilities. See the Trivy report for affected packages and available fixes.`,
+			`Docker image '${imageRef}' contains vulnerabilities at or above ${minimumSeverity.toUpperCase()} severity. See the Trivy report for affected packages and available fixes.`,
 			{ cause },
 		);
 		this.name = 'ImageVulnerabilitiesFound';
@@ -28,7 +96,7 @@ export class ImageVulnerabilitiesFound extends GkmError {
 export class ImagesContainVulnerabilities extends GkmError {
 	constructor(readonly findings: readonly ImageVulnerabilitiesFound[]) {
 		super(
-			`High or critical vulnerabilities found in ${findings.map(({ imageRef }) => imageRef).join(', ')}. See the Trivy reports for affected packages and available fixes.`,
+			`Vulnerabilities found in ${findings.map(({ imageRef }) => imageRef).join(', ')}. See the Trivy reports for affected packages and available fixes.`,
 		);
 		this.name = 'ImagesContainVulnerabilities';
 	}
@@ -51,10 +119,15 @@ export class ImageScanFailed extends GkmError {
 export async function scanImage(
 	imageRef: string,
 	options: RunOptions,
-	skip?: boolean,
+	{
+		skipImageScan,
+		skipScanError,
+		notifyImageScan,
+		imageScanSeverity = 'high',
+	}: ImageScanOptions,
 ): Promise<void> {
 	validateImageRef(imageRef);
-	if (skip) {
+	if (skipImageScan) {
 		output.warn(
 			`Skipping scan for Docker image '${imageRef}' (--skip-image-scan).`,
 		);
@@ -62,6 +135,11 @@ export async function scanImage(
 	}
 
 	const { cwd, signal, env, stdio } = options;
+	const severities = IMAGE_SCAN_SEVERITIES.slice(
+		IMAGE_SCAN_SEVERITIES.indexOf(imageScanSeverity),
+	)
+		.join(',')
+		.toUpperCase();
 	output.log(
 		`Scanning Docker image '${imageRef}' with Trivy ${TRIVY_VERSION}.`,
 	);
@@ -100,7 +178,7 @@ export async function scanImage(
 				`--input=${archive}`,
 				'--scanners=vuln',
 				'--pkg-types=os,library',
-				'--severity=HIGH,CRITICAL',
+				`--severity=${severities}`,
 				'--ignore-unfixed=false',
 				'--format=table',
 				`--exit-code=${FINDINGS_EXIT_CODE}`,
@@ -112,14 +190,23 @@ export async function scanImage(
 				error instanceof CommandFailed &&
 				error.exitCode === FINDINGS_EXIT_CODE
 			) {
-				throw new ImageVulnerabilitiesFound(imageRef, error);
+				throw new ImageVulnerabilitiesFound(imageRef, imageScanSeverity, error);
 			}
 			throw error;
 		});
 	} catch (error) {
-		if (signal?.aborted || error instanceof ImageVulnerabilitiesFound)
-			throw error;
-		throw new ImageScanFailed(imageRef, error);
+		if (signal?.aborted) throw error;
+		if (error instanceof ImageVulnerabilitiesFound) {
+			if (!notifyImageScan) throw error;
+			const message = `${error.message} Continuing (--notify-image-scan).`;
+			output.warn(message);
+			await notifySlack(message, signal);
+			signal?.throwIfAborted();
+			return;
+		}
+		const failure = new ImageScanFailed(imageRef, error);
+		if (!skipScanError) throw failure;
+		output.warn(`${failure.message} Continuing (--skip-scan-error).`);
 	} finally {
 		if (dir) await rm(dir, { recursive: true, force: true });
 	}

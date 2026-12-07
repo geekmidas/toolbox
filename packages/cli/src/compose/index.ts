@@ -16,6 +16,7 @@ import { EDGE_PROJECT } from '@geekmidas/edge/proxy/traefik';
 import { loadWorkspaceConfig } from '../config';
 import { deploy } from '../deploy/deploy';
 import type { DeployResult } from '../deploy/types';
+import { type ImageScanOptions, imageScanOptions } from '../docker/imageScan';
 import { GkmError } from '../errors';
 import {
 	type ComposeDeps,
@@ -118,7 +119,7 @@ export {
 	StageSeedMissing,
 } from './stack';
 
-export interface ComposeOptions {
+export interface ComposeOptions extends ImageScanOptions {
 	/** The stage to run. Always named: nothing defaults to the local stage. */
 	stage: string;
 	/** A release tag: pull every app's image at it, build nothing. */
@@ -171,8 +172,6 @@ export interface ComposeOptions {
 	 * that they point at the stage's server (`GKM_SERVER_IPV4`).
 	 */
 	skipDns?: boolean;
-	/** Skip scanning newly built Docker images. */
-	skipImageScan?: boolean;
 	/** Each provider issues its runtime keys a successor. */
 	rotateKeys?: boolean;
 	/** Delete a rotated-out key now, not after the next deploy. */
@@ -356,7 +355,7 @@ export async function composeCommand(
 		...(options.push || options.check ? { buildOnly: true } : {}),
 		...(options.allowDevServices ? { allowDevServices: true } : {}),
 		...(options.skipDns ? { skipDns: true } : {}),
-		...(options.skipImageScan ? { skipImageScan: true } : {}),
+		...imageScanOptions(options),
 		...(options.rotateKeys ? { rotateKeys: true } : {}),
 		...(options.retireOldKeys ? { retireOldKeys: true } : {}),
 		...(options.profile ? { profile: options.profile } : {}),

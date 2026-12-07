@@ -16,12 +16,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dockerBuildCache } from '../docker/buildCache';
-import { scanImage } from '../docker/imageScan';
+import { type ImageScanOptions, scanImage } from '../docker/imageScan';
 import { GkmError } from '../errors';
 import { type RunOptions, run, runOutput } from '../run';
 
 /** Where one stack lives: its compose project and the file that defines it. */
-export interface StackRef {
+export interface StackRef extends ImageScanOptions {
 	project: string;
 	file: string;
 	/**
@@ -50,8 +50,6 @@ export interface StackRef {
 	output?: 'inherit' | 'stderr' | 'ignore';
 	/** Stops whatever docker is doing for the stack. */
 	signal?: AbortSignal;
-	/** Skip scanning newly built images. */
-	skipImageScan?: boolean;
 }
 
 /** `output` as `spawn` reads it. */
@@ -508,7 +506,7 @@ async function buildComposeImages(
 		if (directory) await rm(directory, { recursive: true, force: true });
 	}
 	for (const image of images) {
-		await scanImage(image, runOptions(stack), stack.skipImageScan);
+		await scanImage(image, runOptions(stack), stack);
 	}
 }
 
