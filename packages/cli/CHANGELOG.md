@@ -1,5 +1,29 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.215
+
+### Minor Changes
+
+- [#615](https://github.com/geekmidas/toolbox/pull/615) [`56a481f`](https://github.com/geekmidas/toolbox/commit/56a481f25351cd0d6c90a1d598d46a1d59b1f2d4) Thanks [@geekmidas](https://github.com/geekmidas)! - Set the minimum Docker image vulnerability severity with `--image-scan-severity`. Use `--notify-image-scan` to continue after findings and optionally send a Slack alert through `GKM_IMAGE_SCAN_SLACK_WEBHOOK_URL`. Use `--skip-scan-error` to warn and continue if a scan fails. The reusable deploy workflow accepts the same settings.
+
+### Patch Changes
+
+- 🐛 [#617](https://github.com/geekmidas/toolbox/pull/617) [`d87afcb`](https://github.com/geekmidas/toolbox/commit/d87afcb505f0d54c75c9192811bc6867ccfe556a) Thanks [@geekmidas](https://github.com/geekmidas)! - Patch the Postgres image a Compose stage builds for point-in-time recovery, so it passes the deploy's image scan. The build upgrades the base image's Alpine packages, replaces its `gosu` with Alpine's `su-exec` (the entrypoint still drops to `postgres` the same way), and builds WAL-G v3.0.10, stamped with its release rather than a `v0.0.0` pseudo-version that scanners matched against an advisory fixed in WAL-G 1.1. The backups image gets the same WAL-G.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.215
+  - @geekmidas/constructs@10.0.0-alpha.215
+  - @geekmidas/db@10.0.0-alpha.215
+  - @geekmidas/edge@10.0.0-alpha.215
+  - @geekmidas/envkit@10.0.0-alpha.215
+  - @geekmidas/errors@10.0.0-alpha.215
+  - @geekmidas/logger@10.0.0-alpha.215
+  - @geekmidas/manifest@10.0.0-alpha.215
+  - @geekmidas/schema@10.0.0-alpha.215
+  - @geekmidas/services@10.0.0-alpha.215
+  - @geekmidas/storage@10.0.0-alpha.215
+  - @geekmidas/telescope@10.0.0-alpha.215
+
 ## 10.0.0-alpha.214
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @geekmidas/client
 
+## 10.0.0-alpha.215
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/constructs@10.0.0-alpha.215
+  - @geekmidas/schema@10.0.0-alpha.215
+
 ## 10.0.0-alpha.214
 
 ### Patch Changes
