@@ -1,5 +1,13 @@
 # @geekmidas/cloud
 
+## 9.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/envkit@9.6.3
+  - @geekmidas/manifest@9.6.3
+
 ## 9.6.2
 
 ### Patch Changes

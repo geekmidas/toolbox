@@ -1,5 +1,7 @@
 # @geekmidas/emailkit
 
+## 9.6.3
+
 ## 9.6.2
 
 ## 9.6.1

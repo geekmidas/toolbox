@@ -1,5 +1,14 @@
 # @geekmidas/testkit
 
+## 9.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/envkit@9.6.3
+  - @geekmidas/logger@9.6.3
+  - @geekmidas/services@9.6.3
+
 ## 9.6.2
 
 ### Patch Changes

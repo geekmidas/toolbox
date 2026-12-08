@@ -1,5 +1,21 @@
 # @geekmidas/constructs
 
+## 9.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/audit@9.6.3
+  - @geekmidas/cache@9.6.3
+  - @geekmidas/db@9.6.3
+  - @geekmidas/envkit@9.6.3
+  - @geekmidas/errors@9.6.3
+  - @geekmidas/events@9.6.3
+  - @geekmidas/logger@9.6.3
+  - @geekmidas/rate-limit@9.6.3
+  - @geekmidas/schema@9.6.3
+  - @geekmidas/services@9.6.3
+
 ## 9.6.2
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @geekmidas/client
 
+## 9.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/constructs@9.6.3
+  - @geekmidas/schema@9.6.3
+
 ## 9.6.2
 
 ### Patch Changes

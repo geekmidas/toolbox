@@ -1,5 +1,20 @@
 # @geekmidas/cli
 
+## 9.6.3
+
+### Patch Changes
+
+- [#621](https://github.com/geekmidas/toolbox/pull/621) [`6277be0`](https://github.com/geekmidas/toolbox/commit/6277be0764210f06e50fe0ed5750ffd9ff5f1d38) Thanks [@geekmidas](https://github.com/geekmidas)! - Generate TypeScript unions for JSON Schema type arrays emitted by Zod 4.6, so nullable OpenAPI fields retain their types.
+
+- Updated dependencies []:
+  - @geekmidas/constructs@9.6.3
+  - @geekmidas/envkit@9.6.3
+  - @geekmidas/errors@9.6.3
+  - @geekmidas/logger@9.6.3
+  - @geekmidas/manifest@9.6.3
+  - @geekmidas/schema@9.6.3
+  - @geekmidas/telescope@9.6.3
+
 ## 9.6.2
 
 ### Patch Changes

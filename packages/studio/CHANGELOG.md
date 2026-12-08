@@ -1,5 +1,13 @@
 # @geekmidas/studio
 
+## 9.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/db@9.6.3
+  - @geekmidas/telescope@9.6.3
+
 ## 9.6.2
 
 ### Patch Changes
