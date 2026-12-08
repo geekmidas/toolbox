@@ -19,7 +19,7 @@ import { timing } from 'hono/timing';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { validator } from 'hono/validator';
 import { publishConstructEvents } from '../publisher';
-import type { HttpMethod, LowerHttpMethod } from '../types';
+import type { HttpMethod } from '../types';
 import type { MappedAudit } from './audit';
 import {
 	Endpoint,
@@ -310,7 +310,6 @@ export class HonoEndpoint<
 		app: Hono,
 	): void {
 		const { route } = endpoint;
-		const method = endpoint.method.toLowerCase() as LowerHttpMethod<TMethod>;
 
 		// Analyze endpoint features once at registration time (not per-request)
 		const features = analyzeEndpointFeatures(endpoint);
@@ -606,7 +605,6 @@ export class HonoEndpoint<
 							// other type, emit the body as-is and set the header explicitly —
 							// metadata.headers (from r.header()) applied above still wins.
 							if (endpoint.responseType === 'application/json') {
-								// @ts-expect-error
 								return c.json(output, status);
 							}
 							if (
@@ -646,7 +644,7 @@ export class HonoEndpoint<
 		};
 
 		// Register route with conditional validators
-		app[method](route, ...validators, handler);
+		app.on(endpoint.method.toUpperCase(), [route], ...validators, handler);
 	}
 
 	static addDocsRoute<

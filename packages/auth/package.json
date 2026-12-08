@@ -119,7 +119,7 @@
 	"peerDependencies": {
 		"@geekmidas/cache": "workspace:^",
 		"@types/aws-lambda": ">=8.10.92",
-		"hono": ">=4.0.0"
+		"hono": ">=4.13.16"
 	},
 	"peerDependenciesMeta": {
 		"@geekmidas/cache": {

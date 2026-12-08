@@ -64,7 +64,7 @@
 	},
 	"dependencies": {
 		"@standard-schema/spec": "~1.0.0",
-		"nanoid": "~5.1.5"
+		"nanoid": "~5.1.16"
 	},
 	"peerDependencies": {
 		"@geekmidas/cache": "workspace:^",

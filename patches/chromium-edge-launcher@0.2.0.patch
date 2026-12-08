@@ -1,0 +1,9 @@
+diff --git a/dist/edge-launcher.js b/dist/edge-launcher.js
+--- a/dist/edge-launcher.js
++++ b/dist/edge-launcher.js
+@@ -21 +21 @@
+-const rimraf = require("rimraf");
++const { rimraf } = require("rimraf");
+@@ -83 +83 @@
+-        this.rimraf = moduleOverrides.rimraf || rimraf;
++        this.rimraf = moduleOverrides.rimraf || ((path, callback) => rimraf(path).then(() => callback(), callback));

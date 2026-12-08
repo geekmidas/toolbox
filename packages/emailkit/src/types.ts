@@ -52,7 +52,8 @@ export interface SendResult {
 	messageId: string;
 	accepted: string[];
 	rejected: string[];
-	response: string;
+	/** The SMTP server reply, when the transport provides one. */
+	response?: string;
 }
 
 export type EmailTemplate<T = any> = (props: T) => ReactElement;
