@@ -34,10 +34,10 @@ jobs:
           node-version: 22
           cache: "pnpm"
           registry-url: https://registry.npmjs.org
-      - name: Install npm 10.9.0
-        run: npm install -g npm@10.9.0
-      - name: Upgrade npm to latest
-        run: npm install -g npm@latest
+      # Changesets expects npm info to return an object. npm 12 can wrap it
+      # in an array, which makes published versions look unpublished.
+      - name: Install npm 11
+        run: npm install -g npm@11
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
