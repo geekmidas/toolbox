@@ -14,7 +14,7 @@ interface OpenApiTsOptions {
 
 // JSON Schema type definition
 interface JsonSchema {
-	type?: string;
+	type?: string | string[];
 	properties?: Record<string, JsonSchema>;
 	items?: JsonSchema;
 	required?: string[];
@@ -480,6 +480,12 @@ export class OpenApiTsGenerator {
 			// Extract name from $ref
 			const refName = schema.$ref.split('/').pop() || 'unknown';
 			return refName;
+		}
+
+		if (Array.isArray(schema.type)) {
+			return schema.type
+				.map((type) => this.jsonSchemaTypeToTs({ ...schema, type }))
+				.join(' | ');
 		}
 
 		if (schema.anyOf) {
