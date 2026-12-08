@@ -423,6 +423,27 @@ describe('an SNS server against SNS itself', () => {
 	};
 
 	it(
+		'starts a Compose check before SNS subscriptions are registered',
+		{ timeout: 60_000 },
+		async () => {
+			const { child, port, output } = await start(server, {
+				...env,
+				GKM_SNS_STARTUP_CHECK: '1',
+			});
+			try {
+				await until(
+					output,
+					'SNS delivery starts after deployment registers the subscription',
+				);
+				expect((await push(port, notification)).status).toBe(404);
+				expect(output()).not.toContain('No subscription recorded');
+			} finally {
+				child.kill('SIGKILL');
+			}
+		},
+	);
+
+	it(
 		'mounts no route for a subscriber the deploy recorded no subscription for',
 		{ timeout: 60_000 },
 		async () => {

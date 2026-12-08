@@ -1,5 +1,6 @@
 import {
 	dependentsOf,
+	providedKeyFor,
 	provisionOrder,
 	UngivenEnvironmentVariable,
 } from '@geekmidas/manifest';
@@ -289,7 +290,45 @@ export const rollup = reports
 			'Rollup',
 			'Users',
 		]);
+		const env = manifest.Reports?.environment?.server;
+		for (const [id, kind] of [
+			['Users', 'topic'],
+			['Rollup', 'queue'],
+		] as const) {
+			expect(
+				env?.[providedKeyFor(id, kind, 'publisherConnectionString')]?.required,
+			).toBe(true);
+		}
 	});
+	it('requires the connection for an inbox subscriber without a publisher dependency', async () => {
+		await createTestFile(
+			dir,
+			'constructs/inbox.ts',
+			`import { Inbox } from '@geekmidas/constructs/inbox';
+import { jobs } from './index.js';
+
+export const requests = new Inbox('Requests', { addresses: ['requests'] });
+export const onRequest = jobs.inbox(requests).handle(async () => {});
+`,
+		);
+		const manifest = await discover({
+			patterns: 'constructs/**/*.ts',
+			cwd: dir,
+		});
+		const inbox = manifest.Requests;
+		expect(inbox?.kind).toBe('inbox');
+		if (inbox?.kind !== 'inbox') throw new Error('Missing inbox declaration');
+		const key = providedKeyFor(
+			inbox.topic,
+			'topic',
+			'publisherConnectionString',
+		);
+		expect(manifest.Jobs?.environment?.server?.[key]).toMatchObject({
+			required: true,
+			from: { construct: inbox.topic, role: 'publisherConnectionString' },
+		});
+	});
+
 	it("records the files that export what each surface serves, and a WebSocket route's edges", async () => {
 		await createTestFile(
 			dir,
@@ -373,7 +412,11 @@ export const onAvatar = jobs
 			],
 		});
 		const keys = workerEnvKeys(manifest, 'Jobs');
-		expect(keys).toContain('UPLOADS_EVENTS_CONNECTION_STRING');
+		expect(
+			manifest.Jobs?.environment?.server?.UPLOADS_EVENTS_CONNECTION_STRING
+				?.required,
+		).toBe(true);
+		expect(keys).toContain('UPLOADS_EVENTS_TOKEN');
 		// Reading the objects takes `.dependsOn([uploads])`; being told they
 		// changed does not.
 		expect(keys).not.toContain('UPLOADS_CONNECTION_STRING');
