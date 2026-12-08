@@ -1,5 +1,7 @@
 # @geekmidas/errors
 
+## 10.0.0-alpha.216
+
 ## 10.0.0-alpha.215
 
 ## 10.0.0-alpha.214

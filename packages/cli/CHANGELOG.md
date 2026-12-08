@@ -1,5 +1,25 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.216
+
+### Patch Changes
+
+- [#619](https://github.com/geekmidas/toolbox/pull/619) [`d55a4be`](https://github.com/geekmidas/toolbox/commit/d55a4beae4d09ca72dbdb285f32b84bb7db40253) Thanks [@geekmidas](https://github.com/geekmidas)! - Require worker transport connections for inbox, topic, object-storage, and queue bindings. Allow a Compose startup check to run before deployment registers SNS push subscriptions.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.216
+  - @geekmidas/constructs@10.0.0-alpha.216
+  - @geekmidas/db@10.0.0-alpha.216
+  - @geekmidas/edge@10.0.0-alpha.216
+  - @geekmidas/envkit@10.0.0-alpha.216
+  - @geekmidas/errors@10.0.0-alpha.216
+  - @geekmidas/logger@10.0.0-alpha.216
+  - @geekmidas/manifest@10.0.0-alpha.216
+  - @geekmidas/schema@10.0.0-alpha.216
+  - @geekmidas/services@10.0.0-alpha.216
+  - @geekmidas/storage@10.0.0-alpha.216
+  - @geekmidas/telescope@10.0.0-alpha.216
+
 ## 10.0.0-alpha.215
 
 ### Minor Changes

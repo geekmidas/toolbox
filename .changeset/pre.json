@@ -94,6 +94,7 @@
     "compose-server",
     "compose-signed-origins",
     "compose-site-password",
+    "compose-subscriber-startup",
     "compose-target",
     "compose-topic-push-subscriptions",
     "compose-traefik-edge",
