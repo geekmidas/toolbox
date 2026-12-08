@@ -1,5 +1,7 @@
 # @geekmidas/manifest
 
+## 9.6.2
+
 ## 9.6.1
 
 ## 9.6.0

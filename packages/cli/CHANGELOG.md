@@ -1,5 +1,20 @@
 # @geekmidas/cli
 
+## 9.6.2
+
+### Patch Changes
+
+- ⬆️ [`566d332`](https://github.com/geekmidas/toolbox/commit/566d332ab7a69746178787d38812e08144574ec8) Thanks [@geekmidas](https://github.com/geekmidas)! - Release the v9 dependency security updates and generate React Query types using the installed OpenAPI generator.
+
+- Updated dependencies []:
+  - @geekmidas/constructs@9.6.2
+  - @geekmidas/envkit@9.6.2
+  - @geekmidas/errors@9.6.2
+  - @geekmidas/logger@9.6.2
+  - @geekmidas/manifest@9.6.2
+  - @geekmidas/schema@9.6.2
+  - @geekmidas/telescope@9.6.2
+
 ## 9.6.1
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/ui",
-	"version": "9.6.1",
+	"version": "9.6.2",
 	"description": "Shared UI component library built on shadcn/ui",
 	"type": "module",
 	"exports": {

@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/db",
-	"version": "9.6.1",
+	"version": "9.6.2",
 	"private": false,
 	"type": "module",
 	"exports": {

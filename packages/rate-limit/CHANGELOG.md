@@ -1,5 +1,14 @@
 # @geekmidas/rate-limit
 
+## 9.6.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@9.6.2
+  - @geekmidas/logger@9.6.2
+  - @geekmidas/services@9.6.2
+
 ## 9.6.1
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @geekmidas/telescope
 
+## 9.6.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/logger@9.6.2
+
 ## 9.6.1
 
 ### Patch Changes

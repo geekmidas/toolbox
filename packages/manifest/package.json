@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/manifest",
-	"version": "9.6.1",
+	"version": "9.6.2",
 	"type": "module",
 	"exports": {
 		".": {

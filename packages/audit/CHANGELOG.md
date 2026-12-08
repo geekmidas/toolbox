@@ -1,5 +1,13 @@
 # @geekmidas/audit
 
+## 9.6.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@9.6.2
+  - @geekmidas/schema@9.6.2
+
 ## 9.6.1
 
 ### Patch Changes
