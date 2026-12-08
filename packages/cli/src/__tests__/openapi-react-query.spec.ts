@@ -284,6 +284,7 @@ describe('React Query Generation', () => {
 
 			const typesContent = await readFile(typesPath, 'utf-8');
 			expect(typesContent).toContain('export interface paths');
+			expect(typesContent).toContain('"/test":');
 		});
 
 		it('should handle operations without operationId', async () => {
