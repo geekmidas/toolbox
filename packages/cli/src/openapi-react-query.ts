@@ -1,12 +1,9 @@
 #!/usr/bin/env -S npx tsx
 
-import { exec } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
-
-const execAsync = promisify(exec);
+import { pathToFileURL } from 'node:url';
 
 interface ReactQueryOptions {
 	input?: string;
@@ -42,28 +39,25 @@ export async function generateReactQueryCommand(
 		const spec: OpenAPISpec = JSON.parse(specContent);
 
 		// Generate TypeScript types from OpenAPI spec
-		const outputDir = dirname(
-			options.output || join(process.cwd(), 'src', 'api', 'hooks.ts'),
-		);
+		const outputPath =
+			options.output || join(process.cwd(), 'src', 'api', 'hooks.ts');
+		const outputDir = dirname(outputPath);
 		const typesPath = join(outputDir, 'openapi-types.d.ts');
 
 		logger.log('Generating TypeScript types from OpenAPI spec...');
+		await mkdir(outputDir, { recursive: true });
 
 		try {
-			// Use npx to run openapi-typescript
-			await execAsync(
-				`npx openapi-typescript "${inputPath}" -o "${typesPath}"`,
-				{ cwd: process.cwd() },
+			const { default: openapiTS, astToString } = await import(
+				'openapi-typescript'
 			);
+			const ast = await openapiTS(pathToFileURL(inputPath));
+			await writeFile(typesPath, astToString(ast));
 			logger.log(`TypeScript types generated: ${typesPath}`);
-		} catch (_error) {
-			logger.warn(
-				'Could not generate types with openapi-typescript. Install it for better type inference.',
-			);
-			logger.warn('Run: npm install -D openapi-typescript');
+		} catch (error) {
+			logger.warn('Could not generate types with openapi-typescript.', error);
 
 			// Generate basic types file
-			await mkdir(dirname(typesPath), { recursive: true });
 			await writeFile(
 				typesPath,
 				`// Auto-generated placeholder types
@@ -92,9 +86,6 @@ export interface paths {
 		);
 
 		// Write output
-		const outputPath =
-			options.output || join(process.cwd(), 'src', 'api', 'hooks.ts');
-		await mkdir(dirname(outputPath), { recursive: true });
 		await writeFile(outputPath, code);
 
 		logger.log(`React Query hooks generated: ${outputPath}`);

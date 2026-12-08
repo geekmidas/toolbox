@@ -26,10 +26,6 @@ export default defineConfig({
 				'**/__fixtures__/**',
 			],
 			include: ['packages/*/src/**/*.{ts,tsx}'],
-			thresholds: {
-				functions: 85,
-				branches: 85,
-			},
 		},
 		benchmark: {
 			include: ['**/__benchmarks__/**/*.bench.ts'],

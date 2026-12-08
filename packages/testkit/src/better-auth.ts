@@ -52,8 +52,20 @@ function matchesWhere(record: any, where?: Where[]): boolean {
 	let result: boolean | null = null;
 
 	for (const condition of where) {
-		const { field, value, operator = 'eq', connector = 'AND' } = condition;
-		const recordValue = record[field];
+		const { field, operator = 'eq', connector = 'AND', mode } = condition;
+		// `mode: 'insensitive'` compares strings case-folded on both sides — in
+		// `in`/`not_in` lists too — the way the SQL adapters use ILIKE/LOWER().
+		const fold =
+			mode === 'insensitive'
+				? (v: unknown) => (typeof v === 'string' ? v.toLowerCase() : v)
+				: (v: unknown) => v;
+		// A field never set reads as null, as an unset SQL column does.
+		const recordValue = fold(record[field] ?? null) as any;
+		const value = (
+			Array.isArray(condition.value)
+				? (condition.value as unknown[]).map(fold)
+				: fold(condition.value)
+		) as any;
 
 		let matches = false;
 
@@ -164,7 +176,12 @@ export const memoryAdapter = (
 		// - Input data is already transformed before reaching the adapter (e.g., email -> email_address)
 		// - Output data is automatically transformed after the adapter returns (e.g., email_address -> email)
 		// Therefore, we should NOT call transformInput or transformOutput ourselves.
-		adapter: ({ debugLog, getModelName, transformWhereClause }) => ({
+		adapter: ({
+			debugLog,
+			getModelName,
+			getFieldName,
+			transformWhereClause,
+		}) => ({
 			create: async ({ data, model }) => {
 				debugLog('CREATE', { model, data });
 				const modelName = getModelName(model);
@@ -185,7 +202,11 @@ export const memoryAdapter = (
 				debugLog('FIND_ONE', { model, where });
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'findOne',
+				});
 
 				for (const record of modelData.values()) {
 					if (matchesWhere(record, transformedWhere)) {
@@ -195,12 +216,16 @@ export const memoryAdapter = (
 				return null;
 			},
 
-			findMany: async ({ where, model, limit, offset, sortBy }) => {
+			findMany: async ({ where, model, limit, offset, sortBy, select }) => {
 				debugLog('FIND_MANY', { model, where });
 
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'findMany',
+				});
 
 				let results = Array.from(modelData.values()).filter((record) =>
 					matchesWhere(record, transformedWhere),
@@ -217,6 +242,18 @@ export const memoryAdapter = (
 					results = results.slice(0, limit);
 				}
 
+				// Only the fields asked for, as a SELECT list would return — under
+				// their stored names, which differ when the schema renames a field
+				// (`fields: { email: 'email_address' }`).
+				if (select?.length) {
+					const columns = select.map((field) => getFieldName({ model, field }));
+					return results.map((record) =>
+						Object.fromEntries(
+							columns.map((column) => [column, record[column]]),
+						),
+					);
+				}
+
 				return results;
 			},
 
@@ -225,7 +262,11 @@ export const memoryAdapter = (
 
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'update',
+				});
 
 				for (const [id, record] of modelData.entries()) {
 					if (matchesWhere(record, transformedWhere)) {
@@ -242,7 +283,11 @@ export const memoryAdapter = (
 				debugLog('UPDATE_MANY', { model, where });
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'updateMany',
+				});
 
 				let count = 0;
 
@@ -260,7 +305,11 @@ export const memoryAdapter = (
 				debugLog('DELETE', { model, where });
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'delete',
+				});
 
 				for (const [id, record] of modelData.entries()) {
 					if (matchesWhere(record, transformedWhere)) {
@@ -274,7 +323,11 @@ export const memoryAdapter = (
 				debugLog('DELETE_MANY', { model, where });
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'deleteMany',
+				});
 
 				const toDelete: string[] = [];
 				for (const [id, record] of modelData.entries()) {
@@ -292,7 +345,11 @@ export const memoryAdapter = (
 			count: async ({ where, model }) => {
 				const modelName = getModelName(model);
 				const modelData = storeInstance.getModel(modelName);
-				const transformedWhere = transformWhereClause({ model, where });
+				const transformedWhere = transformWhereClause({
+					model,
+					where,
+					action: 'count',
+				});
 
 				return Array.from(modelData.values()).filter((record) =>
 					matchesWhere(record, transformedWhere),
