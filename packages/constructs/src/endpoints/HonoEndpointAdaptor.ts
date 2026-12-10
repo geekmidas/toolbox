@@ -256,6 +256,7 @@ export class HonoEndpoint<
 				app,
 				docsPath,
 				options?.openApiOptions,
+				serviceDiscovery.envParser,
 			);
 		}
 
@@ -355,6 +356,7 @@ export class HonoEndpoint<
 		// Read per request: `isDev` is a static a test may flip.
 		const problemOptions = {
 			problems: endpoint.surface?.problems,
+			envParser: serviceDiscovery.envParser,
 			get isDev() {
 				return HonoEndpoint.isDev;
 			},
@@ -884,12 +886,14 @@ export class HonoEndpoint<
 		app: Hono,
 		docsPath: string,
 		openApiOptions?: HonoEndpointOptions['openApiOptions'],
+		envParser?: EnvironmentParser<{}>,
 	): void {
 		app.get(docsPath, async (c) => {
 			try {
 				const openApiSchema = await Endpoint.buildOpenApiSchema(
 					endpoints,
 					openApiOptions,
+					envParser,
 				);
 
 				return c.json(openApiSchema);

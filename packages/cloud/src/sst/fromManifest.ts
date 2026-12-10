@@ -1113,6 +1113,10 @@ export function mountRoutes(
 		const surface = provisioned[id];
 		if (!(surface instanceof RestApiSurface)) continue;
 
+		const docs = declaration.problemDocs;
+		const docsUrl = docs
+			? resolveEdges([docs], provisioned).link[0]!.provides().url
+			: undefined;
 		for (const endpoint of declaration.endpoints) {
 			const dependencies = new Set(
 				endpoint.dependencies.map(({ target }) => target),
@@ -1137,6 +1141,9 @@ export function mountRoutes(
 				},
 				reads,
 			);
+			if (docs && docsUrl !== undefined) {
+				environment[providedKeyFor(docs.target, docs.kind, 'url')] = docsUrl;
+			}
 			const { link } = resolveEdges(
 				endpoint.dependencies.filter(({ target }) => !maps.has(target)),
 				provisioned,

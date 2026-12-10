@@ -118,6 +118,10 @@ export function dependenciesOf(
 		declaration.auth
 			? [declaration.auth]
 			: [];
+	const problemDocs =
+		declaration.kind === 'rest-api' && declaration.problemDocs
+			? [declaration.problemDocs]
+			: [];
 
 	const nested =
 		declaration.kind === 'rest-api'
@@ -133,7 +137,7 @@ export function dependenciesOf(
 			? [{ target: declaration.telemetry, kind: 'telemetry' as const }]
 			: [];
 
-	return [...own, ...auth, ...nested, ...telemetry];
+	return [...own, ...auth, ...problemDocs, ...nested, ...telemetry];
 }
 
 /**

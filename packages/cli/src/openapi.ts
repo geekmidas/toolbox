@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative as relativePath, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Endpoint } from '@geekmidas/constructs/endpoints';
+import { Endpoint } from '@geekmidas/constructs/endpoints';
 import { kebabCase } from '@geekmidas/manifest';
 import { loadWorkspaceConfig } from './config.js';
 import type { ClientTelemetryDefault } from './generators/clientTelemetry.js';
@@ -12,12 +12,14 @@ import { telemetryArgs } from './generators/clientTelemetry.js';
 import { EndpointGenerator } from './generators/EndpointGenerator.js';
 import { OpenApiTsGenerator } from './generators/OpenApiTsGenerator.js';
 import { surfaceServers } from './openapiServers.js';
+import { type OpenApiStage, openApiStageEnvironment } from './openapiStage.js';
 
 export { parseTelemetryFlag } from './generators/clientTelemetry.js';
 
 import type { GkmConfig, OpenApiConfig, Routes } from './types.js';
 import { appKey } from './workspace/derive.js';
 import { appConstructGlobs } from './workspace/index.js';
+import { assertDeployedStage } from './workspace/stages.js';
 import type {
 	DomainsConfig,
 	NormalizedAppConfig,
@@ -26,6 +28,8 @@ import type {
 
 interface OpenAPIOptions {
 	cwd?: string;
+	stage?: string;
+	profile?: string;
 	/**
 	 * Workspace mode: generate for a single named backend app. When set,
 	 * generation runs in-process against the current CWD. When unset,
@@ -108,6 +112,7 @@ export async function generateOpenApiFrom(
 		root?: string;
 		telemetry?: ClientTelemetryDefault;
 		domains?: DomainsConfig;
+		document?: OpenApiStage;
 	} = {},
 ): Promise<OpenApiResult | null> {
 	const loaded = await new EndpointGenerator().load(
@@ -157,6 +162,7 @@ export async function generateOpenApi(
 		 * lists none of its own.
 		 */
 		domains?: DomainsConfig;
+		document?: OpenApiStage;
 	} = {},
 ): Promise<OpenApiResult | null> {
 	const root = options.root ?? process.cwd();
@@ -196,6 +202,18 @@ export async function generateOpenApi(
 
 	const tsGenerator = new OpenApiTsGenerator();
 	const written: string[] = [];
+	const docsSites = new Set<string>();
+	if (options.document) {
+		for (const group of bySurface.values()) {
+			for (const endpoint of group) {
+				const base = endpoint.surface?.problems?.typeBase;
+				if (typeof base === 'object') docsSites.add(base.site.id);
+			}
+		}
+	}
+	const stageEnv = options.document
+		? await openApiStageEnvironment(options.document, docsSites)
+		: undefined;
 
 	for (const [surfaceId, surfaceEndpoints] of bySurface) {
 		const relative = openApiPathFor(surfaceId);
@@ -209,7 +227,7 @@ export async function generateOpenApi(
 			(endpoint) => endpoint.surface,
 		)?.surface;
 
-		const tsContent = await tsGenerator.generate(surfaceEndpoints, {
+		const schemaOptions = {
 			// The surface's own name, so a spec says which API it describes
 			// rather than repeating one title across all of them.
 			title: openApiConfig.title ?? surfaceId,
@@ -218,12 +236,40 @@ export async function generateOpenApi(
 			...(surface?.contact ? { contact: surface.contact } : {}),
 			...(surface?.license ? { license: surface.license } : {}),
 			servers: surfaceServers(surface ?? { id: surfaceId }, options.domains),
+		};
+		const tsContent = await tsGenerator.generate(surfaceEndpoints, {
+			...schemaOptions,
 			...(options.telemetry !== undefined
 				? { telemetry: options.telemetry }
 				: {}),
 		});
 
 		await writeFile(outputPath, tsContent);
+		if (options.document && stageEnv) {
+			const { stage } = options.document;
+			const path = join(
+				root,
+				'.gkm',
+				'openapi',
+				stage,
+				`${kebabCase(surfaceId)}.json`,
+			);
+			const document = await Endpoint.buildOpenApiSchema(
+				surfaceEndpoints,
+				{
+					...schemaOptions,
+					servers: schemaOptions.servers.filter(
+						(server) => server.description === stage,
+					),
+				},
+				stageEnv,
+			);
+			await mkdir(dirname(path), { recursive: true });
+			await writeFile(path, `${JSON.stringify(document, null, 2)}\n`);
+			logger.log(
+				`📄 OpenAPI document generated: ${relativePath(process.cwd(), path)}`,
+			);
+		}
 		written.push(relative);
 		logger.log(
 			`📄 OpenAPI client generated: ${relativePath(process.cwd(), outputPath)} (${surfaceEndpoints.length} endpoints)`,
@@ -245,6 +291,18 @@ export async function openapiCommand(
 
 	try {
 		const loadedConfig = await loadWorkspaceConfig(options.cwd);
+		const { workspace } = loadedConfig;
+		const document = options.stage
+			? {
+					workspace,
+					manifest: loadedConfig.manifest ?? {},
+					stage: options.stage,
+					profile: options.profile,
+				}
+			: undefined;
+		if (document && document.stage !== workspace.stages.local) {
+			assertDeployedStage(workspace.stages, document.stage);
+		}
 
 		if (loadedConfig.type === 'single') {
 			// Single-app config - use existing behavior
@@ -258,6 +316,7 @@ export async function openapiCommand(
 			const result = await generateOpenApiFrom(config.constructs, {
 				openapi: config.openapi,
 				root: loadedConfig.workspace.root,
+				document,
 				...(loadedConfig.workspace.domains
 					? { domains: loadedConfig.workspace.domains }
 					: {}),
@@ -271,7 +330,6 @@ export async function openapiCommand(
 			}
 		} else {
 			// Workspace config - generate for each backend app
-			const { workspace } = loadedConfig;
 			// Always derive the workspace root from the loaded config rather than
 			// CWD. Subprocesses run with CWD set to an app directory, and falling
 			// back to CWD there causes `join(workspaceRoot, app.path)` to point at
@@ -316,6 +374,7 @@ export async function openapiCommand(
 					app,
 					true,
 					options.telemetry,
+					document,
 				);
 				if (result) {
 					logger.log(
@@ -353,6 +412,7 @@ export async function openapiCommand(
 						app,
 						false,
 						options.telemetry,
+						document,
 					);
 					if (result) {
 						logger.log(`Found ${result.endpointCount} endpoints`);
@@ -360,7 +420,12 @@ export async function openapiCommand(
 					continue;
 				}
 
-				await runOpenApiInSubprocess(appPath, appName, options.telemetry);
+				await runOpenApiInSubprocess(
+					appPath,
+					appName,
+					options.telemetry,
+					document,
+				);
 			}
 		}
 	} catch (error) {
@@ -388,6 +453,7 @@ async function generateOpenApiForApp(
 	 */
 	silent = true,
 	telemetry?: ClientTelemetryDefault,
+	document?: OpenApiStage,
 ): Promise<{ outputPath: string; endpointCount: number } | null> {
 	if (app.type !== 'backend') {
 		return null;
@@ -419,6 +485,7 @@ async function generateOpenApiForApp(
 		openapi: app.openapi ?? { enabled: true },
 		silent,
 		root: workspace.root,
+		document,
 		...(workspace.domains ? { domains: workspace.domains } : {}),
 		...(telemetry !== undefined ? { telemetry } : {}),
 	});
@@ -445,13 +512,22 @@ async function runOpenApiInSubprocess(
 	appCwd: string,
 	appName: string,
 	telemetry?: ClientTelemetryDefault,
+	document?: OpenApiStage,
 ): Promise<void> {
 	const binPath = resolveGkmBinPath();
 
 	await new Promise<void>((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			[binPath, 'openapi', '--app', appName, ...telemetryArgs(telemetry)],
+			[
+				binPath,
+				'openapi',
+				'--app',
+				appName,
+				...telemetryArgs(telemetry),
+				...(document ? ['--stage', document.stage] : []),
+				...(document?.profile ? ['--profile', document.profile] : []),
+			],
 			{
 				cwd: appCwd,
 				stdio: 'inherit',

@@ -1,11 +1,13 @@
 import { EnvironmentParser } from '@geekmidas/envkit';
 import { createHttpError } from '@geekmidas/errors';
+import { dependenciesOf, providedKeyFor } from '@geekmidas/manifest';
 import { ServiceDiscovery } from '@geekmidas/services';
 import { createMockContext, createMockV2Event } from '@geekmidas/testkit/aws';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 import { RestApi } from '../../rest-api';
+import { StaticSite } from '../../site';
 import { AmazonApiGatewayV2Endpoint } from '../AmazonApiGatewayV2EndpointAdaptor';
 import { Endpoint } from '../Endpoint';
 import { HonoEndpoint } from '../HonoEndpointAdaptor';
@@ -152,6 +154,72 @@ describe('a surface with custom problem details', () => {
 				required: ['code', 'fields'],
 			}),
 		]);
+	});
+});
+
+describe('a problem type served by a site', () => {
+	const site = new StaticSite('Developers', { path: 'apps/developers' });
+	const key = providedKeyFor(site.id, 'site', 'url');
+
+	it.each([
+		[
+			'https://developers.staging.example.test',
+			'https://developers.staging.example.test/errors/',
+		],
+		[
+			'https://developers.example.test/',
+			'https://developers.example.test/errors/',
+		],
+		[
+			'https://developers.shop.localhost:20700',
+			'https://developers.shop.localhost:20700/errors/',
+		],
+	])('uses %s in Hono, Lambda, and the served document', async (url, prefix) => {
+		const envParser = new EnvironmentParser({ [key]: url });
+		const api = new RestApi('Api', {
+			path: 'apps/api',
+			problems: { typeBase: { site, path: '/errors/' } },
+			envParser,
+		});
+		const [declaration] = api.declare();
+		expect(dependenciesOf(declaration!)).toContainEqual({
+			target: site.id,
+			kind: 'site',
+		});
+		const endpoint = createUser(api);
+		const app = new Hono();
+		HonoEndpoint.addRoutes([endpoint], new ServiceDiscovery(envParser), app);
+
+		const input = post({ name: 'Ada', email: 'ada@example.com' });
+		const response = await app.request('/users', input);
+		const lambda = await new AmazonApiGatewayV2Endpoint(endpoint).handler(
+			createMockV2Event({
+				routeKey: 'POST /users',
+				rawPath: '/users',
+				headers: input.headers,
+				body: input.body,
+			}),
+			createMockContext(),
+		);
+		expect(await response.json()).toMatchObject({
+			type: prefix + 'EMAIL_TAKEN',
+		});
+		expect(JSON.parse(lambda.body!)).toMatchObject({
+			type: prefix + 'EMAIL_TAKEN',
+		});
+
+		const document = await app.request('/docs');
+		expect(await document.json()).toMatchObject({
+			components: {
+				schemas: {
+					Problem: {
+						properties: {
+							type: { description: expect.stringContaining(prefix) },
+						},
+					},
+				},
+			},
+		});
 	});
 });
 

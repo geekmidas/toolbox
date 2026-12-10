@@ -426,6 +426,8 @@ describe('a surface’s endpoints', () => {
 		// produced while the routes sat in the manifest with nothing reading them.
 		const api = new RestApiSurface({} as never, 'Api');
 		const uploads = { _id: 'Uploads', _type: 'sst.aws.Bucket' };
+		const url = 'https://developers.example.test';
+		const docs = { provides: () => ({ url }) };
 
 		mountRoutes(
 			{
@@ -438,6 +440,7 @@ describe('a surface’s endpoints', () => {
 					kind: 'rest-api',
 					id: 'Api',
 					provides: ['API_URL'],
+					problemDocs: { target: 'Developers', kind: 'site' },
 					endpoints: [
 						{
 							id: 'ApiGET/users/{id}',
@@ -457,7 +460,11 @@ describe('a surface’s endpoints', () => {
 					],
 				},
 			} as never,
-			{ Uploads: uploads, Api: api } as unknown as ProvisionedManifest,
+			{
+				Uploads: uploads,
+				Api: api,
+				Developers: docs,
+			} as unknown as ProvisionedManifest,
 		);
 
 		const [getUser, health] = routesOf(api);
@@ -470,6 +477,9 @@ describe('a surface’s endpoints', () => {
 		// Least privilege: an endpoint is linked to its own edges, not the app's.
 		expect(health?.key).toBe('GET /health');
 		expect(health?.handler.link).toEqual([]);
+		const environment = { [providedKeyFor('Developers', 'site', 'url')]: url };
+		expect(getUser?.handler.environment).toEqual(environment);
+		expect(health?.handler.environment).toEqual(environment);
 	});
 
 	it('leaves IAM to the gateway, and every other authorizer to the handler', () => {

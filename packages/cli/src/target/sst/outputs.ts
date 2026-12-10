@@ -9,11 +9,14 @@
  * `Url` suffix (`Api`, `api`, `ApiUrl`, `API_URL`, `Api.url`).
  */
 
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { kebabCase } from '@geekmidas/manifest';
 import { GkmError } from '../../errors';
+import { detectPackageManager } from '../../init/utils';
 
 /** Where SST leaves the last successful deploy's outputs, under the project. */
 export const SST_OUTPUTS_FILE = join('.sst', 'outputs.json');
@@ -116,4 +119,49 @@ export function surfaceUrls(
 		if (match) urls[app] = match.url;
 	}
 	return urls;
+}
+
+/** Read the public stack outputs from the specified stage's SST checkpoint. */
+export async function sstStageSurfaceUrls(
+	cwd: string,
+	stage: string,
+	apps: readonly string[],
+	profile?: string,
+): Promise<Record<string, string>> {
+	const { awsEnv, projectCommand, withoutAws } = await import('./index');
+	const [command, args] = projectCommand(detectPackageManager(cwd), 'sst', [
+		'state',
+		'export',
+		'--stage',
+		stage,
+	]);
+	try {
+		const { stdout } = await promisify(execFile)(command, args, {
+			cwd,
+			...(profile
+				? { env: { ...withoutAws(process.env), ...awsEnv({ profile }) } }
+				: {}),
+			timeout: 60_000,
+			maxBuffer: 32 * 1024 * 1024,
+		});
+		const checkpoint = JSON.parse(stdout) as {
+			latest?: { resources?: { type?: string; outputs?: unknown }[] };
+		};
+		const stack = checkpoint.latest?.resources?.find(
+			(resource) => resource.type === 'pulumi:pulumi:Stack',
+		);
+		return surfaceUrls(stack?.outputs, apps);
+	} catch {
+		// A failure from execFile can contain the entire checkpoint.
+		throw new SstStageOutputsUnavailable(stage);
+	}
+}
+
+class SstStageOutputsUnavailable extends GkmError {
+	constructor(readonly stage: string) {
+		super(
+			`Could not read SST's stack outputs for '${stage}'. Check AWS access to that stage and run \`sst state export --stage ${stage}\`.`,
+		);
+		this.name = 'SstStageOutputsUnavailable';
+	}
 }

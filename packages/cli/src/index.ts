@@ -636,21 +636,30 @@ program
 		'--telemetry [sampleRate]',
 		"Generated clients send W3C trace context to their API by default, at the stage's sample rate (0-1, default 1)",
 	)
-	.action(async (options: { app?: string; telemetry?: boolean | string }) => {
-		try {
-			const globalOptions = program.opts();
-			if (globalOptions.cwd) {
-				process.chdir(globalOptions.cwd);
+	.action(
+		async (options: {
+			app?: string;
+			telemetry?: boolean | string;
+			stage?: string;
+			profile?: string;
+		}) => {
+			try {
+				const globalOptions = program.opts();
+				if (globalOptions.cwd) {
+					process.chdir(globalOptions.cwd);
+				}
+				const telemetry = parseTelemetryFlag(options.telemetry);
+				await openapiCommand({
+					app: options.app,
+					stage: options.stage,
+					profile: options.profile,
+					...(telemetry !== undefined ? { telemetry } : {}),
+				});
+			} catch (error) {
+				exitWithError(error);
 			}
-			const telemetry = parseTelemetryFlag(options.telemetry);
-			await openapiCommand({
-				app: options.app,
-				...(telemetry !== undefined ? { telemetry } : {}),
-			});
-		} catch (error) {
-			exitWithError(error);
-		}
-	});
+		},
+	);
 
 imageBuildCommand('docker')
 	.description('Generate Docker deployment files')

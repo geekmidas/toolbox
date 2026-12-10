@@ -1,7 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { providedKeyFor } from '@geekmidas/manifest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { discover } from '../reconcile/discover';
 import type { GkmConfig } from '../types';
 import {
 	cleanupDir,
@@ -584,6 +586,70 @@ describe('openapiCommand - workspace mode', () => {
 		vi.restoreAllMocks();
 	});
 
+	it('exports the docs site URI for each deployed stage and the local edge', async () => {
+		const routes = './constructs/*.ts';
+		await createTestFile(
+			tempDir,
+			'gkm.config.json',
+			JSON.stringify({
+				name: 'problem-links',
+				stages: { local: 'development', deployed: ['staging', 'production'] },
+				domains: {
+					staging: 'staging.example.test',
+					production: 'example.test',
+				},
+				deploy: { default: 'compose' },
+				constructs: [routes],
+			}),
+		);
+		const constructs = await createTestFile(
+			tempDir,
+			'constructs/app.ts',
+			`
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { StaticSite } from '@geekmidas/constructs/site';
+export const site = new StaticSite('Developers', { path: 'apps/developers', root: true });
+export const api = new RestApi('Api', {
+  path: '.',
+  problems: { typeBase: { site, path: '/errors' } },
+});
+export const route = api.get('/record')
+  .error(404, 'record_missing')
+  .handle(async () => ({}));
+`,
+		);
+		await mkdir(join(tempDir, 'apps/developers'), { recursive: true });
+		await createTestFile(
+			tempDir,
+			'.gkm/ports.json',
+			JSON.stringify({ caddy: 27443 }),
+		);
+
+		const manifest = await discover({ patterns: [constructs], cwd: tempDir });
+		expect(manifest.Api?.environment?.server).toMatchObject({
+			[providedKeyFor('Developers', 'site', 'url')]: {
+				from: { construct: 'Developers', role: 'url' },
+			},
+		});
+
+		for (const [stage, prefix] of [
+			['staging', 'https://staging.example.test/errors/'],
+			['production', 'https://example.test/errors/'],
+			['development', 'https://problem-links.localhost:27443/errors/'],
+		]) {
+			await openapiCommand({ cwd: tempDir, app: 'api', stage });
+			const document = JSON.parse(
+				await readFile(
+					join(tempDir, '.gkm/openapi', stage!, 'api.json'),
+					'utf8',
+				),
+			);
+			expect(
+				document.components.schemas.Problem.properties.type.description,
+			).toContain(prefix);
+		}
+	});
+
 	it('should generate OpenAPI for a single app via --app flag', async () => {
 		// Create workspace structure
 		const apiDir = join(tempDir, 'apps/api');
@@ -719,7 +785,7 @@ describe('openapiCommand - workspace mode', () => {
 		);
 	});
 
-	it('passes --telemetry on to the subprocess it spawns per app', async () => {
+	it('passes telemetry and stage options on to the subprocess for each app', async () => {
 		await createTestFile(
 			tempDir,
 			'gkm.config.json',
@@ -739,13 +805,22 @@ describe('openapiCommand - workspace mode', () => {
 		await mkdir(join(tempDir, 'apps/api'), { recursive: true });
 		spawnCalls.length = 0;
 
-		await openapiCommand({ cwd: tempDir, telemetry: true });
+		await openapiCommand({
+			cwd: tempDir,
+			telemetry: true,
+			stage: 'production',
+			profile: 'prod',
+		});
 
 		expect(spawnCalls[0]?.args.slice(1)).toEqual([
 			'openapi',
 			'--app',
 			'api',
 			'--telemetry',
+			'--stage',
+			'production',
+			'--profile',
+			'prod',
 		]);
 	});
 

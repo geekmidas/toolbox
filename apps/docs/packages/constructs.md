@@ -3544,6 +3544,21 @@ const api = new RestApi('Api', {
 ```
 
 `typeBase` is prepended to the error code to form its documentation URI.
+For a documentation site the workspace declares, use its URL on the current
+stage by passing the site and the directory it serves.
+
+```typescript
+const developers = new StaticSite('Developers', { path: 'apps/developers' });
+const api = new RestApi('Api', {
+  path: 'apps/api',
+  problems: { typeBase: { site: developers, path: '/errors/' } },
+});
+```
+
+Export the site from a file included in the workspace's constructs glob.
+The API and Better Auth both read the site's public URL from their environment.
+A string prefix also works for an external documentation site.
+
 `fields.message` selects a `code` and `message` body with `type` and `status`.
 In that format an error without an application code uses its HTTP status as
 a string. The `validation` options apply to body, query, path and header

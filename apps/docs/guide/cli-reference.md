@@ -226,6 +226,12 @@ Write each `RestApi` surface's typed client to `.gkm/client/<surface>.ts` at
 the workspace root. `gkm build` and `gkm dev` do the same as part of their run.
 See [Typed API Client](./openapi-typescript.md).
 
+With `--stage <stage>`, also write each surface's OpenAPI JSON to
+`.gkm/openapi/<stage>/<surface>.json`. Problem types backed by a site use that
+stage's public URL. On SST, expose the documentation site's URL as a stack
+output under its construct name so the CLI can read it from the deployed
+stage. Pass `--profile` when the stage uses a separate AWS profile.
+
 ```bash
 gkm openapi [options]
 

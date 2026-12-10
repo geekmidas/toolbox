@@ -155,6 +155,7 @@ export abstract class AmazonApiGatewayEndpoint<
 					req.response = lambdaProblem(
 						wrappedError,
 						this.endpoint.surface?.problems,
+						this.envParser,
 					);
 					return;
 				}

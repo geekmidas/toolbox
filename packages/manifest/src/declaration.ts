@@ -637,6 +637,8 @@ export interface RestApiDeclaration extends Node {
 	 * what verifying means.
 	 */
 	auth?: Dependency;
+	/** The site that serves this surface's problem type documentation. */
+	problemDocs?: Dependency;
 	/**
 	 * CORS tunables for this surface.
 	 *

@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expo } from '@better-auth/expo';
 import { EnvironmentParser } from '@geekmidas/envkit';
+import { dependenciesOf, providedKeyFor } from '@geekmidas/manifest';
 import { serviceContext } from '@geekmidas/services';
 import { magicLink } from 'better-auth/plugins';
 import { HttpResponse, http } from 'msw';
@@ -20,6 +21,7 @@ import {
 	withTrustedClientIp,
 } from '../auth';
 import { KyselyDatabase } from '../database/kysely';
+import { StaticSite } from '../site';
 import { inProcessBindings } from '../testing/peer';
 
 /**
@@ -303,19 +305,32 @@ describe('BetterAuth.server', () => {
 	});
 
 	it('exposes the retry delay on a cross-origin auth refusal', async () => {
+		const site = new StaticSite('Developers', { path: 'apps/developers' });
 		const construct = new BetterAuth('Auth', {
 			database: tenant,
 			path: 'apps/auth',
 			cors: { exposeHeaders: ['Retry-After', 'X-Retry-After'] },
 			problems: {
-				typeBase: 'https://developers.example.com/errors/',
+				typeBase: { site, path: '/errors/' },
 				fields: { message: 'message' },
 			},
 			options: {
 				rateLimit: { enabled: true, window: 60, max: 1, storage: 'memory' },
 			},
 		});
-		const { app } = await construct.server(options());
+		const surface = construct
+			.declare()
+			.find((node) => node.kind === 'rest-api')!;
+		expect(dependenciesOf(surface)).toContainEqual({
+			target: site.id,
+			kind: 'site',
+		});
+		const { app } = await construct.server(
+			options({
+				[providedKeyFor(site.id, 'site', 'url')]:
+					'https://developers.staging.example.com',
+			}),
+		);
 		const session = () =>
 			app.fetch(
 				new Request(`${AUTH_URL}/api/auth/get-session`, {
@@ -339,7 +354,7 @@ describe('BetterAuth.server', () => {
 			'application/problem+json',
 		);
 		expect(await refused.json()).toEqual({
-			type: 'https://developers.example.com/errors/429',
+			type: 'https://developers.staging.example.com/errors/429',
 			status: 429,
 			code: '429',
 			message: expect.any(String),

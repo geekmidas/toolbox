@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
 	PROBLEM_CONTENT_TYPE,
-	type ProblemOptions,
+	type ProblemRenderOptions,
 	problemOf,
 } from './problems';
 
@@ -14,7 +14,7 @@ import {
 export function honoProblem(
 	c: Context,
 	error: HttpError,
-	options: { isDev: boolean; problems?: ProblemOptions },
+	options: ProblemRenderOptions,
 ): Response {
 	for (const [key, value] of Object.entries(error.headers ?? {})) {
 		c.header(key, value);

@@ -683,6 +683,18 @@ export function localEdgePort(
 		: plan.edge.ports.https;
 }
 
+/** The public address of an HTTP app behind the local edge, if it has one. */
+export function localHttpAddress(
+	resource: PlannedResource,
+	project: string,
+	address: string | undefined,
+	edge: number | undefined,
+): string | undefined {
+	return address && edge !== undefined
+		? onEdge('https', hostFor(resource, project), edge)
+		: address;
+}
+
 /** A host's address on the local edge: its port kept where it is not 443. */
 function onEdge(scheme: 'https' | 'wss', host: string, port: number): string {
 	return `${scheme}://${host}${port === 443 ? '' : `:${port}`}`;
@@ -926,12 +938,12 @@ function urlFor(
 	// the difference: it reads whichever address was injected and composes none,
 	// so this is the target's decision alone.
 	if (resource.kind === 'rest-api' || resource.kind === 'site') {
-		const address = addresses?.[resource.id];
-		const edge = localEdgePort(plan, ports);
-
-		return address && edge !== undefined
-			? onEdge('https', hostFor(resource, project), edge)
-			: address;
+		return localHttpAddress(
+			resource,
+			project,
+			addresses?.[resource.id],
+			localEdgePort(plan, ports),
+		);
 	}
 
 	// The same address, in the scheme a WebSocket client opens.

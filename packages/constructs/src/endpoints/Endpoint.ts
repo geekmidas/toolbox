@@ -48,6 +48,7 @@ import {
 } from './responses';
 import type { RlsConfig } from './rls';
 import { type SessionAuth, sessionAuth } from './sessionAuth';
+import { envParserFor } from './surfaceEnv';
 import { type OwnedWebhooks, withWebhooks } from './webhooks';
 
 /**
@@ -235,8 +236,15 @@ export class Endpoint<
 	static async buildOpenApiSchema(
 		endpoints: Endpoint<any, any, any, any, any, any>[],
 		options?: OpenApiSchemaOptions,
+		envParser?: EnvironmentParser<{}>,
 	) {
-		const doc = await buildOpenApiSchema(endpoints, {
+		const routes = envParser
+			? endpoints.map((endpoint) => ({
+					toOpenApi3Route: (collector?: ComponentCollector) =>
+						endpoint.toOpenApi3Route(collector, envParser),
+				}))
+			: endpoints;
+		const doc = await buildOpenApiSchema(routes, {
 			...Endpoint.surfaceInfo(endpoints),
 			tags: Endpoint.documentTags(endpoints),
 			...definedOnly(options ?? {}),
@@ -629,6 +637,7 @@ export class Endpoint<
 	 */
 	async toOpenApi3Route(
 		componentCollector?: ComponentCollector,
+		envParser = envParserFor(this.surface),
 	): Promise<EndpointOpenApiSchema<TRoute, TMethod>> {
 		// The status the handler answers with — `.status(201)` is documented as
 		// 201, not as the 200 every endpoint used to claim.
@@ -665,7 +674,7 @@ export class Endpoint<
 		}
 
 		// Every refusal it can answer, beside its success.
-		await addErrorResponses(operation, this, componentCollector);
+		await addErrorResponses(operation, this, componentCollector, envParser);
 
 		// Add response schema
 		if (this.outputSchema) {

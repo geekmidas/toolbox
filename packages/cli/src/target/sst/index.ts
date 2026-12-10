@@ -123,9 +123,9 @@ export function awsEnv(credential: AwsCredential): Record<string, string> {
  * `env` without any `AWS_*`, so a host sandbox that passes some cannot put
  * a second account beside the one the credential names.
  */
-function withoutAws(
-	env: Readonly<Record<string, string>>,
-): Record<string, string> {
+export function withoutAws<T extends string | undefined>(
+	env: Readonly<Record<string, T>>,
+): Record<string, T> {
 	return Object.fromEntries(
 		Object.entries(env).filter(([name]) => !name.startsWith('AWS_')),
 	);

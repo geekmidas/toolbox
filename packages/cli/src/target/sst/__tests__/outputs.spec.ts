@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { healthUrl } from '../health';
 import {
 	readOutputs,
 	SST_OUTPUTS_FILE,
 	SstOutputsUnreadable,
+	sstStageSurfaceUrls,
 	surfaceUrls,
 } from '../outputs';
 
@@ -66,6 +67,7 @@ describe('readOutputs', () => {
 	});
 
 	afterEach(() => {
+		vi.unstubAllEnvs();
 		rmSync(root, { recursive: true, force: true });
 	});
 
@@ -81,6 +83,44 @@ describe('readOutputs', () => {
 
 		expect(error).toBeInstanceOf(SstOutputsUnreadable);
 		expect(error).toMatchObject({ path: join(root, SST_OUTPUTS_FILE) });
+	});
+
+	it('reads the requested SST stage using its profile and only returns public stack URLs', async () => {
+		writeFileSync(join(root, 'pnpm-lock.yaml'), '');
+		const checkpoint = {
+			latest: {
+				resources: [
+					{
+						type: 'sst:aws:ApiGatewayV2',
+						outputs: { Developers: 'https://other.example.test' },
+					},
+					{
+						type: 'pulumi:pulumi:Stack',
+						outputs: { Developers: 'https://staging.example.test' },
+					},
+				],
+			},
+		};
+		writeFileSync(
+			join(root, 'pnpm'),
+			`#!/bin/sh
+[ "$*" = 'exec sst state export --stage staging' ] || exit 1
+[ "$AWS_PROFILE" = 'stage-profile' ] || exit 1
+[ -z "$AWS_ACCESS_KEY_ID" ] || exit 1
+cat <<'JSON'
+${JSON.stringify(checkpoint)}
+JSON
+`,
+			{ mode: 0o755 },
+		);
+		vi.stubEnv('PATH', `${root}:${process.env.PATH}`);
+		vi.stubEnv('AWS_ACCESS_KEY_ID', 'from-another-account');
+
+		await expect(
+			sstStageSurfaceUrls(root, 'staging', ['developers'], 'stage-profile'),
+		).resolves.toEqual({
+			developers: 'https://staging.example.test',
+		});
 	});
 });
 

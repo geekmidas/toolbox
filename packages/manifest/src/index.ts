@@ -145,6 +145,7 @@ export {
 	hostLabels,
 	InvalidHostLabel,
 	isHostedDeclaration,
+	problemTypeBaseUrl,
 	WildcardSiteCannotHaveAliases,
 } from './hosts';
 export {

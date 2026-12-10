@@ -64,7 +64,11 @@ export {
 } from './endpoints/Authorizer';
 
 import { EndpointFactory } from './endpoints/EndpointFactory';
-import type { ErrorFormat, ProblemOptions } from './endpoints/problems';
+import {
+	type ErrorFormat,
+	type ProblemOptions,
+	problemDocsEdge,
+} from './endpoints/problems';
 
 /** A header many endpoints read or send, declared once — see `.headers()`. */
 export { defineHeader } from './endpoints/headers';
@@ -511,6 +515,7 @@ export class RestApi<
 	}
 
 	declare(): Declaration[] {
+		const problemDocs = problemDocsEdge(this.config.problems);
 		return [
 			{
 				kind: 'rest-api',
@@ -523,6 +528,7 @@ export class RestApi<
 				...(this.config.telescope ? { telescope: true } : {}),
 				...(this.config.cors ? { cors: this.config.cors } : {}),
 				...(this.authenticator ? { auth: edgeTo(this.authenticator) } : {}),
+				...(problemDocs ? { problemDocs } : {}),
 				// Filled by the build, which already generates one handler per
 				// endpoint and knows the path it wrote it to. A surface that
 				// enumerates its own routes statically — an auth server's single

@@ -72,6 +72,12 @@ export function hostLabels(source: HostLabelSource): HostLabels {
 	};
 }
 
+/** A directory on a site's public URL to which a problem code is appended. */
+export function problemTypeBaseUrl(siteUrl: string, path: string): string {
+	const directory = path.replace(/^\/+|\/+$/g, '');
+	return `${siteUrl.replace(/\/+$/, '')}/${directory ? `${directory}/` : ''}`;
+}
+
 /** One label of a DNS name: lowercase letters, digits and inner hyphens. */
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
