@@ -60,6 +60,8 @@ export const auth = new BetterAuth('Auth', {
 	// its client arrives in `services`, so there is no other way to reach it.
 	dependsOn: [mail],
 	options: async ({ services }) => ({
+		// Exercise the same origin checks during feature-test sign-in.
+		advanced: { disableOriginCheck: false },
 		// Kept in the tenant, so every instance of the auth app counts against
 		// the same budget — and on in every stage, tests included, so a test
 		// runs the limiter production runs. Each client is counted by its own

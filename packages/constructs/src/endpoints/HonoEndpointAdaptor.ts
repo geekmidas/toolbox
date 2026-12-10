@@ -354,6 +354,7 @@ export class HonoEndpoint<
 
 		// Read per request: `isDev` is a static a test may flip.
 		const problemOptions = {
+			problems: endpoint.surface?.problems,
 			get isDev() {
 				return HonoEndpoint.isDev;
 			},
@@ -374,7 +375,11 @@ export class HonoEndpoint<
 					'Request validation failed',
 				);
 				if (answersProblems(endpoint)) {
-					return honoProblem(c, validationFailed(issues), problemOptions);
+					return honoProblem(
+						c,
+						validationFailed(issues, problemOptions.problems),
+						problemOptions,
+					);
 				}
 				return undefined;
 			};
@@ -397,6 +402,7 @@ export class HonoEndpoint<
 							? undefined
 							: await readRequestBody(c.req, contentType, {
 									untyped: 'empty',
+									schema: endpoint.input?.body,
 								});
 				} catch (error) {
 					if (!isHttpError(error)) throw error;
@@ -472,6 +478,13 @@ export class HonoEndpoint<
 						{ err: error, part: 'headers' },
 						'Request validation failed',
 					);
+					if (problemOptions.problems) {
+						return honoProblem(
+							c,
+							validationFailed(error.issues, problemOptions.problems),
+							problemOptions,
+						);
+					}
 					setErrorHeaders(c, error);
 					return c.json(
 						errorBody(error),

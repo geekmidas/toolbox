@@ -52,4 +52,25 @@ describe('OpenApiTsGenerator — refusals', () => {
 
 		expect(content).not.toContain('application/problem+json');
 	});
+
+	it('types the configured validation status, code, message and fields', async () => {
+		const custom = new RestApi('Custom', {
+			path: '.',
+			defaultAuthorizer: 'none',
+			problems: {
+				typeBase: 'https://developers.example.com/errors/',
+				fields: { message: 'message' },
+				validation: { status: 400, code: 'invalid_body', fields: true },
+			},
+		});
+		const content = await new OpenApiTsGenerator().generate([
+			createUser(custom),
+		]);
+
+		expect(content).toContain(
+			"400: {\n          content: {\n            'application/problem+json': { type: string; status: number; instance?: string; code: 'invalid_body'; message: string; fields: Array<{ message: string; path: Array<string | number> }> };",
+		);
+		expect(content).not.toContain("'VALIDATION_FAILED'");
+		expect(content).not.toContain('detail: string');
+	});
 });

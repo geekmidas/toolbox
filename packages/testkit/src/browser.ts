@@ -51,7 +51,8 @@ export interface BrowserOptions {
 	/**
 	 * The page this browser is on: sent as `Origin` on every request that does
 	 * not set its own, and what a relative {@link Browser.visit} resolves
-	 * against. See {@link Browser.on}.
+	 * against. Without a page, a write starts on the destination's origin.
+	 * See {@link Browser.on}.
 	 */
 	origin?: string;
 }
@@ -174,8 +175,13 @@ export class Browser {
 		if (!headers.has('x-forwarded-for')) {
 			headers.set('x-forwarded-for', this.address);
 		}
-		if (this.origin && !headers.has('origin')) {
-			headers.set('origin', this.origin);
+		if (!headers.has('origin')) {
+			const origin =
+				this.origin ??
+				(body && !headers.has('referer')
+					? new URL(request.url).origin
+					: undefined);
+			if (origin) headers.set('origin', origin);
 		}
 		return this.request(
 			{ url: request.url, method: request.method, headers, body },

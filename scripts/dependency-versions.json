@@ -391,7 +391,7 @@
 	},
 	"msw": {
 		"devDependencies": "~2.15.0",
-		"peerDependencies": ">=2.15.0"
+		"peerDependencies": "^2.15.0 || ^3.0.9"
 	},
 	"nanoid": {
 		"dependencies": "~6.0.1"

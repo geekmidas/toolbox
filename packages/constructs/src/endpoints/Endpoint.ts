@@ -37,7 +37,9 @@ import {
 	addErrorResponses,
 	type EndpointError,
 	type ErrorFormat,
+	type ProblemOptions,
 } from './problems';
+import { requestBodyFormat } from './requestBodyFormat';
 import {
 	type DeclaredResponse,
 	declaredContentType,
@@ -705,7 +707,8 @@ export class Endpoint<
 					operation.requestBody = {
 						required: !(await this.isBodyOptional()),
 						content: {
-							'application/json': {
+							[requestBodyFormat(this.input.body as StandardSchemaV1)
+								.contentType]: {
 								schema: bodySchema,
 							},
 						},
@@ -1047,6 +1050,7 @@ export interface EndpointSurface {
 	 * details. Unset, the body it always was.
 	 */
 	errors?: ErrorFormat;
+	problems?: ProblemOptions;
 	/** The refusals a branch's `.error()` declared for every endpoint on it. */
 	refusals?: readonly EndpointError[];
 }

@@ -1463,7 +1463,13 @@ a Hono server, `gkm dev`, API Gateway and a feature test.
 | anything else | nothing — the request is answered `415 Unsupported Media Type` |
 
 A form field is always a string, so coerce what isn't (`z.coerce.number()`).
-A body that fails the schema is the same 422 whatever it was sent as.
+A body that fails the schema gets the surface's validation response regardless
+of its Content-Type.
+
+A body with a top-level `z.file()` or `z.array(z.file())` field is documented
+as `multipart/form-data`. Pass the files and other fields to the generated
+client as a body object. The client encodes it as `FormData` and Fetch adds the
+multipart boundary.
 
 **`response.redirect(url, status = 303)`** sets `Location` and the status
 and sends no body. A redirect is not checked against `.output()`, so a page
@@ -3520,8 +3526,29 @@ A request that its body, query or params schema rejects is a 422 with the code
 The document lists each declared status under `responses`. Its schema is
 `allOf` the shared `#/components/schemas/Problem`, with `code` narrowed to the
 codes declared for that status. The typed client that `gkm` generates carries
-the same bodies. Without `errors`, a surface keeps the error body it has always
-sent. The document still lists the statuses, but it does not describe a body.
+the same bodies. A surface with neither option lists the declared statuses in
+OpenAPI and sends its default error body.
+
+Use `problems` to opt in with a custom format.
+
+```typescript
+const api = new RestApi('Api', {
+  path: 'apps/api',
+  defaultAuthorizer: 'none',
+  problems: {
+    typeBase: 'https://developers.example.com/errors/',
+    fields: { message: 'message' },
+    validation: { status: 400, code: 'invalid_body', fields: true },
+  },
+});
+```
+
+`typeBase` is prepended to the error code to form its documentation URI.
+`fields.message` selects a `code` and `message` body with `type` and `status`.
+In that format an error without an application code uses its HTTP status as
+a string. The `validation` options apply to body, query, path and header
+schemas. With `validation.fields` enabled, their issues appear in `fields` as
+`{ path, message }` entries. The path is an array of field names and indexes.
 
 ### Several responses, and content types beside JSON
 

@@ -64,7 +64,7 @@ export {
 } from './endpoints/Authorizer';
 
 import { EndpointFactory } from './endpoints/EndpointFactory';
-import type { ErrorFormat } from './endpoints/problems';
+import type { ErrorFormat, ProblemOptions } from './endpoints/problems';
 
 /** A header many endpoints read or send, declared once — see `.headers()`. */
 export { defineHeader } from './endpoints/headers';
@@ -212,6 +212,8 @@ export interface RestApiConfig<
 	 * an existing client keeps working until its API opts in.
 	 */
 	errors?: ErrorFormat;
+	/** Opt into problem details with a custom shape. */
+	problems?: ProblemOptions;
 }
 
 /**
@@ -352,6 +354,7 @@ export class RestApi<
 				...(authenticator ? { auth: authenticator } : {}),
 				webhooks: this.#webhooks,
 				...(config.errors ? { errors: config.errors } : {}),
+				...(config.problems ? { problems: config.problems } : {}),
 			},
 		});
 

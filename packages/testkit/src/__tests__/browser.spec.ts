@@ -290,6 +290,11 @@ describe('Browser.on', () => {
 		expect(last().origin).toBe('https://other.test');
 	});
 
+	it('sends the destination origin for a write without a page or referrer', async () => {
+		await new Browser().fetch(`${base}/profile`, { method: 'POST' });
+		expect(last().origin).toBe(new URL(base).origin);
+	});
+
 	it('opens a path on the tenant’s host', async () => {
 		const opened: string[] = [];
 		const browser = new Browser({
