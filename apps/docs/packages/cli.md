@@ -1044,8 +1044,14 @@ export const auth = new BetterAuth('Auth', {
   path: 'apps/auth',
   database: authDb,
   basePath: '/api/auth',
+  cors: { exposeHeaders: ['Retry-After', 'X-Retry-After'] },
 });
 ```
+
+`cors.exposeHeaders` lets a trusted cross-origin frontend read the listed
+headers. Set `problems` to format Better Auth's JSON error responses as
+problem details, with the same `typeBase` and `fields.message` options as a
+REST API.
 
 There is no `entry`: the build generates one from the declaration. The routes
 are a wildcard, so no glob finds them — which is why the entry has to come from

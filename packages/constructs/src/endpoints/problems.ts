@@ -16,11 +16,15 @@
  */
 
 import { HttpError, isHttpError } from '@geekmidas/errors';
-import { convertSchemaWithComponents } from '@geekmidas/schema/conversion';
+import {
+	convertSchemaWithComponents,
+	hasJsonSchema,
+} from '@geekmidas/schema/conversion';
 import type { ComponentCollector } from '@geekmidas/schema/openapi';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { OpenAPIV3_1 } from 'openapi-types';
 import type { EndpointSurface } from './Endpoint';
+import { RequestHeadersInvalid } from './headers';
 
 /** The media type of an RFC 9457 problem details body. */
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
@@ -38,6 +42,20 @@ export const VALIDATION_FAILED = 'VALIDATION_FAILED';
  * unset, a surface answers with the body it always has.
  */
 export type ErrorFormat = 'problem';
+
+/** How an API that opts into problem details writes its refusals. */
+export interface ProblemOptions {
+	/** The documentation URI prefix, including its trailing separator. */
+	typeBase?: string;
+	/** Use a message and code in place of the RFC 9457 title and detail. */
+	fields?: { message: 'message' };
+	validation?: {
+		status?: ErrorStatus;
+		code?: string;
+		/** Write schema issues as a flat list of field paths and messages. */
+		fields?: boolean;
+	};
+}
 
 /** A status a request can be refused or failed with. */
 export type ErrorStatus =
@@ -166,7 +184,23 @@ export function withSurfaceError(
 export function answersProblems(endpoint: {
 	surface?: EndpointSurface;
 }): boolean {
-	return endpoint.surface?.errors === 'problem';
+	return endpoint.surface?.errors === 'problem' || !!endpoint.surface?.problems;
+}
+
+interface ProblemField {
+	path: (string | number)[];
+	message: string;
+}
+
+interface MessageProblem extends Pick<Problem, 'type' | 'status' | 'details'> {
+	code: string;
+	message: string;
+	fields?: ProblemField[];
+}
+
+interface ProblemRenderOptions {
+	isDev: boolean;
+	problems?: ProblemOptions;
 }
 
 /**
@@ -176,31 +210,73 @@ export function answersProblems(endpoint: {
  * read, a query that failed — so they reach the response only under
  * `gkm dev`, as with the default body; a 4xx's details are the client's.
  */
-export function problemOf(
-	error: HttpError,
-	options: { isDev: boolean },
-): Problem {
+export function problemOf(error: HttpError, options: ProblemRenderOptions) {
+	const { problems } = options;
 	const internal = error.statusCode >= 500 && !options.isDev;
+	const compact = problems?.fields?.message === 'message';
+	const code = error.code ?? (compact ? String(error.statusCode) : undefined);
+	const type =
+		problems?.typeBase && code ? problems.typeBase + code : 'about:blank';
+	const fields =
+		problems?.validation?.fields && error instanceof InputValidationFailure;
+	const details = !internal && !fields ? error.details : undefined;
+	const extra = {
+		...(details !== undefined ? { details } : {}),
+		...(fields && !internal
+			? {
+					fields: error.issues.map(({ path, message }) => ({
+						path: (path ?? []).map((segment) => {
+							const key = typeof segment === 'object' ? segment.key : segment;
+							return typeof key === 'number' ? key : String(key);
+						}),
+						message,
+					})),
+				}
+			: {}),
+	};
+	if (compact) {
+		return {
+			type,
+			status: error.statusCode,
+			code: code!,
+			message: error.message,
+			...extra,
+		} satisfies MessageProblem;
+	}
 	return {
-		type: 'about:blank',
+		type,
 		title: error.statusMessage,
 		status: error.statusCode,
 		detail: error.message,
-		...(error.code !== undefined ? { code: error.code } : {}),
-		...(!internal && error.details !== undefined
-			? { details: error.details }
-			: {}),
+		...(code !== undefined ? { code } : {}),
+		...extra,
+	} satisfies Problem;
+}
+
+function validationRefusal(options?: ProblemOptions): EndpointError {
+	return {
+		status: options?.validation?.status ?? 422,
+		code: options?.validation?.code ?? VALIDATION_FAILED,
+		description: 'The request did not match its schema.',
 	};
 }
 
-/** A request its input schemas refused, as the 422 a problem surface sends. */
+class InputValidationFailure extends HttpError {
+	constructor(
+		readonly issues: readonly StandardSchemaV1.Issue[],
+		options?: ProblemOptions,
+	) {
+		const { status, code } = validationRefusal(options);
+		super(status, 'Validation failed', { code, details: issues });
+	}
+}
+
+/** A request its input schemas refused, in the surface's problem format. */
 export function validationFailed(
 	issues: readonly StandardSchemaV1.Issue[],
+	options?: ProblemOptions,
 ): HttpError {
-	return new HttpError(422, 'Validation failed', {
-		code: VALIDATION_FAILED,
-		details: issues,
-	});
+	return new InputValidationFailure(issues, options);
 }
 
 /**
@@ -208,21 +284,30 @@ export function validationFailed(
  * or wrapped in the `UnprocessableEntityError` parsing throws — as a
  * `VALIDATION_FAILED` 422. Anything else is returned as it was.
  */
-export function asValidationFailed(error: unknown): unknown {
-	if (Array.isArray(error)) return validationFailed(error);
+export function asValidationFailed(
+	error: unknown,
+	options?: ProblemOptions,
+): unknown {
+	if (Array.isArray(error)) return validationFailed(error, options);
+	if (options && error instanceof RequestHeadersInvalid) {
+		return validationFailed(error.issues, options);
+	}
 	if (
 		isHttpError(error) &&
 		error.statusCode === 422 &&
 		error.code === undefined &&
 		Array.isArray(error.details?.validationErrors)
 	) {
-		return validationFailed(error.details.validationErrors);
+		return validationFailed(error.details.validationErrors, options);
 	}
 	return error;
 }
 
 /** The problem response an API Gateway Lambda answers `error` with. */
-export function lambdaProblem(error: HttpError): {
+export function lambdaProblem(
+	error: HttpError,
+	problems?: ProblemOptions,
+): {
 	statusCode: number;
 	headers: Record<string, string>;
 	body: string;
@@ -234,7 +319,10 @@ export function lambdaProblem(error: HttpError): {
 			'Content-Type': PROBLEM_CONTENT_TYPE,
 		},
 		body: JSON.stringify(
-			problemOf(error, { isDev: process.env.NODE_ENV === 'development' }),
+			problemOf(error, {
+				isDev: process.env.NODE_ENV === 'development',
+				problems,
+			}),
 		),
 	};
 }
@@ -280,6 +368,83 @@ const VALIDATION_DETAILS: OpenAPIV3_1.SchemaObject = {
 	},
 };
 
+const VALIDATION_FIELDS: OpenAPIV3_1.SchemaObject = {
+	type: 'array',
+	items: {
+		type: 'object',
+		properties: {
+			message: { type: 'string' },
+			path: { type: 'array', items: { type: ['string', 'number'] } },
+		},
+		required: ['message', 'path'],
+	},
+};
+
+export function problemSchema(
+	options?: ProblemOptions,
+): OpenAPIV3_1.SchemaObject {
+	if (!options) return PROBLEM_SCHEMA;
+	const properties = { ...PROBLEM_SCHEMA.properties };
+	const required = [...PROBLEM_SCHEMA.required!];
+	if (options.typeBase) {
+		properties.type = {
+			type: 'string',
+			description: `The refusal's documentation URI under ${options.typeBase}.`,
+		};
+	}
+	if (options.fields?.message === 'message') {
+		delete properties.title;
+		delete properties.detail;
+		properties.message = PROBLEM_SCHEMA.properties!.detail!;
+		required.splice(0, required.length, 'type', 'status', 'code', 'message');
+	}
+	if (options.validation?.fields) properties.fields = VALIDATION_FIELDS;
+	return { ...PROBLEM_SCHEMA, properties, required };
+}
+
+/** The properties specific to the refusals documented under one status. */
+export async function problemResponseSchema(
+	errors: readonly EndpointError[],
+	options?: ProblemOptions,
+	collector?: ComponentCollector,
+): Promise<OpenAPIV3_1.SchemaObject> {
+	const validation = validationRefusal(options);
+	const details: OpenAPIV3_1.SchemaObject[] = [];
+	let fields = false;
+	for (const error of errors) {
+		const validates =
+			error.status === validation.status && error.code === validation.code;
+		if (validates && options?.validation?.fields) {
+			fields = true;
+			continue;
+		}
+		const schema = error.details
+			? hasJsonSchema(error.details)
+				? await convertSchemaWithComponents(error.details, collector)
+				: {}
+			: validates
+				? VALIDATION_DETAILS
+				: undefined;
+		if (schema) details.push(schema);
+	}
+	return {
+		type: 'object',
+		properties: {
+			code: { type: 'string', enum: errors.map((error) => error.code) },
+			...(details.length === 1
+				? { details: details[0] }
+				: details.length > 1
+					? { details: { anyOf: details } }
+					: {}),
+			...(fields ? { fields: VALIDATION_FIELDS } : {}),
+		},
+		required:
+			fields && errors.length === 1 && validation.status < 500
+				? ['code', 'fields']
+				: ['code'],
+	};
+}
+
 /** A status's reason phrase, as `HttpError` gives it. */
 function reasonPhrase(status: number): string {
 	return new HttpError(status).statusMessage;
@@ -299,19 +464,23 @@ export function documentedErrors(endpoint: {
 		endpoint.errors,
 	);
 	const input = endpoint.input as Record<string, unknown> | undefined;
-	const validates = !!(input?.body || input?.query || input?.params);
+	const options = endpoint.surface?.problems;
+	const validates = !!(
+		input?.body ||
+		input?.query ||
+		input?.params ||
+		(options && input?.headers)
+	);
 	if (!answersProblems(endpoint) || !validates) return declared;
-	if (declared.some((e) => e.status === 422 && e.code === VALIDATION_FAILED)) {
+	const validation = validationRefusal(options);
+	if (
+		declared.some(
+			(e) => e.status === validation.status && e.code === validation.code,
+		)
+	) {
 		return declared;
 	}
-	return [
-		{
-			status: 422,
-			code: VALIDATION_FAILED,
-			description: 'The request did not match its schema.',
-		},
-		...declared,
-	];
+	return [validation, ...declared];
 }
 
 /** Declared refusals, grouped by status in ascending order. */
@@ -346,10 +515,19 @@ export async function addErrorResponses(
 	if (errors.length === 0) return;
 
 	const problems = answersProblems(endpoint);
-	if (problems) collector?.addSchema(PROBLEM_SCHEMA_ID, PROBLEM_SCHEMA);
-	const problem = collector
-		? collector.getReference(PROBLEM_SCHEMA_ID)
-		: PROBLEM_SCHEMA;
+	const options = endpoint.surface?.problems;
+	const schema = problemSchema(options);
+	// A combined document can include surfaces with different contracts.
+	let schemaId = PROBLEM_SCHEMA_ID;
+	if (collector && problems) {
+		const signature = JSON.stringify(schema);
+		const existing = collector.schemas[schemaId];
+		if (existing && JSON.stringify(existing) !== signature) {
+			schemaId = `${endpoint.surface!.id}${PROBLEM_SCHEMA_ID}`;
+		}
+		collector.addSchema(schemaId, schema);
+	}
+	const problem = collector ? collector.getReference(schemaId) : schema;
 
 	operation.responses ??= {};
 	for (const [status, group] of errorsByStatus(errors)) {
@@ -361,26 +539,7 @@ export async function addErrorResponses(
 		const response: OpenAPIV3_1.ResponseObject = { description };
 
 		if (problems) {
-			const details: OpenAPIV3_1.SchemaObject[] = [];
-			for (const error of group) {
-				const schema =
-					error.code === VALIDATION_FAILED && !error.details
-						? VALIDATION_DETAILS
-						: await convertSchemaWithComponents(error.details, collector);
-				if (schema) details.push(schema);
-			}
-			const narrowed: OpenAPIV3_1.SchemaObject = {
-				type: 'object',
-				properties: {
-					code: { type: 'string', enum: group.map((e) => e.code) },
-					...(details.length === 1
-						? { details: details[0] }
-						: details.length > 1
-							? { details: { anyOf: details } }
-							: {}),
-				},
-				required: ['code'],
-			};
+			const narrowed = await problemResponseSchema(group, options, collector);
 			response.content = {
 				[PROBLEM_CONTENT_TYPE]: { schema: { allOf: [problem, narrowed] } },
 			};

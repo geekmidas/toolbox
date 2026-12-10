@@ -15,7 +15,10 @@ import { parseRequestHeaders, VALIDATED_HEADERS } from './headers';
 import type { Telemetry } from './lambdaTelemetry';
 import { answersProblems, asValidationFailed, lambdaProblem } from './problems';
 import { enforceRateLimit } from './rateLimit';
-import { readRequestBody } from './readRequestBody';
+import {
+	type ReadRequestBodyOptions,
+	readRequestBody,
+} from './readRequestBody';
 import { envParserFor } from './surfaceEnv';
 
 /**
@@ -149,7 +152,10 @@ export abstract class AmazonApiGatewayEndpoint<
 				);
 				const wrappedError = wrapError(req.error);
 				if (answersProblems(this.endpoint)) {
-					req.response = lambdaProblem(wrappedError);
+					req.response = lambdaProblem(
+						wrappedError,
+						this.endpoint.surface?.problems,
+					);
 					return;
 				}
 
@@ -179,6 +185,7 @@ export abstract class AmazonApiGatewayEndpoint<
 		body: string | undefined | null,
 		isBase64Encoded: boolean | undefined,
 		contentType: string | undefined,
+		schema?: ReadRequestBodyOptions['schema'],
 	): Promise<unknown> {
 		if (!body) return undefined;
 
@@ -190,7 +197,7 @@ export abstract class AmazonApiGatewayEndpoint<
 			body: bytes,
 		});
 
-		return readRequestBody(request, contentType, { untyped: 'json' });
+		return readRequestBody(request, contentType, { untyped: 'json', schema });
 	}
 
 	/**
@@ -208,6 +215,7 @@ export abstract class AmazonApiGatewayEndpoint<
 			body,
 			isBase64Encoded,
 			contentType,
+			this.endpoint.input.body,
 		);
 	}
 
@@ -242,7 +250,9 @@ export abstract class AmazonApiGatewayEndpoint<
 					}
 				} catch (error) {
 					// Convert validation errors to 422 Unprocessable Entity
-					if (answersProblems(this.endpoint)) throw asValidationFailed(error);
+					if (answersProblems(this.endpoint)) {
+						throw asValidationFailed(error, this.endpoint.surface?.problems);
+					}
 					if (error && typeof error === 'object' && Array.isArray(error)) {
 						throw new UnprocessableEntityError('Validation failed', error);
 					}

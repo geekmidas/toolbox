@@ -27,6 +27,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import type { EnvironmentParser } from '@geekmidas/envkit';
+import { HttpError } from '@geekmidas/errors';
 import type { Environment, Reader } from '@geekmidas/manifest';
 import {
 	CLIENT_IP_HEADER,
@@ -58,6 +59,11 @@ import {
 	type ServicesOf,
 	serverHalfOf,
 } from './construct-interface';
+import {
+	PROBLEM_CONTENT_TYPE,
+	type ProblemOptions,
+	problemOf,
+} from './endpoints/problems';
 import { environmentValues, runtimeEnvironmentValues } from './environment';
 import {
 	loadBetterAuth,
@@ -151,6 +157,12 @@ export interface BetterAuthConfig<
 	 * between stages the way the host can.
 	 */
 	basePath?: string;
+	/** Response headers that a trusted cross-origin web app can read. */
+	cors?: {
+		exposeHeaders?: readonly string[];
+	};
+	/** Write Better Auth's JSON refusals as problem details. */
+	problems?: Omit<ProblemOptions, 'validation'>;
 	/**
 	 * The constructs `options` uses — the mailer a magic link goes through,
 	 * most often.
@@ -475,7 +487,15 @@ export class BetterAuth<
 			}))
 			.parse();
 
-		app.use('*', cors({ origin: origins, credentials: true, maxAge: 3600 }));
+		app.use(
+			'*',
+			cors({
+				origin: origins,
+				credentials: true,
+				maxAge: 3600,
+				exposeHeaders: [...(this.config.cors?.exposeHeaders ?? [])],
+			}),
+		);
 
 		// Read off the declaration rather than restated here. `ANY` is every
 		// method Better Auth routes internally, which is the reason the
@@ -491,11 +511,14 @@ export class BetterAuth<
 					? (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const)
 					: ([endpoint.method] as const);
 
-			app.on([...methods], endpoint.path, (c) =>
-				server.handler(
+			app.on([...methods], endpoint.path, async (c) => {
+				const response = await server.handler(
 					withTrustedClientIp(c.req.raw, remoteAddressOf(c), edgeToken),
-				),
-			);
+				);
+				return this.config.problems
+					? authProblem(response, this.config.problems)
+					: response;
+			});
 		}
 
 		return { app, auth: server };
@@ -679,6 +702,48 @@ export class BetterAuth<
 			},
 		};
 	}
+}
+
+/** Keep Better Auth's status, protocol headers and stable refusal code. */
+async function authProblem(
+	response: Response,
+	problems: NonNullable<BetterAuthConfig<Consumable>['problems']>,
+): Promise<Response> {
+	const mediaType = response.headers.get('content-type')?.split(';')[0];
+	if (response.status < 400 || mediaType !== 'application/json')
+		return response;
+
+	const payload = await response
+		.clone()
+		.json()
+		.catch(() => null);
+	if (
+		!payload ||
+		typeof payload !== 'object' ||
+		!('message' in payload) ||
+		typeof payload.message !== 'string'
+	)
+		return response;
+
+	const code =
+		'code' in payload && typeof payload.code === 'string'
+			? payload.code
+			: undefined;
+	const error = new HttpError(response.status, payload.message, {
+		statusMessage: response.statusText,
+		code,
+		details: 'details' in payload ? payload.details : undefined,
+	});
+	const headers = new Headers(response.headers);
+	headers.delete('content-length');
+	headers.set('content-type', PROBLEM_CONTENT_TYPE);
+	return Response.json(
+		problemOf(error, {
+			isDev: process.env.NODE_ENV === 'development',
+			problems,
+		}),
+		{ status: response.status, statusText: response.statusText, headers },
+	);
 }
 
 /** Links already rewritten — an `options` object is reused across builds. */

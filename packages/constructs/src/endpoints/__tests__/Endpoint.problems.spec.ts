@@ -22,6 +22,16 @@ const problems = new RestApi('Problems', {
 	errors: 'problem',
 });
 const legacy = new RestApi('Legacy', { path: '.', defaultAuthorizer: 'none' });
+const typeBase = 'https://developers.example.com/errors/';
+const custom = new RestApi('Custom', {
+	path: '.',
+	defaultAuthorizer: 'none',
+	problems: {
+		typeBase,
+		fields: { message: 'message' },
+		validation: { status: 400, code: 'invalid_body', fields: true },
+	},
+});
 
 const serviceDiscovery = ServiceDiscovery.getInstance(
 	new EnvironmentParser({}),
@@ -60,6 +70,89 @@ const post = (body: unknown) => ({
 	method: 'POST',
 	headers: { 'content-type': 'application/json' },
 	body: JSON.stringify(body),
+});
+
+describe('a surface with custom problem details', () => {
+	const endpoint = custom
+		.post('/custom')
+		.body(z.object({ email: z.email() }))
+		.headers(z.object({ 'x-project': z.string().min(1) }))
+		.handle(async () => ({}));
+
+	it('gives declared refusals a documentation URI and a message', async () => {
+		const response = await mount(createUser(custom)).request(
+			'/users',
+			post({ name: 'Ada', email: 'ada@example.com' }),
+		);
+		expect(response.status).toBe(409);
+		expect(await response.json()).toEqual({
+			type: `${typeBase}EMAIL_TAKEN`,
+			status: 409,
+			code: 'EMAIL_TAKEN',
+			message: 'That email is registered',
+			details: { email: 'ada@example.com' },
+		});
+	});
+
+	it.each([
+		[{ email: 'invalid' }, 'email'],
+		[{ email: 'ada@example.com' }, 'x-project'],
+	] as const)('answers invalid input at %s consistently in Hono and Lambda', async (body, field) => {
+		const init = post(body);
+		const response = await mount(endpoint).request('/custom', init);
+		const lambda = await new AmazonApiGatewayV2Endpoint(endpoint).handler(
+			createMockV2Event({
+				routeKey: 'POST /custom',
+				rawPath: '/custom',
+				headers: init.headers,
+				body: init.body,
+			}),
+			createMockContext(),
+		);
+
+		expect(response.status).toBe(400);
+		expect(response.headers.get('content-type')).toBe(
+			'application/problem+json',
+		);
+		const payload = await response.json();
+		expect(payload).toEqual({
+			type: `${typeBase}invalid_body`,
+			status: 400,
+			code: 'invalid_body',
+			message: 'Validation failed',
+			fields: [{ path: [field], message: expect.any(String) }],
+		});
+		expect(lambda.statusCode).toBe(400);
+		expect(JSON.parse(lambda.body!)).toEqual(payload);
+	});
+
+	it('documents the configured Problem beside a surface using the default shape', async () => {
+		const doc = await Endpoint.buildOpenApiSchema([
+			createUser(problems),
+			endpoint,
+		]);
+		const responses = (doc.paths['/custom'] as any).post.responses;
+		expect(Object.keys(responses)).toEqual(['200', '400']);
+		expect(doc.components?.schemas?.CustomProblem).toMatchObject({
+			properties: {
+				type: { description: expect.stringContaining(typeBase) },
+				message: { type: 'string' },
+			},
+			required: ['type', 'status', 'code', 'message'],
+		});
+		expect(
+			responses[400].content['application/problem+json'].schema.allOf,
+		).toEqual([
+			{ $ref: '#/components/schemas/CustomProblem' },
+			expect.objectContaining({
+				properties: {
+					code: { type: 'string', enum: ['invalid_body'] },
+					fields: expect.objectContaining({ type: 'array' }),
+				},
+				required: ['code', 'fields'],
+			}),
+		]);
+	});
 });
 
 describe('the refusals an endpoint declares', () => {

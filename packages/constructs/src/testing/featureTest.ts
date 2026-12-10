@@ -511,14 +511,7 @@ export function featureTest<
 			// Last, after whatever a test adds with `msw.use`, which goes first.
 			unmatchedDelivery,
 		);
-		network.listen({
-			onUnhandledRequest(request, print) {
-				// A real local service — Mailpit, MinIO — is used directly; only a
-				// URL with nothing real behind it has to be answered here.
-				if (isLocal(new URL(request.url))) return;
-				print.error();
-			},
-		});
+		listenForTestRequests(network);
 		// After MSW's interceptor, so the stamp is on before a request is caught.
 		const restoreStamp = installContextFetch();
 		// Outermost: once a request the test made has answered, what it
@@ -1516,6 +1509,29 @@ function isLocal(url: URL): boolean {
 		url.hostname === '127.0.0.1' ||
 		url.hostname.endsWith('.localhost')
 	);
+}
+
+/** Both MSW majors let local services through and reject unmocked HTTP. */
+function listenForTestRequests(network: SetupServer): void {
+	const options = {
+		onUnhandledRequest(request: Request, print: { error(): void }) {
+			if (!isLocal(new URL(request.url))) print.error();
+		},
+		onUnhandledFrame({
+			frame,
+		}: {
+			frame: { protocol: string; data: unknown };
+		}) {
+			if (frame.protocol !== 'http') return;
+			const { request } = frame.data as { request: Request };
+			if (!isLocal(new URL(request.url))) {
+				throw new Error(
+					`No test handler for ${request.method} ${request.url}.`,
+				);
+			}
+		},
+	};
+	network.listen(options);
 }
 
 /** What `signInWithMagicLink` uses of a better-auth client. */

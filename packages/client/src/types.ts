@@ -79,12 +79,20 @@ type RequestBodyOf<Op, Optional extends boolean> = Op extends {
 		// inferred as `unknown`, so a GET accepted any body at all.
 		[NonNullable<RB>] extends [never]
 		? never
-		: NonNullable<RB> extends { content?: { 'application/json'?: infer B } }
+		: NonNullable<RB> extends { content?: infer Content }
 			? Optional extends true
-				? B | undefined
-				: B
+				? BodyContent<Content> | undefined
+				: BodyContent<Content>
 			: never
 	: never;
+
+type BodyContent<Content> = {
+	[K in keyof Content]: K extends 'application/json'
+		? Content[K]
+		: K extends 'multipart/form-data'
+			? Content[K] | FormData
+			: never;
+}[keyof Content];
 
 /**
  * Whether `K` is an optional key of `T`. Asked of `T` itself: `infer` on
@@ -301,6 +309,8 @@ export interface FetcherOptions {
 	onResponse?: (response: Response) => Response | Promise<Response>;
 	onError?: (error: Error) => void | Promise<void>;
 	fetch?: typeof fetch;
+	/** Operations whose request objects are encoded as multipart form data. */
+	multipart?: readonly string[];
 	/**
 	 * W3C trace context (`traceparent`, `tracestate`) on every request to
 	 * `baseURL`'s origin — never another. Continues the active OpenTelemetry

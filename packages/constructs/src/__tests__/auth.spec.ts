@@ -302,6 +302,50 @@ describe('BetterAuth.server', () => {
 		expect(stranger.headers.get('access-control-allow-origin')).toBeNull();
 	});
 
+	it('exposes the retry delay on a cross-origin auth refusal', async () => {
+		const construct = new BetterAuth('Auth', {
+			database: tenant,
+			path: 'apps/auth',
+			cors: { exposeHeaders: ['Retry-After', 'X-Retry-After'] },
+			problems: {
+				typeBase: 'https://developers.example.com/errors/',
+				fields: { message: 'message' },
+			},
+			options: {
+				rateLimit: { enabled: true, window: 60, max: 1, storage: 'memory' },
+			},
+		});
+		const { app } = await construct.server(options());
+		const session = () =>
+			app.fetch(
+				new Request(`${AUTH_URL}/api/auth/get-session`, {
+					headers: { origin: WEB_ORIGIN, 'x-gkm-client-ip': '192.0.2.75' },
+				}),
+				inProcessBindings(),
+			);
+		expect((await session()).status).toBe(200);
+
+		const refused = await session();
+		expect(refused.status).toBe(429);
+		expect(refused.headers.get('access-control-allow-origin')).toBe(WEB_ORIGIN);
+		expect(
+			refused.headers
+				.get('access-control-expose-headers')
+				?.toLowerCase()
+				.split(/,\s*/),
+		).toEqual(['retry-after', 'x-retry-after']);
+		expect(Number(refused.headers.get('x-retry-after'))).toBeGreaterThan(0);
+		expect(refused.headers.get('content-type')).toBe(
+			'application/problem+json',
+		);
+		expect(await refused.json()).toEqual({
+			type: 'https://developers.example.com/errors/429',
+			status: 429,
+			code: '429',
+			message: expect.any(String),
+		});
+	});
+
 	it('trusts the derived origins plus any its options add', async () => {
 		// Better Auth enforces the list (and relaxes it under a test runner), so
 		// what is asserted is the list this construct hands it.

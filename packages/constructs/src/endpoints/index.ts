@@ -75,9 +75,13 @@ export {
 	type ErrorFormat,
 	type ErrorStatus,
 	ErrorStatusNotARefusal,
+	errorsByStatus,
 	PROBLEM_CONTENT_TYPE,
 	PROBLEM_SCHEMA_ID,
 	type Problem,
+	type ProblemOptions,
+	problemResponseSchema,
+	problemSchema,
 	VALIDATION_FAILED,
 } from './problems';
 export {
@@ -87,6 +91,7 @@ export {
 	SUPPORTED_BODY_TYPES,
 	UnsupportedRequestContentType,
 } from './readRequestBody';
+export { MULTIPART_FORM_DATA, requestBodyFormat } from './requestBodyFormat';
 export {
 	type BinaryBody,
 	type BinarySchema,

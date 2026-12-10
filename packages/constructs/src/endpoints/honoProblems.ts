@@ -1,7 +1,11 @@
 import type { HttpError } from '@geekmidas/errors';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { PROBLEM_CONTENT_TYPE, problemOf } from './problems';
+import {
+	PROBLEM_CONTENT_TYPE,
+	type ProblemOptions,
+	problemOf,
+} from './problems';
 
 /**
  * The problem details response Hono answers `error` with, carrying the
@@ -10,7 +14,7 @@ import { PROBLEM_CONTENT_TYPE, problemOf } from './problems';
 export function honoProblem(
 	c: Context,
 	error: HttpError,
-	options: { isDev: boolean },
+	options: { isDev: boolean; problems?: ProblemOptions },
 ): Response {
 	for (const [key, value] of Object.entries(error.headers ?? {})) {
 		c.header(key, value);

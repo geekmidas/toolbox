@@ -91,11 +91,25 @@ export class TypedFetcher<Paths> {
 
 		// Add body if present
 		if (config && 'body' in config && config.body) {
-			requestConfig.body = JSON.stringify(config.body);
-			requestConfig.headers = {
-				...requestConfig.headers,
-				'Content-Type': 'application/json',
-			};
+			const body = config.body;
+			if (
+				body instanceof FormData ||
+				this.options.multipart?.includes(endpoint)
+			) {
+				requestConfig.body =
+					body instanceof FormData ? body : multipartBody(body);
+				// Fetch sets the Content-Type and the boundary together.
+				const headers = requestConfig.headers as Record<string, string>;
+				for (const name of Object.keys(headers)) {
+					if (name.toLowerCase() === 'content-type') delete headers[name];
+				}
+			} else {
+				requestConfig.body = JSON.stringify(body);
+				requestConfig.headers = {
+					...requestConfig.headers,
+					'Content-Type': 'application/json',
+				};
+			}
 		}
 
 		// Trace context, before the interceptor so it sees the final headers
@@ -165,6 +179,17 @@ export class TypedFetcher<Paths> {
 		const route = routeParts.join(' ');
 		return { method: method?.toLowerCase() ?? '', route } as ParseEndpoint<T>;
 	}
+}
+
+function multipartBody(body: unknown): FormData {
+	const form = new FormData();
+	for (const [name, value] of Object.entries(body as Record<string, unknown>)) {
+		for (const part of Array.isArray(value) ? value : [value]) {
+			if (part !== undefined)
+				form.append(name, part instanceof Blob ? part : String(part));
+		}
+	}
+	return form;
 }
 
 export function createTypedFetcher<Paths>(options?: FetcherOptions) {

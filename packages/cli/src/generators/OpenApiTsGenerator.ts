@@ -1,6 +1,8 @@
 import {
 	documentResponseHeaders,
 	type Endpoint,
+	MULTIPART_FORM_DATA,
+	requestBodyFormat,
 } from '@geekmidas/constructs/endpoints';
 import {
 	getRegisteredZodJsonSchemas,
@@ -23,11 +25,7 @@ import {
 	printResponses,
 	type ResponsesInfo,
 } from './openApiResponses.js';
-import {
-	type ProblemResponsesInfo,
-	problemResponsesOf,
-	withProblemResponses,
-} from './problemResponses.js';
+import { withProblemResponses } from './problemResponses.js';
 import { generateWebhookTypes } from './webhookTypes.js';
 
 export type { ClientTelemetryDefault } from './clientTelemetry.js';
@@ -110,7 +108,8 @@ interface EndpointInfo extends ResponsesInfo {
 	summary?: string;
 	deprecated?: boolean;
 	/** The refusals it documents, beside its success. */
-	problemResponses?: ProblemResponsesInfo;
+	endpointDefinition: Endpoint<any, any, any, any, any, any>;
+	requestBodyType: ReturnType<typeof requestBodyFormat>['contentType'];
 	/** The headers its successful response carries — `.responseHeaders()`. */
 	responseHeaders?: Record<string, ResponseHeaderInfo>;
 }
@@ -203,6 +202,9 @@ export class OpenApiTsGenerator {
 			schemaInterfaces,
 			pathsInterface,
 			telemetryDefault,
+			multipart: endpointInfos
+				.filter((info) => info.requestBodyType === MULTIPART_FORM_DATA)
+				.map((info) => info.endpoint),
 		});
 		return module + webhookTypes;
 	}
@@ -236,7 +238,8 @@ export class OpenApiTsGenerator {
 					operationId: ep.operationId,
 					responseType: ep.responseType ?? 'application/json',
 					summary: ep.summary,
-					problemResponses: problemResponsesOf(ep),
+					endpointDefinition: ep,
+					requestBodyType: requestBodyFormat(ep.input?.body).contentType,
 					deprecated: ep.deprecated,
 					bodyOptional:
 						typeof ep.isBodyOptional === 'function'
@@ -669,8 +672,14 @@ export class OpenApiTsGenerator {
 
 		switch (schema.type) {
 			case 'string':
+				if (schema.format === 'binary') return 'File';
 				if (schema.enum) {
-					return schema.enum.map((e: string) => `'${e}'`).join(' | ');
+					return schema.enum
+						.map(
+							(value) =>
+								`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`,
+						)
+						.join(' | ');
 				}
 				return 'string';
 			case 'number':
@@ -769,7 +778,7 @@ export class OpenApiTsGenerator {
 			const key = info.bodyOptional ? 'requestBody?' : 'requestBody';
 			parts.push(`${key}: {
         content: {
-          'application/json': ${bodyName};
+          '${info.requestBodyType}': ${bodyName};
         };
       }`);
 		}
@@ -819,13 +828,11 @@ export class OpenApiTsGenerator {
 					: responses,
 			);
 		}
-		if (info.problemResponses) {
-			parts.push(
-				withProblemResponses(parts.pop()!, info.problemResponses, (s) =>
-					this.jsonSchemaTypeToTs(s),
-				),
-			);
-		}
+		parts.push(
+			await withProblemResponses(parts.pop()!, info.endpointDefinition, (s) =>
+				this.jsonSchemaTypeToTs(s),
+			),
+		);
 
 		return `{\n      ${parts.join(';\n      ')};\n    }`;
 	}
@@ -837,6 +844,7 @@ export class OpenApiTsGenerator {
 		schemaInterfaces: string;
 		pathsInterface: string;
 		telemetryDefault: string;
+		multipart: string[];
 	}): string {
 		const {
 			info,
@@ -845,7 +853,11 @@ export class OpenApiTsGenerator {
 			schemaInterfaces,
 			pathsInterface,
 			telemetryDefault,
+			multipart,
 		} = params;
+		const multipartOption = multipart.length
+			? `\n    multipart: ${JSON.stringify(multipart)},`
+			: '';
 
 		const telemetrySection = `
 // ============================================================
@@ -940,7 +952,7 @@ export function createApi(options: CreateApiOptions) {
     authStrategies: options.authStrategies,
     onRequest: options.onRequest,
     ...(options.fetch ? { fetch: options.fetch } : {}),
-    telemetry: options.telemetry ?? telemetryDefault,
+    telemetry: options.telemetry ?? telemetryDefault,${multipartOption}
   });
 
   const hooks = createEndpointHooks<paths>(fetcher, { queryClient: options.queryClient });
@@ -988,7 +1000,7 @@ export function createApi(options: CreateApiOptions) {
   const { queryClient, ...fetcherOptions } = options;
   const request = createTypedFetcher<paths>({
     ...fetcherOptions,
-    telemetry: options.telemetry ?? telemetryDefault,
+    telemetry: options.telemetry ?? telemetryDefault,${multipartOption}
   });
 
   const hooks = createEndpointHooks<paths>(request, { queryClient });

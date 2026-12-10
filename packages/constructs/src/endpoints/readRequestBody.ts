@@ -1,4 +1,6 @@
 import { HttpError } from '@geekmidas/errors';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { MULTIPART_FORM_DATA, requestBodyFormat } from './requestBodyFormat';
 
 /**
  * The media types an endpoint's `.body()` schema can be handed — as written
@@ -7,7 +9,7 @@ import { HttpError } from '@geekmidas/errors';
 export const SUPPORTED_BODY_TYPES = [
 	'application/json',
 	'application/x-www-form-urlencoded',
-	'multipart/form-data',
+	MULTIPART_FORM_DATA,
 	'text/*',
 ] as const;
 
@@ -64,6 +66,7 @@ export interface ReadRequestBodyOptions {
 	 * (`'empty'`, what a Hono server has always done).
 	 */
 	untyped: 'json' | 'empty';
+	schema?: StandardSchemaV1;
 }
 
 /**
@@ -94,9 +97,13 @@ export async function readRequestBody(
 
 	if (
 		mediaType === 'application/x-www-form-urlencoded' ||
-		mediaType === 'multipart/form-data'
+		mediaType === MULTIPART_FORM_DATA
 	) {
-		return formFields(await readForm(source, mediaType));
+		const arrays =
+			mediaType === MULTIPART_FORM_DATA
+				? requestBodyFormat(options.schema).arrayFields
+				: undefined;
+		return formFields(await readForm(source, mediaType), arrays);
 	}
 
 	if (mediaType.startsWith('text/')) return source.text();
@@ -140,13 +147,16 @@ type FormValue = NonNullable<ReturnType<FormData['get']>>;
  * A form's fields as an object, the way Hono's `parseBody({ all: true })`
  * reads them. Without a prototype, so a field named `__proto__` is a field.
  */
-function formFields(form: FormData): Record<string, FormValue | FormValue[]> {
+function formFields(
+	form: FormData,
+	arrays?: ReadonlySet<string>,
+): Record<string, FormValue | FormValue[]> {
 	const fields: Record<string, FormValue | FormValue[]> = Object.create(null);
 
 	for (const [key, value] of form.entries()) {
 		const existing = fields[key];
 		if (existing === undefined) {
-			fields[key] = key.endsWith('[]') ? [value] : value;
+			fields[key] = key.endsWith('[]') || arrays?.has(key) ? [value] : value;
 		} else if (Array.isArray(existing)) {
 			existing.push(value);
 		} else {
