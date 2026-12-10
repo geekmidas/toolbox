@@ -1,5 +1,15 @@
 # @geekmidas/client
 
+## 10.0.0-alpha.217
+
+### Patch Changes
+
+- [#627](https://github.com/geekmidas/toolbox/pull/627) [`4323d2b`](https://github.com/geekmidas/toolbox/commit/4323d2bf9559767c7099f7eeb91525532c28eb8e) Thanks [@geekmidas](https://github.com/geekmidas)! - Configure problem details on REST APIs and Better Auth, and expose auth response headers through CORS. Document file bodies as multipart uploads and send them as FormData from the generated client. Feature-test sign-in supports MSW 2.15 and MSW 3.0.9 or later in the 3.x line.
+
+- Updated dependencies [[`4323d2b`](https://github.com/geekmidas/toolbox/commit/4323d2bf9559767c7099f7eeb91525532c28eb8e)]:
+  - @geekmidas/constructs@10.0.0-alpha.217
+  - @geekmidas/schema@10.0.0-alpha.217
+
 ## 10.0.0-alpha.216
 
 ### Patch Changes

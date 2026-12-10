@@ -98,6 +98,7 @@
     "compose-target",
     "compose-topic-push-subscriptions",
     "compose-traefik-edge",
+    "configurable-http-contracts",
     "constructs-feature-test",
     "constructs-load-failure-fatal",
     "constructs-only-compose",
