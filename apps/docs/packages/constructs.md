@@ -3548,8 +3548,13 @@ For a documentation site the workspace declares, use its URL on the current
 stage by passing the site and the directory it serves.
 
 ```typescript
-const developers = new StaticSite('Developers', { path: 'apps/developers' });
-const api = new RestApi('Api', {
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { StaticSite } from '@geekmidas/constructs/site';
+
+export const developers = new StaticSite('Developers', {
+  path: 'apps/developers',
+});
+export const api = new RestApi('Api', {
   path: 'apps/api',
   problems: { typeBase: { site: developers, path: '/errors/' } },
 });
