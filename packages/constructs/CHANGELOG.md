@@ -1,5 +1,29 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.218
+
+### Patch Changes
+
+- [`716dfba`](https://github.com/geekmidas/toolbox/commit/716dfba959083eb27a6417e37f7bbfdc4d03c7c3) Thanks [@geekmidas](https://github.com/geekmidas)! - Use a declared site's public URL as the problem type base for REST APIs and Better Auth. Export the stage's OpenAPI JSON with `gkm openapi --stage <stage>`.
+
+- Updated dependencies [[`716dfba`](https://github.com/geekmidas/toolbox/commit/716dfba959083eb27a6417e37f7bbfdc4d03c7c3)]:
+  - @geekmidas/manifest@10.0.0-alpha.218
+  - @geekmidas/audit@10.0.0-alpha.218
+  - @geekmidas/auth@10.0.0-alpha.218
+  - @geekmidas/cache@10.0.0-alpha.218
+  - @geekmidas/db@10.0.0-alpha.218
+  - @geekmidas/emailkit@10.0.0-alpha.218
+  - @geekmidas/envkit@10.0.0-alpha.218
+  - @geekmidas/errors@10.0.0-alpha.218
+  - @geekmidas/events@10.0.0-alpha.218
+  - @geekmidas/logger@10.0.0-alpha.218
+  - @geekmidas/rate-limit@10.0.0-alpha.218
+  - @geekmidas/schema@10.0.0-alpha.218
+  - @geekmidas/services@10.0.0-alpha.218
+  - @geekmidas/storage@10.0.0-alpha.218
+  - @geekmidas/telescope@10.0.0-alpha.218
+  - @geekmidas/testkit@10.0.0-alpha.218
+
 ## 10.0.0-alpha.217
 
 ### Patch Changes

@@ -307,6 +307,7 @@
     "sst-deploy-target",
     "stage-image-tags",
     "stage-key-written-whole",
+    "stage-problem-docs",
     "stage-secrets-no-db-urls",
     "stages-action",
     "startup-check",

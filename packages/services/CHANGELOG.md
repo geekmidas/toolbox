@@ -1,5 +1,13 @@
 # @geekmidas/services
 
+## 10.0.0-alpha.218
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/envkit@10.0.0-alpha.218
+  - @geekmidas/logger@10.0.0-alpha.218
+
 ## 10.0.0-alpha.217
 
 ### Patch Changes

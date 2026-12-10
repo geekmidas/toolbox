@@ -1,5 +1,11 @@
 # @geekmidas/manifest
 
+## 10.0.0-alpha.218
+
+### Patch Changes
+
+- [`716dfba`](https://github.com/geekmidas/toolbox/commit/716dfba959083eb27a6417e37f7bbfdc4d03c7c3) Thanks [@geekmidas](https://github.com/geekmidas)! - Use a declared site's public URL as the problem type base for REST APIs and Better Auth. Export the stage's OpenAPI JSON with `gkm openapi --stage <stage>`.
+
 ## 10.0.0-alpha.217
 
 ## 10.0.0-alpha.216
