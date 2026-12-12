@@ -99,6 +99,7 @@
     "compose-topic-push-subscriptions",
     "compose-traefik-edge",
     "configurable-http-contracts",
+    "construct-secret-selectors",
     "constructs-feature-test",
     "constructs-load-failure-fatal",
     "constructs-only-compose",

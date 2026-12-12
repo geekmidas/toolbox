@@ -1,5 +1,27 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.219
+
+### Minor Changes
+
+- ✨ [#632](https://github.com/geekmidas/toolbox/pull/632) [`fff889a`](https://github.com/geekmidas/toolbox/commit/fff889a4691af5012d77edd36c03fc56e5a1b40d) Thanks [@geekmidas](https://github.com/geekmidas)! - Add `secrets:add --construct Shipping` to enter credentials for one external API. The CLI confirms replacement, prompts from the construct's schema, and offers typed choices for enums and discriminated unions. Use `secrets:show --construct Shipping` for a construct's stored values or `secrets:show --id SHIPPING_CREDENTIALS` for a single key. Both selectors require `--reveal` to display values in full.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.219
+  - @geekmidas/constructs@10.0.0-alpha.219
+  - @geekmidas/db@10.0.0-alpha.219
+  - @geekmidas/edge@10.0.0-alpha.219
+  - @geekmidas/envkit@10.0.0-alpha.219
+  - @geekmidas/errors@10.0.0-alpha.219
+  - @geekmidas/logger@10.0.0-alpha.219
+  - @geekmidas/manifest@10.0.0-alpha.219
+  - @geekmidas/schema@10.0.0-alpha.219
+  - @geekmidas/services@10.0.0-alpha.219
+  - @geekmidas/storage@10.0.0-alpha.219
+  - @geekmidas/telescope@10.0.0-alpha.219
+
 ## 10.0.0-alpha.218
 
 ### Patch Changes

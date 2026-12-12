@@ -1,5 +1,12 @@
 # @geekmidas/auth
 
+## 10.0.0-alpha.219
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.219
+
 ## 10.0.0-alpha.218
 
 ### Patch Changes
