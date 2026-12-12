@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileSecretsStore } from '../file';
 import { createStageSecrets } from '../generator';
 import {
+	ConstructHasNoStoredSecrets,
 	SecretNotSet,
 	StageSecretsNotFound,
 	secretsImportCommand,
@@ -14,9 +15,11 @@ import {
 	secretsSetCommand,
 	secretsShowCommand,
 	secretsUnsetCommand,
+	UnknownSecretsConstruct,
 } from '../index';
 import { keystoreProject } from '../keystore';
 import type { StageSecrets } from '../types';
+import { writeServicesApp } from './__helpers__/servicesApp';
 
 /** What `process.exit` becomes here, so a refusal can be asserted on. */
 class Exited extends Error {
@@ -257,6 +260,55 @@ export default defineWorkspace({
 	});
 
 	describe('secrets:show', () => {
+		it('reveals only the exact stored key', async () => {
+			await seed();
+
+			await secretsShowCommand({
+				stage: 'dev',
+				id: 'STRIPE_KEY',
+				reveal: true,
+			});
+
+			expect(printed()).toBe('STRIPE_KEY: sk_test_123');
+			await expect(
+				secretsShowCommand({ stage: 'dev', id: 'toString', reveal: true }),
+			).rejects.toThrow(SecretNotSet);
+		});
+
+		it('masks a selected custom key by default', async () => {
+			await seed();
+			await secretsShowCommand({ stage: 'dev', id: 'STRIPE_KEY' });
+			expect(printed()).toBe('STRIPE_KEY: ********');
+		});
+
+		it('shows every stored value for the selected file server and its bucket', async () => {
+			writeServicesApp(dir);
+			const secrets = createStageSecrets('production', []);
+			secrets.custom = {
+				UPLOADS_CONNECTION_STRING: 's3://provisioned-uploads',
+				UPLOADS_URL: 'https://files.shop.example.com',
+				MAIL_URL: 'smtp://someone:secret@example.com',
+			};
+			await store(secrets);
+
+			await secretsShowCommand({
+				stage: 'production',
+				construct: 'Uploads',
+				reveal: true,
+			});
+
+			expect(printed().split('\n')).toEqual([
+				'UPLOADS_CONNECTION_STRING: s3://provisioned-uploads',
+				'UPLOADS_URL: https://files.shop.example.com',
+			]);
+			await expect(
+				secretsShowCommand({ stage: 'production', construct: 'Shipping' }),
+			).rejects.toThrow(ConstructHasNoStoredSecrets);
+			await expect(
+				secretsShowCommand({ stage: 'production', construct: 'Unknown' }),
+			).rejects.toThrow(UnknownSecretsConstruct);
+		});
+
 		it('masks every credential, URL and custom secret by default', async () => {
 			const secrets = await seed();
 

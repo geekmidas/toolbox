@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEmailUrl } from '@geekmidas/emailkit/url';
 import { parse as parseS3Url } from '@geekmidas/storage/s3-url';
@@ -20,6 +20,7 @@ import {
 } from '../../compose/__tests__/__helpers__/composeApp';
 import { loadWorkspaceSettings } from '../../config';
 import {
+	ExternalApiRequired,
 	type SecretsAddIo,
 	SecretsAddNeedsTerminal,
 	type StageKeyJson,
@@ -218,6 +219,79 @@ describe('gkm secrets:add --json', () => {
 });
 
 describe('gkm secrets:add', () => {
+	it('prompts only for the chosen branch of a named ExternalApi, with typed enum values', async () => {
+		writeFileSync(
+			join(dir, 'constructs', 'carrier.ts'),
+			`import { ExternalApi } from '@geekmidas/constructs/external-api';
+import { z } from 'zod';
+
+enum Region { Europe, NorthAmerica }
+enum Mode { Sandbox = 'sandbox', Live = 'live' }
+
+export const carrier = new ExternalApi('Carrier', {
+  url: 'https://api.carrier.example',
+  credentials: z.discriminatedUnion('authType', [
+    z.object({ authType: z.literal('apiKey'), apiKey: z.string(), environment: z.enum(['sandbox', 'live']) }),
+    z.object({ authType: z.literal('oauth'), clientSecret: z.string(), region: z.enum(Region), mode: z.nativeEnum(Mode), label: z.enum(['main', 'backup']).optional() }),
+  ]),
+  client: () => ({}),
+});`,
+		);
+		await seed({ UNRELATED: 'keep' });
+		prompts.inject(['oauth', 'oauth-secret-value', 0, 'live', undefined]);
+
+		const result = await secretsAddCommand(
+			{ cwd: dir, stage: STAGE, construct: 'carrier', home },
+			io(),
+		);
+
+		expect(result.saved).toEqual(['CARRIER_CREDENTIALS']);
+		expect(await stored()).toEqual({
+			UNRELATED: 'keep',
+			CARRIER_CREDENTIALS: JSON.stringify({
+				authType: 'oauth',
+				clientSecret: 'oauth-secret-value',
+				region: 0,
+				mode: 'live',
+			}),
+		});
+		expect(lines.join('\n')).not.toContain('oauth-secret-value');
+	});
+
+	it('confirms replacement before prompting for a named API’s credentials', async () => {
+		await seed({
+			SHIPPING_CREDENTIALS: '{"apiKey":"sk_old","accountId":"old"}',
+		});
+		const options = { cwd: dir, stage: STAGE, construct: 'Shipping', home };
+
+		prompts.inject([undefined]);
+		const skipped = await secretsAddCommand(options, io());
+		expect(skipped.skipped).toEqual(['SHIPPING_CREDENTIALS']);
+		expect((await stored()).SHIPPING_CREDENTIALS).toContain('sk_old');
+
+		prompts.inject([true, 'invalid', 'new', undefined, new Error('cancelled')]);
+		const cancelled = await secretsAddCommand(options, io());
+		expect(cancelled.saved).toEqual([]);
+		expect((await stored()).SHIPPING_CREDENTIALS).toContain('sk_old');
+
+		prompts.inject([true, 'sk_new', 'new', undefined]);
+		const replaced = await secretsAddCommand(options, io());
+		expect(replaced.saved).toEqual(['SHIPPING_CREDENTIALS']);
+		expect((await stored()).SHIPPING_CREDENTIALS).toBe(
+			'{"apiKey":"sk_new","accountId":"new"}',
+		);
+	});
+
+	it.each([
+		'Payments',
+		'Uploads',
+		'Missing',
+	])('rejects %s as a targeted add', async (construct) => {
+		await expect(
+			secretsAddCommand({ cwd: dir, stage: STAGE, construct, home }, io()),
+		).rejects.toThrow(ExternalApiRequired);
+	});
+
 	it('builds every kind of key, re-asks what is refused, and saves them encrypted', async () => {
 		prompts.inject([
 			// MAIL_URL: another SMTP server — host, port, user, password, TLS.

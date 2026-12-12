@@ -1,11 +1,18 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
+	type ConstructManifest,
+	canonicalId,
+	fileServerSurfaceId,
+	mapsCallerOf,
+} from '@geekmidas/manifest';
+import {
 	ConfigNotFound,
 	loadWorkspaceConfig,
 	loadWorkspaceSettings,
 } from '../config';
 import { GkmError } from '../errors';
+import { discover } from '../reconcile/discover';
 import { constructGlobs } from '../reconcile/workspace';
 import { generateFullstackCustomSecrets } from '../setup/fullstack-secrets';
 import { CredentialsInvalid, loadCredentialSchemas } from './credentialSchemas';
@@ -22,13 +29,13 @@ const logger = console;
  * Secrets Manager in its account, for a deployed stage kept there. Outside any workspace nothing
  * names a store, so it is the file.
  */
-async function storeFor({
-	stage,
-	profile,
-}: StageOptions): Promise<SecretsStore> {
+async function storeFor(
+	{ stage, profile }: StageOptions,
+	workspace?: Awaited<ReturnType<typeof loadWorkspaceSettings>>,
+): Promise<SecretsStore> {
 	try {
 		return await secretsStoreFor(
-			await loadWorkspaceSettings(),
+			workspace ?? (await loadWorkspaceSettings()),
 			stage,
 			profile ? { profile } : {},
 		);
@@ -54,6 +61,8 @@ export interface SecretsInitOptions extends StageOptions {
 export type SecretsSetOptions = StageOptions;
 
 export interface SecretsShowOptions extends StageOptions {
+	construct?: string;
+	id?: string;
 	reveal?: boolean;
 }
 
@@ -197,7 +206,7 @@ export async function secretsSetCommand(
 
 export type SecretsUnsetOptions = StageOptions;
 
-/** `gkm secrets:unset` for a key the stage does not hold. */
+/** A requested key the stage does not hold. */
 export class SecretNotSet extends GkmError {
 	constructor(
 		readonly key: string,
@@ -208,6 +217,25 @@ export class SecretNotSet extends GkmError {
 				`List what it holds with gkm secrets:show --stage ${stage}.`,
 		);
 		this.name = 'SecretNotSet';
+	}
+}
+
+export class UnknownSecretsConstruct extends GkmError {
+	constructor(readonly construct: string) {
+		super(`No construct named '${construct}' was found in the workspace.`);
+		this.name = 'UnknownSecretsConstruct';
+	}
+}
+
+export class ConstructHasNoStoredSecrets extends GkmError {
+	constructor(
+		readonly construct: string,
+		readonly stage: string,
+	) {
+		super(
+			`The construct '${construct}' has no stored values on stage '${stage}'.`,
+		);
+		this.name = 'ConstructHasNoStoredSecrets';
 	}
 }
 
@@ -288,9 +316,36 @@ async function assertCredentialValue(
 export async function secretsShowCommand(
 	options: SecretsShowOptions,
 ): Promise<void> {
-	const { stage, reveal } = options;
+	const { stage, reveal, construct, id } = options;
+	const workspace =
+		construct === undefined ? undefined : await loadWorkspaceSettings();
+	const store = await storeFor(options, workspace);
+	const secrets = await store.read(stage);
 
-	const secrets = await (await storeFor(options)).read(stage);
+	const selected = construct ?? id;
+	if (selected !== undefined) {
+		const stored: Record<string, string | undefined> = {
+			...secrets?.urls,
+			...secrets?.custom,
+		};
+		let keys: string[];
+		if (workspace) {
+			const manifest = await discover({
+				patterns: constructGlobs(workspace),
+				cwd: workspace.root,
+			});
+			keys = constructSecretKeys(manifest, selected, Object.keys(stored));
+			if (keys.length === 0)
+				throw new ConstructHasNoStoredSecrets(selected, stage);
+		} else {
+			if (!Object.hasOwn(stored, selected))
+				throw new SecretNotSet(selected, stage);
+			keys = [selected];
+		}
+		for (const key of keys)
+			logger.log(`${key}: ${reveal ? stored[key] : '********'}`);
+		return;
+	}
 
 	if (!secrets) {
 		logger.error(
@@ -351,6 +406,30 @@ export async function secretsShowCommand(
 	if (!reveal) {
 		logger.log('\nUse --reveal to show actual values');
 	}
+}
+
+/** Match the keys a construct declares against the values the stage holds. */
+function constructSecretKeys(
+	manifest: ConstructManifest,
+	construct: string,
+	storedKeys: readonly string[],
+): string[] {
+	const id = canonicalId(construct);
+	const declaration = manifest[id];
+	const surface = manifest[fileServerSurfaceId(id)];
+	if (!declaration && surface?.kind !== 'file-server') {
+		throw new UnknownSecretsConstruct(construct);
+	}
+	const keys = new Set(declaration?.provides);
+	// A FileServer can declare both its surface and a bucket of its own.
+	if (surface?.kind === 'file-server') {
+		for (const key of surface.provides ?? []) keys.add(key);
+	}
+	return storedKeys.filter(
+		(key) =>
+			keys.has(key) ||
+			(declaration?.kind === 'maps' && mapsCallerOf(id, key) !== undefined),
+	);
 }
 
 /**

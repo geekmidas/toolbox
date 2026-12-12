@@ -42,6 +42,8 @@ export interface WorkspaceStageKey extends StageKey {
 
 export interface WorkspaceStageKeysInput {
 	manifest: ConstructManifest;
+	/** An explicitly selected external API, even before an app reads it. */
+	externalApi?: string;
 	/** Whether the stage is the workspace's local one. */
 	local: boolean;
 	/** What the stage's secrets hold, by key. */
@@ -95,7 +97,12 @@ export function workspaceStageKeys(
 		const { kind } = declaration;
 		if (kind !== 'external-api' && kind !== 'credential') continue;
 		const apps = readers(id, kind);
-		if (apps.length > 0) credentials.push({ id, kind, apps });
+		if (
+			apps.length > 0 ||
+			(kind === 'external-api' && id === input.externalApi)
+		) {
+			credentials.push({ id, kind, apps });
+		}
 	}
 	const storedSecrets: StageKey[] = [];
 	for (const declaration of Object.values(manifest)) {

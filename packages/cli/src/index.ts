@@ -37,6 +37,7 @@ import { type DockerOptions, dockerCommand } from './docker/index';
 import { type InitOptions, initCommand } from './init/index';
 import { openapiCommand, parseTelemetryFlag } from './openapi';
 import {
+	type SecretsShowOptions,
 	secretsImportCommand,
 	secretsInitCommand,
 	secretsRotateCommand,
@@ -832,12 +833,14 @@ program
 		"Build the keys a stage must be given — buckets, mail, file servers, third parties' credentials — across every app",
 	)
 	.hook('preAction', requireStage)
+	.option('-c, --construct <name>', 'Set credentials for one ExternalApi')
 	.option('--missing', 'Only the keys the stage has not set')
 	.option('--json', 'Print the keys as JSON and ask nothing')
 	.action(
 		async (options: {
 			stage: string;
 			profile?: string;
+			construct?: string;
 			missing?: boolean;
 			json?: boolean;
 		}) => {
@@ -934,20 +937,25 @@ program
 	.command('secrets:show')
 	.description('Show secrets for a stage')
 	.hook('preAction', requireStage)
+	.addOption(
+		new Option(
+			'-c, --construct <name>',
+			'Show a construct’s stored values',
+		).conflicts('id'),
+	)
+	.option('--id <key>', 'Show one secret by its stored key')
 	.option('--reveal', 'Show actual secret values (not masked)')
-	.action(
-		async (options: { stage: string; profile?: string; reveal?: boolean }) => {
-			try {
-				const globalOptions = program.opts();
-				if (globalOptions.cwd) {
-					process.chdir(globalOptions.cwd);
-				}
-				await secretsShowCommand(options);
-			} catch (error) {
-				exitWithError(error);
+	.action(async (options: SecretsShowOptions) => {
+		try {
+			const globalOptions = program.opts();
+			if (globalOptions.cwd) {
+				process.chdir(globalOptions.cwd);
 			}
-		},
-	);
+			await secretsShowCommand(options);
+		} catch (error) {
+			exitWithError(error);
+		}
+	});
 
 program
 	.command('secrets:rotate')
