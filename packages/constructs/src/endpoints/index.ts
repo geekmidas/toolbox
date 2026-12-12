@@ -1,5 +1,6 @@
 import { EndpointFactory } from './EndpointFactory';
 
+export { InputValidationFailure, VALIDATION_FAILED } from '@geekmidas/errors';
 // What a surface's generated CORS asks of each request's `Origin`: an exact
 // origin, or one label in place of a wildcard site's `*`.
 export { trustsOrigin } from '@geekmidas/manifest';
@@ -82,7 +83,6 @@ export {
 	type ProblemOptions,
 	problemResponseSchema,
 	problemSchema,
-	VALIDATION_FAILED,
 } from './problems';
 export {
 	MalformedRequestBody,

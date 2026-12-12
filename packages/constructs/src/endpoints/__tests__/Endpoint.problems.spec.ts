@@ -1,5 +1,8 @@
 import { EnvironmentParser } from '@geekmidas/envkit';
-import { createHttpError } from '@geekmidas/errors';
+import {
+	createHttpError,
+	InputValidationFailure as ValidationFailure,
+} from '@geekmidas/errors';
 import { dependenciesOf, providedKeyFor } from '@geekmidas/manifest';
 import { ServiceDiscovery } from '@geekmidas/services';
 import { createMockContext, createMockV2Event } from '@geekmidas/testkit/aws';
@@ -11,6 +14,7 @@ import { StaticSite } from '../../site';
 import { AmazonApiGatewayV2Endpoint } from '../AmazonApiGatewayV2EndpointAdaptor';
 import { Endpoint } from '../Endpoint';
 import { HonoEndpoint } from '../HonoEndpointAdaptor';
+import { InputValidationFailure } from '../index';
 import { ErrorStatusNotARefusal } from '../problems';
 
 /**
@@ -154,6 +158,87 @@ describe('a surface with custom problem details', () => {
 				required: ['code', 'fields'],
 			}),
 		]);
+	});
+});
+
+describe('input validation failures thrown by a handler', () => {
+	const issues = [
+		{ path: ['items', 0, 'sku'], message: 'There is no product SKU-9.' },
+	] as const;
+	const withDetails = new RestApi('WithDetails', {
+		path: '.',
+		defaultAuthorizer: 'none',
+		problems: { validation: { status: 409, code: 'invalid_order' } },
+	});
+
+	class UnknownProduct extends ValidationFailure {
+		constructor(readonly sku: string) {
+			super(issues);
+		}
+	}
+
+	it.each([
+		{
+			name: 'uses the configured fields and a custom message',
+			api: custom,
+			error: () =>
+				new InputValidationFailure(issues, { message: 'Check the order.' }),
+			payload: {
+				type: `${typeBase}invalid_body`,
+				status: 400,
+				code: 'invalid_body',
+				message: 'Check the order.',
+				fields: issues,
+			},
+		},
+		{
+			name: 'uses the same response for a subclass',
+			api: custom,
+			error: () => {
+				const error = new UnknownProduct('SKU-9');
+				expect(error).toBeInstanceOf(InputValidationFailure);
+				expect(error).toMatchObject({ name: 'UnknownProduct', sku: 'SKU-9' });
+				return error;
+			},
+			payload: {
+				type: `${typeBase}invalid_body`,
+				status: 400,
+				code: 'invalid_body',
+				message: 'Validation failed',
+				fields: issues,
+			},
+		},
+		{
+			name: 'uses details when validation.fields is unset',
+			api: withDetails,
+			error: () => new InputValidationFailure(issues),
+			payload: {
+				type: 'about:blank',
+				title: 'Conflict',
+				status: 409,
+				code: 'invalid_order',
+				detail: 'Validation failed',
+				details: issues,
+			},
+		},
+	])('$name in Hono and Lambda', async ({ api, error, payload }) => {
+		const endpoint = api.get('/order').handle(async () => {
+			throw error();
+		});
+		const response = await mount(endpoint).request('/order');
+		const lambda = await new AmazonApiGatewayV2Endpoint(endpoint).handler(
+			createMockV2Event({ routeKey: 'GET /order', rawPath: '/order' }),
+			createMockContext(),
+		);
+
+		expect(response.status).toBe(payload.status);
+		expect(response.headers.get('content-type')).toBe(
+			'application/problem+json',
+		);
+		expect(await response.json()).toEqual(payload);
+		expect(lambda.statusCode).toBe(payload.status);
+		expect(lambda.headers?.['Content-Type']).toBe('application/problem+json');
+		expect(JSON.parse(lambda.body!)).toEqual(payload);
 	});
 });
 

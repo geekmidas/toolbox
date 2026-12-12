@@ -19,9 +19,8 @@ export function honoProblem(
 	for (const [key, value] of Object.entries(error.headers ?? {})) {
 		c.header(key, value);
 	}
-	return c.json(
-		problemOf(error, options),
-		error.statusCode as ContentfulStatusCode,
-		{ 'Content-Type': PROBLEM_CONTENT_TYPE },
-	);
+	const problem = problemOf(error, options);
+	return c.json(problem, problem.status as ContentfulStatusCode, {
+		'Content-Type': PROBLEM_CONTENT_TYPE,
+	});
 }

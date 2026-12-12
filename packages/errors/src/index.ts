@@ -1,5 +1,7 @@
 // http-errors.ts - Core HTTP Error Classes and Types
 
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+
 /**
  * Base HTTP Error class that extends the native Error.
  * Provides a foundation for all HTTP-specific errors with status codes and structured error responses.
@@ -138,6 +140,40 @@ export class HttpError extends Error {
 }
 
 // Client Error Classes (4xx)
+
+/** The default code for an input validation failure. */
+export const VALIDATION_FAILED = 'VALIDATION_FAILED';
+
+/** A request that failed input validation, in a schema or in a handler. */
+export class InputValidationFailure extends HttpError {
+	static readonly defaultStatus = 422;
+	readonly isInputValidationFailure = true;
+	declare readonly details: readonly StandardSchemaV1.Issue[];
+
+	constructor(
+		readonly issues: readonly StandardSchemaV1.Issue[],
+		options?: { message?: string },
+	) {
+		super(
+			InputValidationFailure.defaultStatus,
+			options?.message ?? 'Validation failed',
+			{
+				code: VALIDATION_FAILED,
+				details: issues,
+			},
+		);
+	}
+}
+
+/** Recognizes validation failures across CommonJS and ESM builds. */
+export function isInputValidationFailure(
+	error: HttpError,
+): error is InputValidationFailure {
+	return (
+		'isInputValidationFailure' in error &&
+		error.isInputValidationFailure === true
+	);
+}
 
 /**
  * Represents a 400 Bad Request error.
