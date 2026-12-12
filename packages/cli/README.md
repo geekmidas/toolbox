@@ -743,6 +743,8 @@ gkm secrets:show --stage <stage> [options]
 
 **Options:**
 - `--stage <stage>`: Stage name
+- `-c, --construct <name>`: Show the stored values for one construct
+- `--id <key>`: Show one secret by its stored key
 - `--reveal`: Show actual secret values (not masked)
 
 **Example:**
@@ -752,6 +754,12 @@ gkm secrets:show --stage production
 
 # Show actual values
 gkm secrets:show --stage production --reveal
+
+# Reveal only the credentials for the Shipping construct
+gkm secrets:show --construct Shipping --stage staging --reveal
+
+# Reveal only the named key
+gkm secrets:show --id SHIPPING_CREDENTIALS --stage staging --reveal
 ```
 
 ### `gkm secrets:rotate`

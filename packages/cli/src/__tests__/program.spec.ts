@@ -40,6 +40,33 @@ describe('the gkm program', { timeout: PROCESS_TIMEOUT }, () => {
 			expect(help.split(flag).length - 1, flag).toBe(1);
 		}
 	});
+
+	it('registers the construct and stored-key selectors for secrets commands', () => {
+		const help = (command: string) =>
+			execFileSync(process.execPath, [bin, command, '--help'], {
+				encoding: 'utf-8',
+			});
+		expect(help('secrets:add')).toContain('-c, --construct <name>');
+		const show = help('secrets:show');
+		expect(show).toContain('-c, --construct <name>');
+		expect(show).toContain('--id <key>');
+
+		const conflicting = spawnSync(
+			process.execPath,
+			[
+				bin,
+				'secrets:show',
+				'--stage=dev',
+				'-c',
+				'Shipping',
+				'--id',
+				'SHIPPING_CREDENTIALS',
+			],
+			{ encoding: 'utf-8' },
+		);
+		expect(conflicting.status).toBe(1);
+		expect(conflicting.stderr).toMatch(/cannot be used with option '--id/);
+	});
 });
 
 /**

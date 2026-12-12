@@ -49,6 +49,8 @@ export interface CredentialSchemaInfo {
 	 * Standard JSON Schema. Absent otherwise: the value is asked for as JSON.
 	 */
 	jsonSchema?: Record<string, unknown>;
+	/** The root discriminator when the validator names it explicitly. */
+	discriminator?: string;
 }
 
 /** What loading the constructs answers. */
@@ -136,6 +138,15 @@ export function jsonSchemaOf(
 	return undefined;
 }
 
+/** Zod's JSON Schema describes the branches but omits the discriminator name. */
+function discriminatorOf(schema: StandardSchemaV1): string | undefined {
+	const { _zod } = schema as {
+		_zod?: { def?: { discriminator?: unknown } };
+	};
+	const name = _zod?.def?.discriminator;
+	return typeof name === 'string' ? name : undefined;
+}
+
 /** A stored value against its schema, read the way the construct reads it. */
 export async function checkCredential(
 	schema: StandardSchemaV1,
@@ -170,7 +181,14 @@ export async function inspectLive(
 	return {
 		schemas: live.map(({ key, id, kind, schema }) => {
 			const jsonSchema = jsonSchemaOf(schema);
-			return { key, id, kind, ...(jsonSchema ? { jsonSchema } : {}) };
+			const discriminator = discriminatorOf(schema);
+			return {
+				key,
+				id,
+				kind,
+				...(jsonSchema ? { jsonSchema } : {}),
+				...(discriminator !== undefined ? { discriminator } : {}),
+			};
 		}),
 		checks,
 	};
@@ -197,6 +215,7 @@ const CredentialsAnswer = z.discriminatedUnion('reason', [
 				id: z.string(),
 				kind: z.enum(['external-api', 'credential']),
 				jsonSchema: z.record(z.string(), z.unknown()).optional(),
+				discriminator: z.string().optional(),
 			}),
 		),
 		checks: z.record(
@@ -245,9 +264,10 @@ export async function inspectCredentials(
 	}
 	const { schemas, checks } = value;
 	return {
-		schemas: schemas.map(({ jsonSchema, ...rest }) => ({
+		schemas: schemas.map(({ jsonSchema, discriminator, ...rest }) => ({
 			...rest,
 			...(jsonSchema ? { jsonSchema } : {}),
+			...(discriminator !== undefined ? { discriminator } : {}),
 		})),
 		checks,
 	};

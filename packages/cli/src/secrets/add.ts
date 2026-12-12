@@ -22,6 +22,7 @@
  */
 
 import { isIPv4, isIPv6 } from 'node:net';
+import { canonicalId } from '@geekmidas/manifest';
 import {
 	type S3Address,
 	build as s3Build,
@@ -50,6 +51,8 @@ import { secretsStoreFor } from './store';
 
 export interface SecretsAddOptions {
 	stage: string;
+	/** Set the credentials of one named ExternalApi. */
+	construct?: string;
 	/** `--profile`: the AWS profile for the stage's account. */
 	profile?: string;
 	/** Only the keys the stage has not set. */
@@ -108,6 +111,15 @@ export class SecretsAddNeedsTerminal extends GkmError {
 	}
 }
 
+export class ExternalApiRequired extends GkmError {
+	constructor(readonly construct: string) {
+		super(
+			`No ExternalApi named '${construct}' was found. gkm secrets:add --construct accepts only ExternalApi constructs.`,
+		);
+		this.name = 'ExternalApiRequired';
+	}
+}
+
 /**
  * The person stopped the builder at a prompt (Ctrl-C). Every key saved
  * before it is kept; the run ends with what was saved and what is missing.
@@ -144,6 +156,16 @@ export async function secretsAddCommand(
 		patterns,
 		cwd: workspace.root,
 	});
+	const externalApi =
+		options.construct === undefined
+			? undefined
+			: canonicalId(options.construct);
+	if (
+		externalApi !== undefined &&
+		manifest[externalApi]?.kind !== 'external-api'
+	) {
+		throw new ExternalApiRequired(options.construct ?? externalApi);
+	}
 
 	const store = await secretsStoreFor(workspace, stage, {
 		...(options.home ? { home: options.home } : {}),
@@ -154,6 +176,7 @@ export async function secretsAddCommand(
 
 	const all = workspaceStageKeys({
 		manifest,
+		...(externalApi !== undefined ? { externalApi } : {}),
 		local,
 		supplied: stored?.custom ?? {},
 		...(domain ? { domain } : {}),
@@ -162,7 +185,11 @@ export async function secretsAddCommand(
 		...(!local && domain && deploysWithCompose(workspace)
 			? { server: true }
 			: {}),
-	});
+	}).filter(
+		(entry) =>
+			externalApi === undefined ||
+			(entry.kind === 'external-api' && entry.id === externalApi),
+	);
 	// Unset keys first: a run is for what the stage still lacks.
 	const scope = [...all.filter((k) => !k.set), ...all.filter((k) => k.set)];
 	const keys = options.missing ? scope.filter((k) => !k.set) : scope;
@@ -203,11 +230,17 @@ export async function secretsAddCommand(
 	}
 
 	if (offered.length === 0) {
-		io.log(
-			all.every(provisioned)
-				? `Nothing to add: no construct on '${stage}' needs a key only the stage can supply.`
-				: `Nothing to add: the stage '${stage}' has every key it needs.`,
-		);
+		if (externalApi !== undefined) {
+			io.log(
+				`The stage '${stage}' already has credentials for '${externalApi}'.`,
+			);
+		} else {
+			io.log(
+				all.every(provisioned)
+					? `Nothing to add: no construct on '${stage}' needs a key only the stage can supply.`
+					: `Nothing to add: the stage '${stage}' has every key it needs.`,
+			);
+		}
 		return { keys: offered, saved: [], skipped: [], missing: [] };
 	}
 
@@ -231,16 +264,19 @@ export async function secretsAddCommand(
 			io.log(`\n[${index + 1}/${offered.length}] ${entry.key} — ${entry.what}`);
 			if (entry.hint) io.log(`  ${entry.hint}`);
 
-			const step = await ask<'set' | 'skip' | 'stop'>({
-				type: 'select',
-				message: `${entry.key}  ${KIND_LABEL[entry.kind]} '${entry.id}'${entry.apps?.length ? ` · ${entry.apps.join(', ')}` : ''}${entry.set ? ' · set' : ''}`,
-				choices: [
-					{ title: 'Set it now', value: 'set' },
-					{ title: 'Skip', value: 'skip' },
-					{ title: 'Stop here', value: 'stop' },
-				],
-				initial: 0,
-			});
+			const step =
+				externalApi !== undefined
+					? 'set'
+					: await ask<'set' | 'skip' | 'stop'>({
+							type: 'select',
+							message: `${entry.key}  ${KIND_LABEL[entry.kind]} '${entry.id}'${entry.apps?.length ? ` · ${entry.apps.join(', ')}` : ''}${entry.set ? ' · set' : ''}`,
+							choices: [
+								{ title: 'Set it now', value: 'set' },
+								{ title: 'Skip', value: 'skip' },
+								{ title: 'Stop here', value: 'stop' },
+							],
+							initial: 0,
+						});
 			if (step === 'stop') return;
 			if (step !== 'set') {
 				skipped.push(entry.key);
@@ -319,8 +355,10 @@ export async function secretsAddCommand(
 	if (skipped.length > 0) io.log(`  Skipped: ${skipped.join(', ')}`);
 	if (missing.length > 0) {
 		io.log(`  Still missing: ${missing.join(', ')}`);
+		const target =
+			externalApi === undefined ? '' : ` --construct ${externalApi}`;
 		io.log(
-			`  Run gkm secrets:add --stage ${stage} --missing again to pick up where this left off.`,
+			`  Run gkm secrets:add --stage ${stage}${target} --missing again to pick up where this left off.`,
 		);
 	}
 	return { keys: offered, saved, skipped, missing };
@@ -778,33 +816,101 @@ async function buildBucket(
 /** A field whose name says it is a secret, asked for without echo. */
 const SECRET_FIELD = /secret|key|token|password/i;
 
-interface JsonSchemaProperty {
+interface CredentialJsonSchema extends Record<string, unknown> {
 	type?: string | string[];
-	enum?: unknown[];
 	description?: string;
+}
+
+interface ObjectShape {
+	properties: Record<string, CredentialJsonSchema>;
+	required: string[];
 }
 
 /** The properties of an object schema, or nothing for any other shape. */
 function objectProperties(
-	info: CredentialSchemaInfo | undefined,
-):
-	| { properties: Record<string, JsonSchemaProperty>; required: string[] }
-	| undefined {
-	const schema = info?.jsonSchema;
+	schema?: Record<string, unknown>,
+): ObjectShape | undefined {
 	if (!schema || schema.type !== 'object') return undefined;
 	const properties = schema.properties;
 	if (!properties || typeof properties !== 'object') return undefined;
 	return {
-		properties: properties as Record<string, JsonSchemaProperty>,
+		properties: properties as Record<string, CredentialJsonSchema>,
 		required: Array.isArray(schema.required)
 			? (schema.required as string[])
 			: [],
 	};
 }
 
-function typesOf(property: JsonSchemaProperty): string[] {
+function typesOf(property: CredentialJsonSchema): string[] {
 	if (Array.isArray(property.type)) return property.type;
 	return property.type ? [property.type] : [];
+}
+
+/** The choices a JSON Schema enumerates, including literal and nullable enums. */
+function enumValues(schema?: Record<string, unknown>): unknown[] | undefined {
+	if (!schema) return;
+	if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum;
+	if (Object.hasOwn(schema, 'const')) return [schema.const];
+	if (schema.type === 'null') return [null];
+	if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+		const alternatives = schema.anyOf.map(enumValues);
+		if (alternatives.every((values) => values !== undefined)) {
+			return [...new Set(alternatives.flat())];
+		}
+	}
+}
+
+function discriminatedBranches(
+	schema?: Record<string, unknown>,
+	discriminator?: string,
+) {
+	const alternatives = schema?.oneOf ?? schema?.anyOf;
+	if (!Array.isArray(alternatives) || alternatives.length === 0) return;
+	const shapes = alternatives.map(objectProperties);
+	if (!shapes.every((shape) => shape !== undefined)) return;
+	const candidates =
+		discriminator === undefined ? (shapes[0]?.required ?? []) : [discriminator];
+	for (const field of candidates) {
+		const choices = new Map<unknown, ObjectShape>();
+		const matches = shapes.every((shape) => {
+			if (!shape.required.includes(field)) return false;
+			const values = enumValues(shape.properties[field]);
+			if (!values || values.some((value) => choices.has(value))) return false;
+			for (const value of values) choices.set(value, shape);
+			return true;
+		});
+		if (matches) return { field, choices };
+	}
+}
+
+const SKIP_FIELD = Symbol('skip optional credential field');
+
+async function askChoice(
+	ask: Ask,
+	label: string,
+	values: readonly unknown[],
+	optional = false,
+): Promise<unknown> {
+	const choices = values.map((value) => ({ title: String(value), value }));
+	if (optional) choices.unshift({ title: 'Skip', value: SKIP_FIELD });
+	const selected = await ask<unknown>({
+		type: 'select',
+		message: label,
+		choices,
+	} as Omit<PromptObject, 'name'>);
+	return selected === SKIP_FIELD ? undefined : selected;
+}
+
+async function askDiscriminated(
+	ask: Ask,
+	io: SecretsAddIo,
+	{ field, choices }: NonNullable<ReturnType<typeof discriminatedBranches>>,
+): Promise<Record<string, unknown>> {
+	const selected = await askChoice(ask, field, [...choices.keys()]);
+	return {
+		[field]: selected,
+		...(await askFields(ask, io, choices.get(selected)!, field)),
+	};
 }
 
 /**
@@ -820,7 +926,6 @@ async function buildCredentials(
 	schemas: CredentialSchemas,
 ): Promise<string> {
 	const info = schemas.schemas.find((s) => s.key === entry.key);
-	const shape = objectProperties(info);
 	if (!info) {
 		io.log(
 			`  '${entry.id}' exposes no schema to check against; the value is stored as given.`,
@@ -828,14 +933,7 @@ async function buildCredentials(
 	}
 
 	for (;;) {
-		const raw = shape
-			? JSON.stringify(await askFields(ask, io, shape))
-			: text(
-					await ask<string>({
-						type: 'password',
-						message: 'The value, as JSON (or one opaque string)',
-					}),
-				);
+		const raw = await askCredentialValue(ask, io, info);
 
 		const check = await schemas.check(entry.key, raw);
 		if (check.ok) return raw;
@@ -847,42 +945,75 @@ async function buildCredentials(
 	}
 }
 
+async function askCredentialValue(
+	ask: Ask,
+	io: SecretsAddIo,
+	info: CredentialSchemaInfo | undefined,
+): Promise<string> {
+	const schema = info?.jsonSchema;
+	const branches = discriminatedBranches(schema, info?.discriminator);
+	if (branches)
+		return JSON.stringify(await askDiscriminated(ask, io, branches));
+	const shape = objectProperties(schema);
+	if (shape) return JSON.stringify(await askFields(ask, io, shape));
+	const choices = enumValues(schema);
+	if (choices)
+		return JSON.stringify(await askChoice(ask, 'The value', choices));
+	return text(
+		await ask<string>({
+			type: 'password',
+			message: 'The value, as JSON (or one opaque string)',
+		}),
+	);
+}
+
 async function askFields(
 	ask: Ask,
 	io: SecretsAddIo,
-	shape: {
-		properties: Record<string, JsonSchemaProperty>;
-		required: string[];
-	},
+	shape: ObjectShape,
+	discriminator?: string,
 ): Promise<Record<string, unknown>> {
-	const value: Record<string, unknown> = {};
+	const value: Record<string, unknown> = Object.create(null);
 	for (const [name, property] of Object.entries(shape.properties)) {
+		if (name === discriminator) continue;
 		const optional = !shape.required.includes(name);
 		const label = `${name}${optional ? ' (optional)' : ''}${property.description ? ` — ${property.description}` : ''}`;
 		const types = typesOf(property);
 
-		if (property.enum?.length) {
-			const choices = property.enum.map((option) => ({
-				title: String(option),
-				value: option,
-			}));
-			const picked = await ask<unknown>({
-				type: 'select',
-				message: label,
-				choices: optional
-					? [{ title: '(none)', value: undefined }, ...choices]
-					: choices,
-			} as Omit<PromptObject, 'name'>);
+		const choices = enumValues(property);
+		if (choices) {
+			const picked = await askChoice(ask, label, choices, optional);
 			if (picked !== undefined) value[name] = picked;
 			continue;
 		}
 
+		const branches = discriminatedBranches(property);
+		const object = objectProperties(property);
+		if (branches || object) {
+			if (
+				optional &&
+				!(await ask<boolean>({
+					type: 'confirm',
+					message: `Set ${label}?`,
+					initial: false,
+				}))
+			)
+				continue;
+			value[name] = branches
+				? await askDiscriminated(ask, io, branches)
+				: await askFields(ask, io, object!);
+			continue;
+		}
+
 		if (types.includes('boolean')) {
-			value[name] = await ask<boolean>({
-				type: 'confirm',
-				message: label,
-				initial: false,
-			});
+			const picked = optional
+				? await askChoice(ask, label, [true, false], true)
+				: await ask<boolean>({
+						type: 'confirm',
+						message: label,
+						initial: false,
+					});
+			if (picked !== undefined) value[name] = picked;
 			continue;
 		}
 

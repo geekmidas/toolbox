@@ -872,6 +872,12 @@ gkm secrets:show --stage production
 # Show secrets (revealed)
 gkm secrets:show --stage production --reveal
 
+# Show the Shipping construct's stored values (masked)
+gkm secrets:show --construct Shipping --stage staging
+
+# Reveal one stored key
+gkm secrets:show --id SHIPPING_CREDENTIALS --stage staging --reveal
+
 # Rotate service passwords
 gkm secrets:rotate --stage production --service postgres
 
@@ -922,6 +928,9 @@ See [Switching stores](./deployment.md#switching-stores).
 # Walk each key the stage must be given, for every app: set it, skip it, or stop
 gkm secrets:add --stage production
 
+# Enter credentials for one ExternalApi
+gkm secrets:add --construct Shipping --stage staging
+
 # Only the keys the stage has not set — picks up where a run left off
 gkm secrets:add --stage production --missing
 
@@ -944,6 +953,17 @@ rather than offered. `--json` prints `key`, `kind`, `construct`, `apps` and
 `set` for each, and `provisioned: true` for a key a provider creates. Without a terminal and without `--json` it fails
 with `SecretsAddNeedsTerminal`. See
 [Guided secrets](./deployment.md#guided-secrets).
+
+`secrets:add --construct <name>` (`-c`) goes directly to an `ExternalApi`'s
+credential prompts. If the stage already holds the credentials, the CLI asks
+before replacing them. Enum fields offer a menu, including TypeScript enums.
+For a discriminated union, the CLI asks for the discriminator first and then
+for the selected branch's fields.
+
+`secrets:show --construct <name>` (`-c`) shows the stored values for any named
+construct, including values saved by a provider. For example, `-c Uploads`
+can show a bucket's connection string and its file server URL. Use `--id <key>`
+for one stored key. Both selectors mask their output unless you pass `--reveal`.
 
 `secrets:set` checks a `<ID>_CREDENTIALS` value against its construct's schema
 before saving it, and fails with `CredentialsInvalid` — listing each issue's
