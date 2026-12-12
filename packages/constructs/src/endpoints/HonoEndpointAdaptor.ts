@@ -3,6 +3,7 @@ import type { EnvironmentParser } from '@geekmidas/envkit';
 import {
 	ForbiddenError,
 	type HttpError,
+	InputValidationFailure,
 	isHttpError,
 	UnprocessableEntityError,
 	wrapError,
@@ -41,7 +42,7 @@ import { getEndpointsFromRoutes } from './helpers';
 import { honoProblem } from './honoProblems';
 import { createHonoCookies, createHonoHeaders } from './lazyAccessors';
 import { parseHonoQuery } from './parseHonoQuery';
-import { answersProblems, validationFailed } from './problems';
+import { answersProblems } from './problems';
 import {
 	createAuditContext,
 	executeWithAuditTransaction,
@@ -379,7 +380,7 @@ export class HonoEndpoint<
 				if (answersProblems(endpoint)) {
 					return honoProblem(
 						c,
-						validationFailed(issues, problemOptions.problems),
+						new InputValidationFailure(issues),
 						problemOptions,
 					);
 				}
@@ -483,7 +484,7 @@ export class HonoEndpoint<
 					if (problemOptions.problems) {
 						return honoProblem(
 							c,
-							validationFailed(error.issues, problemOptions.problems),
+							new InputValidationFailure(error.issues),
 							problemOptions,
 						);
 					}
@@ -836,15 +837,21 @@ export class HonoEndpoint<
 						// with no stack.
 						logger.error({ err: e }, 'Error processing endpoint request');
 						const error = wrapError(e, 500, 'Internal Server Error');
+						setErrorHeaders(c, error);
+						const problem = answersProblems(endpoint)
+							? honoProblem(c, error, problemOptions)
+							: undefined;
 						// Answered here rather than rethrown, so Hono never sets it:
 						// a server failure is left on the context the way Hono
 						// leaves an uncaught one, for middleware — a request span
 						// records it as the exception. A 4xx is the client's.
-						if (error.statusCode >= 500 && e instanceof Error) c.error = e;
-						setErrorHeaders(c, error);
-						if (answersProblems(endpoint)) {
-							return honoProblem(c, error, problemOptions);
+						if (
+							(problem?.status ?? error.statusCode) >= 500 &&
+							e instanceof Error
+						) {
+							c.error = e;
 						}
+						if (problem) return problem;
 						const body = errorBody(error);
 						if (HonoEndpoint.isDev) {
 							logger.info(

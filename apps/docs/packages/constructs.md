@@ -3570,6 +3570,21 @@ a string. The `validation` options apply to body, query, path and header
 schemas. With `validation.fields` enabled, their issues appear in `fields` as
 `{ path, message }` entries. The path is an array of field names and indexes.
 
+When a handler checks request input against data it loads, it can throw
+`InputValidationFailure` to use the same validation response as a schema.
+
+```typescript
+import { InputValidationFailure } from '@geekmidas/constructs/endpoints';
+
+throw new InputValidationFailure([
+  { path: ['items', 0, 'sku'], message: 'There is no product SKU-9.' },
+], { message: 'Check the order items.' });
+```
+
+The surface supplies the validation status and code. Issues appear in `fields`
+when `validation.fields` is enabled and in `details` otherwise. The optional
+`message` replaces `Validation failed` in the response.
+
 ### Several responses, and content types beside JSON
 
 `.output()`, `.status()` and `.responseType()` describe the default response.

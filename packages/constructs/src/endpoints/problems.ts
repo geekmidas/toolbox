@@ -16,7 +16,13 @@
  */
 
 import type { EnvironmentParser } from '@geekmidas/envkit';
-import { HttpError, isHttpError } from '@geekmidas/errors';
+import {
+	HttpError,
+	InputValidationFailure,
+	isHttpError,
+	isInputValidationFailure,
+	VALIDATION_FAILED,
+} from '@geekmidas/errors';
 import {
 	problemTypeBaseUrl,
 	providedKeyFor,
@@ -40,9 +46,6 @@ export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 /** The component every documented refusal refers to. */
 export const PROBLEM_SCHEMA_ID = 'Problem';
 
-/** The `code` of a request its body, query or params schema refused. */
-export const VALIDATION_FAILED = 'VALIDATION_FAILED';
-
 /**
  * How a surface answers a failed request.
  *
@@ -65,7 +68,7 @@ export interface ProblemOptions {
 	validation?: {
 		status?: ErrorStatus;
 		code?: string;
-		/** Write schema issues as a flat list of field paths and messages. */
+		/** Write input validation issues as a flat list of field paths and messages. */
 		fields?: boolean;
 	};
 }
@@ -245,13 +248,16 @@ export interface ProblemRenderOptions {
  */
 export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 	const { problems } = options;
-	const internal = error.statusCode >= 500 && !options.isDev;
+	const validates = isInputValidationFailure(error);
+	const validation = validates ? validationRefusal(problems) : undefined;
+	const status = validation?.status ?? error.statusCode;
+	const internal = status >= 500 && !options.isDev;
 	const compact = problems?.fields?.message === 'message';
-	const code = error.code ?? (compact ? String(error.statusCode) : undefined);
+	const code =
+		validation?.code ?? error.code ?? (compact ? String(status) : undefined);
 	const base = code ? typeBaseOf(problems, options.envParser) : undefined;
 	const type = base ? base + code : 'about:blank';
-	const fields =
-		problems?.validation?.fields && error instanceof InputValidationFailure;
+	const fields = problems?.validation?.fields && validates;
 	const details = !internal && !fields ? error.details : undefined;
 	const extra = {
 		...(details !== undefined ? { details } : {}),
@@ -270,7 +276,7 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 	if (compact) {
 		return {
 			type,
-			status: error.statusCode,
+			status,
 			code: code!,
 			message: error.message,
 			...extra,
@@ -278,8 +284,9 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 	}
 	return {
 		type,
-		title: error.statusMessage,
-		status: error.statusCode,
+		title:
+			status === error.statusCode ? error.statusMessage : reasonPhrase(status),
+		status,
 		detail: error.message,
 		...(code !== undefined ? { code } : {}),
 		...extra,
@@ -288,42 +295,24 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 
 function validationRefusal(options?: ProblemOptions): EndpointError {
 	return {
-		status: options?.validation?.status ?? 422,
+		status: options?.validation?.status ?? InputValidationFailure.defaultStatus,
 		code: options?.validation?.code ?? VALIDATION_FAILED,
 		description: 'The request did not match its schema.',
 	};
 }
 
-class InputValidationFailure extends HttpError {
-	constructor(
-		readonly issues: readonly StandardSchemaV1.Issue[],
-		options?: ProblemOptions,
-	) {
-		const { status, code } = validationRefusal(options);
-		super(status, 'Validation failed', { code, details: issues });
-	}
-}
-
-/** A request its input schemas refused, in the surface's problem format. */
-export function validationFailed(
-	issues: readonly StandardSchemaV1.Issue[],
-	options?: ProblemOptions,
-): HttpError {
-	return new InputValidationFailure(issues, options);
-}
-
 /**
  * What an input schema's refusal is on a problem surface: the issues — bare,
  * or wrapped in the `UnprocessableEntityError` parsing throws — as a
- * `VALIDATION_FAILED` 422. Anything else is returned as it was.
+ * validation failure. Anything else is returned as it was.
  */
 export function asValidationFailed(
 	error: unknown,
 	options?: ProblemOptions,
 ): unknown {
-	if (Array.isArray(error)) return validationFailed(error, options);
+	if (Array.isArray(error)) return new InputValidationFailure(error);
 	if (options && error instanceof RequestHeadersInvalid) {
-		return validationFailed(error.issues, options);
+		return new InputValidationFailure(error.issues);
 	}
 	if (
 		isHttpError(error) &&
@@ -331,7 +320,7 @@ export function asValidationFailed(
 		error.code === undefined &&
 		Array.isArray(error.details?.validationErrors)
 	) {
-		return validationFailed(error.details.validationErrors, options);
+		return new InputValidationFailure(error.details.validationErrors);
 	}
 	return error;
 }
@@ -346,19 +335,18 @@ export function lambdaProblem(
 	headers: Record<string, string>;
 	body: string;
 } {
+	const problem = problemOf(error, {
+		isDev: process.env.NODE_ENV === 'development',
+		problems,
+		envParser,
+	});
 	return {
-		statusCode: error.statusCode,
+		statusCode: problem.status,
 		headers: {
 			...(error.headers ?? {}),
 			'Content-Type': PROBLEM_CONTENT_TYPE,
 		},
-		body: JSON.stringify(
-			problemOf(error, {
-				isDev: process.env.NODE_ENV === 'development',
-				problems,
-				envParser,
-			}),
-		),
+		body: JSON.stringify(problem),
 	};
 }
 

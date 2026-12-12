@@ -29,7 +29,9 @@
 		"registry": "https://registry.npmjs.org/",
 		"access": "public"
 	},
-	"dependencies": {},
+	"dependencies": {
+		"@standard-schema/spec": "~1.1.0"
+	},
 	"devDependencies": {},
 	"peerDependencies": {}
 }
