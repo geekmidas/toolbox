@@ -79,6 +79,50 @@ describe('run', () => {
 		);
 	});
 
+	it('inherits stdio when the option is passed as undefined', async () => {
+		// Passed as undefined, it once replaced the default and Node piped all
+		// three streams: with nothing reading stderr, a program writing
+		// enough there (BuildKit's progress) blocked until the timeout.
+		const out = join(dir, 'stdio.json');
+		const { fstatSync } = await import('node:fs');
+		const parent = fstatSync(2);
+
+		await run(
+			node,
+			[
+				'-e',
+				'const s = require("node:fs").fstatSync(2); require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ dev: s.dev, ino: s.ino }))',
+				out,
+			],
+			{ stdio: undefined, env: undefined, cwd: undefined, timeoutMs: 10_000 },
+		);
+
+		expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({
+			dev: parent.dev,
+			ino: parent.ino,
+		});
+	});
+
+	it('passes its own environment when env is passed as undefined', async () => {
+		const out = join(dir, 'env.txt');
+		process.env.GKM_RUN_SPEC_MARKER = 'inherited';
+		try {
+			await run(
+				node,
+				[
+					'-e',
+					'require("node:fs").writeFileSync(process.argv[1], process.env.GKM_RUN_SPEC_MARKER ?? "")',
+					out,
+				],
+				{ env: undefined },
+			);
+		} finally {
+			delete process.env.GKM_RUN_SPEC_MARKER;
+		}
+
+		expect(readFileSync(out, 'utf8')).toBe('inherited');
+	});
+
 	it('rejects with the spawn error when the program does not exist', async () => {
 		await expect(
 			run(join(dir, 'no-such-program'), [], { stdio: 'ignore' }),

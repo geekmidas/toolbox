@@ -99,7 +99,14 @@ function spawnChild(
 	options: RunOptions,
 	capture: boolean,
 ): Promise<string> {
-	const { timeoutMs = DEFAULT_TIMEOUT_MS, ...spawnOptions } = options;
+	const { timeoutMs = DEFAULT_TIMEOUT_MS, ...given } = options;
+	// An option passed as `undefined` is one the caller didn't give. Spread
+	// as it is, `stdio: undefined` replaces `'inherit'` and Node falls back to
+	// piping all three streams, and nothing reads stderr: a program that
+	// writes enough there (BuildKit's progress) blocks for good.
+	const spawnOptions = Object.fromEntries(
+		Object.entries(given).filter(([, value]) => value !== undefined),
+	) as Omit<RunOptions, 'timeoutMs'>;
 
 	return new Promise<string>((resolve, reject) => {
 		const child = spawn(command, [...args], {
