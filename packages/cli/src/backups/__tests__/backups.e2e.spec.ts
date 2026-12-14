@@ -186,9 +186,10 @@ describe.runIf(RUN)('the backups container', () => {
 			volumes: { 'postgres-data': {} },
 		};
 		writeFileSync(join(dir, 'docker-compose.yml'), stringify(compose));
-		mkdirSync(join(dir, BACKUPS_SERVICE), { recursive: true });
+		const build = stack.builds[BACKUPS_SERVICE]!;
+		mkdirSync(build.context, { recursive: true });
 		for (const [file, content] of Object.entries(backups.files)) {
-			writeFileSync(join(dir, BACKUPS_SERVICE, file), content);
+			writeFileSync(join(build.context, file), content);
 		}
 		writeFileSync(join(dir, `${BACKUPS_SERVICE}.env`), envFile(backups.env));
 
@@ -196,8 +197,11 @@ describe.runIf(RUN)('the backups container', () => {
 			project: stack.project,
 			file: join(dir, 'docker-compose.yml'),
 			cwd: dir,
-			output: 'ignore',
 		};
+		await dockerCompose.build(
+			{ ...ref, skipImageScan: true },
+			{ [BACKUPS_SERVICE]: build },
+		);
 		await dockerCompose.up(ref, ['postgres']);
 		port = await dockerCompose.port(ref, 'postgres', 5432);
 
@@ -227,9 +231,9 @@ describe.runIf(RUN)('the backups container', () => {
 				ref.file,
 				'down',
 				'-v',
-				'--rmi',
-				'local',
 			]).catch(() => {});
+			const image = stack.builds[BACKUPS_SERVICE]?.imageRef;
+			if (image) await docker(['image', 'rm', image]).catch(() => {});
 		}
 		if (bucket) {
 			const versions = await s3

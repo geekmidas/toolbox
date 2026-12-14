@@ -32,13 +32,7 @@ import type { PortAssignments } from './ports';
 /** A compose service definition — as much of the schema as is emitted here. */
 export interface ComposeService {
 	image: string;
-	/** An app is built from its generated Dockerfile; a container is pulled. */
-	build?: {
-		context: string;
-		dockerfile: string;
-		/** A site's public URLs, which its bundler inlines at build time. */
-		args?: Record<string, string>;
-	};
+	pull_policy?: 'never';
 	/** Behind a profile, so starting the containers does not start the apps. */
 	profiles?: string[];
 	restart?: string;
@@ -197,7 +191,8 @@ export function toYaml(file: ComposeFile): string {
 #
 # "gkm dev" and "gkm test" start the containers. The apps sit behind the
 # "apps" profile: run "gkm setup", then
-#   docker compose -f docker-compose.constructs.yml --profile apps up --build
+#   gkm docker --build
+#   docker compose -f docker-compose.constructs.yml --profile apps up --no-build
 ${stringify(file, { lineWidth: 0 })}`;
 }
 

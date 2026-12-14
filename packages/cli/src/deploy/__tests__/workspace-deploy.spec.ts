@@ -621,10 +621,11 @@ export const config = new EnvironmentParser(process.env)
 			expect(build).toContain(
 				`--secret=id=gkm_credentials,src=${secret!.path}`,
 			);
-			// The only GKM_ build arg names the ciphertext by its hash, so a new
-			// key rebuilds the layer; the credentials are not in it.
+			// The ciphertext hash keys the credential layer and a fresh value
+			// keys the security upgrade layer.
 			expect(build.filter((a) => a.includes('GKM_'))).toEqual([
 				expect.stringMatching(/^--build-arg=GKM_CIPHERTEXT_HASH=[0-9a-f]{16}$/),
+				expect.stringMatching(/^--build-arg=GKM_SECURITY_UPDATES=.+/),
 			]);
 			// Ciphertext then IV, owner-only, and gone after the build.
 			const [encrypted, iv] = secret!.content.trimEnd().split('\n');

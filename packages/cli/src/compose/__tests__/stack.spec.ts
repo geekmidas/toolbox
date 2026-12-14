@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { localAuthorityPaths } from '@geekmidas/edge/certificates/local';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
@@ -288,10 +289,12 @@ describe('the local stage', () => {
 		expect(app(s, 'web').ref).toBe(
 			'compose-app/compose-app-web:abc1234-development',
 		);
-		expect(s.compose.services.api?.build).toEqual({
-			context: '../../..',
-			dockerfile: '.gkm/compose/development/Dockerfile.api',
+		expect(s.builds.api).toMatchObject({
+			context: dir,
+			dockerfile: join(dir, '.gkm/compose/development/Dockerfile.api'),
+			imageRef: s.compose.services.api?.image,
 		});
+		expect(s.compose.services.api).not.toHaveProperty('build');
 		// Bundled in the image, by the template `gkm docker` writes — never
 		// copied in from a bundle built on the host.
 		const api = s.dockerfiles['.gkm/compose/development/Dockerfile.api'];
@@ -499,7 +502,7 @@ describe('a static site', () => {
 	it('is built with its public URLs and its own address as build args', () => {
 		const s = stack();
 
-		expect(s.compose.services.web?.build?.args).toEqual({
+		expect(app(s, 'web').build?.args).toEqual({
 			// Its own address under its own name — read by server code at build
 			// time — and under the public prefix, for the bundle.
 			WEB_URL: 'https://compose-app.localhost:8443',
@@ -510,7 +513,7 @@ describe('a static site', () => {
 			VITE_STAGE: 'development',
 		});
 		// Every one declared, or the build drops it.
-		for (const key of Object.keys(s.compose.services.web!.build!.args!)) {
+		for (const key of Object.keys(app(s, 'web').build!.args!)) {
 			expect(dockerfileOf(s)).toContain(`ARG ${key}=""`);
 			expect(dockerfileOf(s)).toContain(`ENV ${key}=$${key}`);
 		}
@@ -527,7 +530,7 @@ describe('a static site', () => {
 		} as ConstructManifest;
 		const s = stack({ manifest: alone });
 
-		expect(s.compose.services.web?.build?.args).toEqual({
+		expect(app(s, 'web').build?.args).toEqual({
 			WEB_URL: 'https://compose-app.localhost:8443',
 			VITE_WEB_URL: 'https://compose-app.localhost:8443',
 			VITE_STAGE: 'development',
@@ -551,7 +554,7 @@ describe('a static site', () => {
 			}),
 			ports: {},
 		});
-		const args = s.compose.services.web!.build!.args!;
+		const args = app(s, 'web').build!.args!;
 
 		expect(args).not.toHaveProperty('VITE_APP_STORE_URL');
 		expect(dockerfileOf(s)).not.toContain('VITE_APP_STORE_URL');
@@ -566,7 +569,7 @@ describe('a static site', () => {
 		// Dockerfile's `ENV KEY=$KEY` lines, each filled from the build arg
 		// compose passes. A key the Dockerfile does not declare is not there.
 		const s = stack();
-		const args = s.compose.services.web!.build!.args!;
+		const args = app(s, 'web').build!.args!;
 		const buildEnv: Record<string, string | undefined> = {};
 		for (const [, key] of dockerfileOf(s).matchAll(/^ENV (\w+)=\$\1$/gm)) {
 			buildEnv[key!] = args[key!];
@@ -590,21 +593,21 @@ describe('a static site', () => {
 
 	it('is built with its own host and its edges refused, and their real URLs inlined', () => {
 		const s = stack();
-		const build = s.compose.services.web!.build!;
+		const build = s.builds.web!;
 
 		// Nothing in the build container listens on loopback, so a fetch to one
 		// of them is refused at once rather than waiting on a stack not up yet.
-		expect(build.extra_hosts).toEqual([
+		expect(build.addHosts).toEqual([
 			'api.compose-app.localhost:127.0.0.1',
 			'auth.compose-app.localhost:127.0.0.1',
 			'compose-app.localhost:127.0.0.1',
 		]);
 		// The mapping is the build's own: what the bundle inlines is unchanged.
-		expect(build.args!.VITE_API_URL).toBe(
+		expect(build.buildEnv?.VITE_API_URL).toBe(
 			'https://api.compose-app.localhost:8443',
 		);
 		// And a backend's build reaches whatever it reaches.
-		expect(s.compose.services.api?.build?.extra_hosts).toBeUndefined();
+		expect(s.builds.api?.addHosts).toBeUndefined();
 	});
 
 	describe("pre-rendered against its stage (prerender: 'stage')", () => {
@@ -633,20 +636,20 @@ describe('a static site', () => {
 				localAuthority: authority,
 				prerenderRun: '2026-11-02T12:00:00.000Z',
 			});
-			const build = s.compose.services.web!.build!;
+			const build = s.builds.web!;
 
 			// Its hosts point at the edge rather than at a refusing address.
-			expect(build.extra_hosts).toEqual([
+			expect(build.addHosts).toEqual([
 				'api.compose-app.localhost:host-gateway',
 				'auth.compose-app.localhost:host-gateway',
 				'compose-app.localhost:host-gateway',
 			]);
-			expect(build.secrets).toEqual(['gkm_local_ca']);
-			expect(s.compose.secrets).toEqual({
-				gkm_local_ca: { file: '/home/dev/.gkm/ca/root.pem' },
+			expect(build.secrets).toEqual({
+				gkm_local_ca: '/home/dev/.gkm/ca/root.pem',
 			});
+			expect(s.compose).not.toHaveProperty('secrets');
 			// Its real URLs, and the run that keys its build.
-			expect(build.args).toMatchObject({
+			expect(build.buildEnv).toMatchObject({
 				VITE_API_URL: 'https://api.compose-app.localhost:8443',
 				GKM_PRERENDER_RUN: '2026-11-02T12:00:00.000Z',
 			});
@@ -669,12 +672,12 @@ describe('a static site', () => {
 				secrets: production(),
 				ports: {},
 			});
-			const build = s.compose.services.web!.build!;
+			const build = s.builds.web!;
 
-			expect(build.extra_hosts).toBeUndefined();
+			expect(build.addHosts).toBeUndefined();
 			expect(build.secrets).toBeUndefined();
-			expect(s.compose.secrets).toBeUndefined();
-			expect(build.args!.VITE_API_URL).toBe('https://api.shop.example.com');
+			expect(s.compose).not.toHaveProperty('secrets');
+			expect(build.buildEnv?.VITE_API_URL).toBe('https://api.shop.example.com');
 			expect(
 				siteOfflineHosts(prerendered(), 'web', 'https://shop.example.com', {
 					api: 'https://api.shop.example.com',
@@ -692,7 +695,7 @@ describe('a static site', () => {
 				},
 			});
 
-			expect(s.compose.services.web?.build).toBeUndefined();
+			expect(s.builds.web).toBeUndefined();
 			expect(s.compose.services.caddy?.depends_on).toHaveProperty('web');
 		});
 	});
@@ -722,15 +725,15 @@ describe('a static site', () => {
 			}),
 			ports: {},
 		});
-		const build = s.compose.services.web!.build!;
+		const build = s.builds.web!;
 
-		expect(build.args!.VITE_APP_STORE_URL).toBe(
+		expect(build.buildEnv?.VITE_APP_STORE_URL).toBe(
 			'https://apps.apple.com/app/id1',
 		);
-		expect(build.extra_hosts).not.toContainEqual(
+		expect(build.addHosts).not.toContainEqual(
 			expect.stringContaining('apps.apple.com'),
 		);
-		expect(build.extra_hosts).toEqual([
+		expect(build.addHosts).toEqual([
 			'api.shop.example.com:127.0.0.1',
 			'auth.shop.example.com:127.0.0.1',
 			'shop.example.com:127.0.0.1',
@@ -765,13 +768,13 @@ describe('a static site', () => {
 		});
 
 		// One rule: what `docker build --add-host` gets is what compose's
-		// `build.extra_hosts` gets.
+		// `build.addHosts` gets.
 		expect(
 			siteOfflineHosts(manifest, 'web', 'https://shop.example.com', {
 				api: 'https://api.shop.example.com',
 				auth: 'https://auth.shop.example.com',
 			}).map((host) => `${host}:127.0.0.1`),
-		).toEqual(s.compose.services.web!.build!.extra_hosts);
+		).toEqual(s.builds.web!.addHosts);
 		expect(
 			siteOfflineHosts(manifest, 'api', 'https://x.example.com', {}),
 		).toEqual([]);
@@ -785,7 +788,7 @@ describe('a static site', () => {
 			},
 		});
 
-		expect(s.compose.services.web!.build!.args!.VITE_WEB_URL).toBe(
+		expect(app(s, 'web').build!.args!.VITE_WEB_URL).toBe(
 			'https://compose-app.localhost:8443',
 		);
 	});
@@ -1517,10 +1520,12 @@ describe('a worker', () => {
 		expect(worker(s).ref).toBe(
 			'compose-app/compose-app-jobs:abc1234-development',
 		);
-		expect(s.compose.services.jobs?.build).toEqual({
-			context: '../../..',
-			dockerfile: '.gkm/compose/development/Dockerfile.jobs',
+		expect(s.builds.jobs).toMatchObject({
+			context: dir,
+			dockerfile: join(dir, '.gkm/compose/development/Dockerfile.jobs'),
+			imageRef: s.compose.services.jobs?.image,
 		});
+		expect(s.compose.services.jobs).not.toHaveProperty('build');
 		const dockerfile =
 			s.dockerfiles['.gkm/compose/development/Dockerfile.jobs']!;
 		expect(dockerfile).toContain(
@@ -1538,7 +1543,7 @@ describe('a worker', () => {
 	it('embeds nothing of the stage: it reads its env file at runtime', () => {
 		const s = stack();
 
-		expect(s.compose.services.jobs?.build).not.toHaveProperty('args');
+		expect(s.builds.jobs?.buildEnv).toBeUndefined();
 		expect(s.compose).not.toHaveProperty('secrets');
 		expect(worker(s).env).not.toHaveProperty('GKM_MASTER_KEY');
 	});
@@ -1551,7 +1556,7 @@ describe('a worker', () => {
 		expect(worker(s).ref).toBe(
 			'r.example.com/acme/compose-app/compose-app-jobs:v1.2.0-development',
 		);
-		expect(s.compose.services.jobs?.build).toBeUndefined();
+		expect(s.builds.jobs).toBeUndefined();
 		expect(s.dockerfiles).not.toHaveProperty(
 			'.gkm/compose/v1.2.0/Dockerfile.jobs',
 		);
@@ -2366,12 +2371,13 @@ describe('a stack that only builds (--build --push)', () => {
 			'registry.example.com/acme/compose-app/compose-app-web:abc1234-production',
 		);
 		for (const name of ['api', 'auth', 'web', 'jobs']) {
-			expect(s.compose.services[name]?.build).toBeDefined();
+			expect(s.builds[name]?.imageRef).toBe(s.compose.services[name]?.image);
+			expect(s.compose.services[name]).not.toHaveProperty('build');
 		}
 	});
 
 	it("still builds the site with the stage's public URLs", () => {
-		expect(pushing().compose.services.web?.build?.args).toEqual({
+		expect(app(pushing(), 'web').build?.args).toEqual({
 			WEB_URL: 'https://shop.example.com',
 			VITE_WEB_URL: 'https://shop.example.com',
 			VITE_API_URL: 'https://api.shop.example.com',

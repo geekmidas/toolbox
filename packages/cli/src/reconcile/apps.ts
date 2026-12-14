@@ -44,8 +44,6 @@ import {
 	workerUnits,
 } from '../build/workers.js';
 import { publicBuildValues } from '../compose/siteBuild.js';
-import { composeBuildPaths } from '../docker/layout.js';
-import { findBuildRoot } from '../docker/templates.js';
 import { environmentOf } from '../environment/index.js';
 import { appTelemetry, scopeTelemetryEnv } from '../telemetry/edges.js';
 import { appKey } from '../workspace/derive.js';
@@ -381,6 +379,7 @@ export function appServices(
 	 * apps that read the credential, as an external API's fake is.
 	 */
 	credentialFakes: PlanOptions['credentialFakes'] = {},
+	appImages: Readonly<Record<string, string>> = {},
 ): Record<string, ComposeService> {
 	const plan = localPlan(workspace, manifest, fakes, credentialFakes);
 	const derivation = {
@@ -396,13 +395,7 @@ export function appServices(
 			(app, port) => `http://${app}:${port}`,
 		),
 	});
-	// What a browser is handed: each app on the port this file publishes it on.
-	const browser = networkEnv(plan, {
-		...derivation,
-		addresses: surfaceAddresses(workspace, manifest),
-	});
 	const services: Record<string, ComposeService> = {};
-	const buildRoot = findBuildRoot(workspace.root);
 
 	for (const [name, app] of Object.entries(workspace.apps)) {
 		// A mobile app ships through its own toolchain; nothing here runs it.
@@ -410,37 +403,18 @@ export function appServices(
 
 		const key = appKey(name);
 		const health = app.type === 'web' ? '/' : '/health';
-		// Built from the build root — the package manager's, which is above the
-		// workspace when it is nested in a monorepo — by the Dockerfile `gkm
-		// docker` writes under the workspace.
-		const build = composeBuildPaths({
-			composeDir: workspace.root,
-			buildRoot,
-			workspaceRoot: workspace.root,
-			dockerfile: dockerfileOf(name, app.path),
-		});
 		const ports = [`${app.port}:${app.port}`];
 
+		const image = appImages[name];
+		const imageOptions = image
+			? { image, pull_policy: 'never' as const }
+			: { image: `${key}:\${TAG:-latest}` };
 		// A site is a bundle: its public URLs are inlined when it is built, so
 		// they are build arguments, and it reads nothing at runtime — no server
 		// env, and nothing to wait for but its own server.
 		if (app.type === 'web') {
-			const id = appCaller(manifest, name);
-			const site = id ? manifest[id] : undefined;
-			// Setup writes the generated Compose file before credentials exist.
-			const args =
-				site?.kind === 'site'
-					? publicBuildValues(site, manifest, (key) => browser[key], {
-							stage: plan.stage,
-							deferRequiredValues: true,
-						})
-					: {};
 			services[key] = {
-				image: `${key}:\${TAG:-latest}`,
-				build: {
-					...build,
-					...(Object.keys(args).length ? { args } : {}),
-				},
+				...imageOptions,
 				profiles: [APPS_PROFILE],
 				ports,
 				healthcheck: healthcheck(app.port, health),
@@ -463,8 +437,7 @@ export function appServices(
 		);
 
 		services[key] = {
-			image: `${key}:\${TAG:-latest}`,
-			build,
+			...imageOptions,
 			profiles: [APPS_PROFILE],
 			ports,
 			environment: {
@@ -481,6 +454,30 @@ export function appServices(
 	}
 
 	return services;
+}
+
+/** Public build values for the apps profile, on the ports a browser opens. */
+export function localSiteBuildArgs(
+	workspace: NormalizedWorkspace,
+	manifest: ConstructManifest,
+	credentials: LocalCredentials,
+	appName: string,
+): Record<string, string> {
+	const id = appCaller(manifest, appName);
+	const site = id ? manifest[id] : undefined;
+	if (site?.kind !== 'site') return {};
+
+	const plan = localPlan(workspace, manifest);
+	const browser = networkEnv(plan, {
+		project: workspace.name,
+		credentials,
+		seed: credentials.seed,
+		addresses: surfaceAddresses(workspace, manifest),
+	});
+	return publicBuildValues(site, manifest, (key) => browser[key], {
+		stage: plan.stage,
+		deferRequiredValues: true,
+	});
 }
 
 /** An app's health check: its own server answering on `path`. */

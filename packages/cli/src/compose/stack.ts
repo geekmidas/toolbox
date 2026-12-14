@@ -64,6 +64,7 @@ import { stageBackups } from '../backups/config.js';
 import {
 	BACKUPS_SERVICE,
 	backupsService,
+	POSTGRES_SERVICE,
 	type StackBackups,
 	stackBackups,
 	withArchiving,
@@ -85,13 +86,14 @@ import {
 import { isMainFrontendApp, resolveHost } from '../deploy/domain.js';
 import { type DeployIdentity, imageRef, stageTag } from '../deploy/identity.js';
 import { nextBuildValues, nextRuntimeValues } from '../deploy/nextRelease.js';
+import type { ImageBuild } from '../docker/buildImage.js';
 import { validateImageRef } from '../docker/imageRef.js';
 import {
 	appDockerfile,
 	processorDockerfile,
 	workerDockerfile,
 } from '../docker/index.js';
-import { composeBuildPaths, type ImageLayout } from '../docker/layout.js';
+import type { ImageLayout } from '../docker/layout.js';
 import {
 	LOCAL_CA_BUILD_SECRET,
 	PRERENDER_RUN_ARG,
@@ -456,17 +458,8 @@ export interface StackMobileApp {
 /** A service as the stack's compose file defines it. */
 export interface StackService {
 	image: string;
-	build?: {
-		context: string;
-		dockerfile: string;
-		args?: Record<string, string>;
-		/** `host:address` lines for the build's own `/etc/hosts`. */
-		extra_hosts?: string[];
-		/** Top-level {@link StackFile.secrets} the build may mount. */
-		secrets?: string[];
-	};
-	/** `build` for an image built on the server and never pulled. */
-	pull_policy?: 'build';
+	/** Use the image gkm built before startup. */
+	pull_policy?: 'never';
 	restart?: string;
 	command?: string | string[];
 	env_file?: { path: string; format: 'raw' }[];
@@ -505,8 +498,6 @@ export interface StackFile {
 	networks?: Record<string, { name: string; external: true }>;
 	/** Files the stack's containers are handed, by content. */
 	configs?: Record<string, { content: string }>;
-	/** Files a build mounts as a secret, from this machine. */
-	secrets?: Record<string, { file: string }>;
 }
 
 /**
@@ -661,6 +652,8 @@ export interface ComposeStack {
 	tls?: ComposeTlsConfig;
 	/** Generated Dockerfiles, by path relative to the workspace root. */
 	dockerfiles: Record<string, string>;
+	/** Builds keyed by service, with paths on the machine running gkm. */
+	builds: Record<string, ImageBuild>;
 	/** The plan the stack was derived from — what provisioning creates. */
 	plan: Plan;
 	/** The containers' logins, and the seed role passwords take. */
@@ -2121,6 +2114,9 @@ export function composeStack(input: StackInput): ComposeStack {
 	}
 	assertHostsUnique(routes);
 	const layout = input.layout ?? defaultLayout(workspace.root);
+	const localEdge = local
+		? { hosts: stackPublicHosts(routes), authority: root }
+		: undefined;
 	const compose = stackFile({
 		project,
 		plan,
@@ -2136,24 +2132,12 @@ export function composeStack(input: StackInput): ComposeStack {
 		...(backups ? { backups } : {}),
 		https,
 		http,
-		composeDir: join(workspace.root, stackDir(stage)),
-		buildRoot: layout.buildRoot,
-		workspaceRoot: workspace.root,
 		envFiles: !input.buildOnly,
 		proxy,
 		edge: new Map(
 			[...edgeServices].map((service) => [service, hostOf(service)]),
 		),
-		// The local stage's own public hosts, which a container's own loopback
-		// would answer, and the root their certificate chains to.
-		...(local
-			? {
-					localEdge: {
-						hosts: stackPublicHosts(routes),
-						...(root ? { authority: root } : {}),
-					},
-				}
-			: {}),
+		localEdge,
 	});
 
 	const dockerfiles: Record<string, string> = {};
@@ -2214,6 +2198,40 @@ export function composeStack(input: StackInput): ComposeStack {
 		);
 	}
 
+	const builds: Record<string, ImageBuild> = {};
+	for (const image of [...apps, ...workers, ...processors]) {
+		if (!image.build) continue;
+		const { dockerfile, args, offlineHosts } = image.build;
+		const prerender = 'prerender' in image && image.prerender;
+		builds[image.name] = {
+			context: layout.buildRoot,
+			dockerfile: join(workspace.root, dockerfile),
+			imageRef: image.ref,
+			buildEnv: args,
+			...prerenderBuildAccess(prerender ? localEdge : undefined),
+			...(offlineHosts
+				? {
+						addHosts: offlineHosts.map(
+							(host) => `${host}:${OFFLINE_BUILD_ADDRESS}`,
+						),
+					}
+				: {}),
+		};
+	}
+	const stackPath = join(workspace.root, stackDir(stage));
+	for (const [service, imageRef] of [
+		[POSTGRES_SERVICE, backups?.pitr?.postgres.image],
+		[BACKUPS_SERVICE, backups?.image],
+	] as const) {
+		if (!imageRef) continue;
+		const context = join(stackPath, service);
+		builds[service] = {
+			context,
+			dockerfile: join(context, 'Dockerfile'),
+			imageRef,
+		};
+	}
+
 	return {
 		project,
 		stage,
@@ -2269,6 +2287,7 @@ export function composeStack(input: StackInput): ComposeStack {
 				}),
 		...(certificate ? { tls: certificate } : {}),
 		dockerfiles,
+		builds,
 		plan,
 		credential,
 		resolution: {
@@ -2841,12 +2860,14 @@ export function localEdgeAccess(edge: {
 function prerenderBuildAccess(edge?: {
 	hosts: readonly string[];
 	authority?: string;
-}): { extra_hosts?: string[]; secrets?: string[] } {
+}): Pick<ImageBuild, 'addHosts' | 'secrets'> {
 	if (!edge) return {};
 	const { extra_hosts } = localEdgeAccess(edge);
 	return {
-		...(extra_hosts.length ? { extra_hosts } : {}),
-		...(edge.authority ? { secrets: [LOCAL_CA_BUILD_SECRET] } : {}),
+		addHosts: extra_hosts,
+		...(edge.authority
+			? { secrets: { [LOCAL_CA_BUILD_SECRET]: edge.authority } }
+			: {}),
 	};
 }
 
@@ -2867,9 +2888,6 @@ function stackFile(options: {
 	backups?: StackBackups;
 	https: number;
 	http: number;
-	composeDir: string;
-	buildRoot: string;
-	workspaceRoot: string;
 	/** Whether services read env files — not in a stack that only builds. */
 	envFiles: boolean;
 	proxy: ComposeProxy;
@@ -2988,29 +3006,7 @@ function stackFile(options: {
 	for (const app of apps) {
 		const definition: StackService = {
 			image: app.ref,
-			...(app.build
-				? {
-						build: {
-							...composeBuildPaths({
-								composeDir: options.composeDir,
-								buildRoot: options.buildRoot,
-								workspaceRoot: options.workspaceRoot,
-								dockerfile: app.build.dockerfile,
-							}),
-							...(app.build.args ? { args: app.build.args } : {}),
-							...(app.build.offlineHosts
-								? {
-										extra_hosts: app.build.offlineHosts.map(
-											(host) => `${host}:${OFFLINE_BUILD_ADDRESS}`,
-										),
-									}
-								: {}),
-							// Built once its APIs answer, it reaches them as the stack's
-							// containers do — see `prerenderBuildAccess`.
-							...(app.prerender ? prerenderBuildAccess(options.localEdge) : {}),
-						},
-					}
-				: {}),
+			...(app.build ? { pull_policy: 'never' as const } : {}),
 			restart: 'unless-stopped',
 			// A static site is a bundle and reads nothing at runtime; a backend,
 			// and a site that runs a server, reads exactly the keys in its own
@@ -3042,16 +3038,7 @@ function stackFile(options: {
 	for (const worker of [...options.workers, ...options.processors]) {
 		services[worker.name] = {
 			image: worker.ref,
-			...(worker.build
-				? {
-						build: composeBuildPaths({
-							composeDir: options.composeDir,
-							buildRoot: options.buildRoot,
-							workspaceRoot: options.workspaceRoot,
-							dockerfile: worker.build.dockerfile,
-						}),
-					}
-				: {}),
+			...(worker.build ? { pull_policy: 'never' as const } : {}),
 			restart: 'unless-stopped',
 			env_file: [{ path: `./${worker.name}.env`, format: 'raw' as const }],
 			...(infra.length
@@ -3144,17 +3131,10 @@ function stackFile(options: {
 		};
 	}
 
-	// The local edge's root, for a build that reaches the stage through it.
-	const authority = options.localEdge?.authority;
-	const prerendered = apps.some((app) => app.prerender && app.build);
-
 	return {
 		name: project,
 		services,
 		volumes,
-		...(prerendered && authority
-			? { secrets: { [LOCAL_CA_BUILD_SECRET]: { file: authority } } }
-			: {}),
 		...(options.edge.size > 0
 			? { networks: { edge: { name: EDGE_NETWORK, external: true as const } } }
 			: {}),

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
 	type ConstructManifest,
 	imageOriginsFor,
@@ -20,7 +20,7 @@ import { GkmError } from '../errors';
 import { processorBundleName } from '../generators/ProcessorGenerator.js';
 import { workerBundleName } from '../generators/WorkerGenerator.js';
 import { output } from '../output';
-import { dockerfileOf } from '../reconcile/apps.js';
+import { dockerfileOf, localSiteBuildArgs } from '../reconcile/apps.js';
 import { COMPOSE_PATH } from '../reconcile/index.js';
 import { reconcileWorkspace } from '../reconcile/workspace.js';
 import { run } from '../run';
@@ -32,6 +32,7 @@ import type {
 	NormalizedAppConfig,
 	NormalizedWorkspace,
 } from '../workspace/types.js';
+import { buildImage } from './buildImage';
 import { validateImageRef } from './imageRef';
 import {
 	type ImageScanOptions,
@@ -54,10 +55,10 @@ import {
 	WORKER_PORT,
 } from './templates';
 
+export { DockerBuildFailed } from './buildImage';
 export { ImageRefInvalid, validateImageRef } from './imageRef';
 export {
 	appImageOptions,
-	composeBuildPaths,
 	fromBuildRoot,
 	type ImageLayout,
 	imageLayout,
@@ -73,20 +74,6 @@ export {
 
 // Through `output`, so a deploy run that generates a Dockerfile hears it.
 const logger = output;
-
-/** `docker build` failed; what docker printed above says why. */
-export class DockerBuildFailed extends Error {
-	constructor(
-		readonly imageRef: string,
-		cause: unknown,
-	) {
-		super(
-			`Failed to build Docker image: ${cause instanceof Error ? cause.message : String(cause)}`,
-			{ cause },
-		);
-		this.name = 'DockerBuildFailed';
-	}
-}
 
 /** `docker push` failed — usually the registry login or its permissions. */
 export class DockerPushFailed extends Error {
@@ -163,6 +150,7 @@ export async function dockerCommand(
 		names,
 		loaded.background,
 		options.stage,
+		options,
 	);
 
 	if (options.build) {
@@ -196,56 +184,31 @@ export async function dockerCommand(
 	return result;
 }
 
-/**
- * Build one app's image, from the build root.
- * Uses BuildKit for cache mount support
- */
+/** Build one app's image from the workspace's build root. */
 async function buildDockerImage(
 	app: AppDockerResult,
 	buildRoot: string,
 	options: DockerOptions,
 ): Promise<void> {
-	const tag = options.tag ?? 'latest';
-	const registry = options.registry;
-
-	// Before anything runs: a ref docker would misread is refused by name.
-	const fullImageName = validateImageRef(
-		registry
-			? `${registry}/${app.imageName}:${tag}`
-			: `${app.imageName}:${tag}`,
+	await buildImage(
+		{
+			context: buildRoot,
+			dockerfile: app.dockerfile,
+			imageRef: appImageRef(app.imageName, options),
+			buildArgs: app.buildArgs,
+		},
+		options,
 	);
+}
 
-	logger.log(`\n🐳 Building Docker image: ${fullImageName}`);
-
-	try {
-		// An argument array, so nothing in the ref is read by a shell, and
-		// `--tag=` so it cannot be read as a flag.
-		await run(
-			'docker',
-			[
-				'build',
-				`--file=${relative(buildRoot, app.dockerfile)}`,
-				`--tag=${fullImageName}`,
-				'.',
-			],
-			{
-				cwd: buildRoot,
-				// BuildKit, for the templates' `RUN --mount=type=cache`.
-				env: { ...process.env, DOCKER_BUILDKIT: '1' },
-			},
-		);
-		logger.log(`✅ Docker image built: ${fullImageName}`);
-	} catch (error) {
-		throw new DockerBuildFailed(fullImageName, error);
-	}
-	await scanImage(fullImageName, { cwd: buildRoot }, options);
+function appImageRef(imageName: string, options: DockerOptions): string {
+	const prefix = options.registry ? `${options.registry}/` : '';
+	return validateImageRef(`${prefix}${imageName}:${options.tag ?? 'latest'}`);
 }
 
 function registryImageRef(imageName: string, options: DockerOptions): string {
 	if (!options.registry) throw new PushNeedsRegistry(imageName);
-	return validateImageRef(
-		`${options.registry}/${imageName}:${options.tag ?? 'latest'}`,
-	);
+	return appImageRef(imageName, options);
 }
 
 /**
@@ -277,6 +240,7 @@ export interface AppDockerResult {
 	/** The Dockerfile, absolute. */
 	dockerfile: string;
 	imageName: string;
+	buildArgs?: string[];
 }
 
 /**
@@ -304,6 +268,7 @@ export async function workspaceDockerCommand(
 	background: Readonly<Record<string, readonly string[]>> = {},
 	/** The stage a site's clients trace at the rate of — local when absent. */
 	stage?: string,
+	options: DockerOptions = {},
 ): Promise<WorkspaceDockerResult> {
 	const results: AppDockerResult[] = [];
 	const layout = imageLayout(workspace);
@@ -407,20 +372,41 @@ export async function workspaceDockerCommand(
 	const dockerignorePath = await ensureDockerignore(layout.buildRoot);
 	logger.log(`\n   Ensured: ${dockerignorePath}`);
 
-	const composePath = await writeConstructsCompose(workspace);
+	const appImages = options.build
+		? Object.fromEntries(
+				results.map((app) => [
+					app.appName,
+					appImageRef(app.imageName, options),
+				]),
+			)
+		: undefined;
+	const reconciled = await reconcileWorkspace(workspace, {
+		stage: workspace.stages.local,
+		start: false,
+		appImages,
+	});
+	const composePath = join(workspace.root, COMPOSE_PATH);
+	logger.log(`   Generated: ${COMPOSE_PATH} (project root)`);
+
+	if (options.build) {
+		for (const app of results) {
+			if (app.type !== 'web') continue;
+			const args = localSiteBuildArgs(
+				workspace,
+				reconciled.manifest,
+				reconciled.credentials,
+				app.appName,
+			);
+			app.buildArgs = Object.entries(args).map(
+				([key, value]) => `${key}=${value}`,
+			);
+		}
+	}
 
 	// Summary
 	logger.log(
 		`\n✅ Generated ${results.length} Dockerfile(s) + ${COMPOSE_PATH}`,
 	);
-	logger.log(`\n📋 Build commands (from ${layout.buildRoot}):`);
-	for (const result of results) {
-		const icon =
-			result.type === 'backend' ? '⚙️' : result.type === 'mobile' ? '📱' : '🌐';
-		logger.log(
-			`   ${icon} docker build -f ${relative(layout.buildRoot, result.dockerfile)} -t ${result.imageName} .`,
-		);
-	}
 	printRunInstructions(workspace);
 
 	return {
@@ -695,24 +681,6 @@ export async function ensureDockerignore(buildRoot: string): Promise<string> {
 	return path;
 }
 
-/**
- * Write `docker-compose.constructs.yml` — the same file `gkm dev` writes, with
- * the apps beside the containers their constructs derive.
- *
- * Through reconcile rather than a second generator, so what `gkm docker`
- * describes and what `gkm dev` runs cannot disagree. Nothing is started.
- */
-async function writeConstructsCompose(
-	workspace: NormalizedWorkspace,
-): Promise<string> {
-	await reconcileWorkspace(workspace, {
-		stage: workspace.stages.local,
-		start: false,
-	});
-	logger.log(`   Generated: ${COMPOSE_PATH} (project root)`);
-	return join(workspace.root, COMPOSE_PATH);
-}
-
 function printRunInstructions(workspace: NormalizedWorkspace): void {
 	const project = existsSync(join(workspace.root, 'docker-compose.yml'))
 		? ' -f docker-compose.yml'
@@ -721,7 +689,8 @@ function printRunInstructions(workspace: NormalizedWorkspace): void {
 	logger.log(
 		'   gkm setup   # starts the containers and creates what they hold',
 	);
+	logger.log('   gkm docker --build   # builds the app images');
 	logger.log(
-		`   docker compose -f ${COMPOSE_PATH}${project} --profile apps up --build`,
+		`   docker compose -f ${COMPOSE_PATH}${project} --profile apps up --no-build`,
 	);
 }

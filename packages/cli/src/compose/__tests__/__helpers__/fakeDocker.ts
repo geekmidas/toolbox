@@ -64,8 +64,8 @@ export function fakeDocker(
 				? { ref, status: 'found' }
 				: { ref, status: 'missing' };
 		},
-		async build(stack: StackRef, services) {
-			calls.push({ op: 'build', args: [...services], ...on(stack) });
+		async build(stack: StackRef, builds) {
+			calls.push({ op: 'build', args: Object.keys(builds), ...on(stack) });
 		},
 		async pull(stack, services) {
 			calls.push({ op: 'pull', args: [...services], ...on(stack) });
