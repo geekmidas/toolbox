@@ -1,5 +1,27 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.220
+
+### Patch Changes
+
+- ⬆️ [#641](https://github.com/geekmidas/toolbox/pull/641) [`cb34160`](https://github.com/geekmidas/toolbox/commit/cb34160e9da8e0b83ffa4b3272cadf0bbe79e8d7) Thanks [@geekmidas](https://github.com/geekmidas)! - Use one Buildx path for generated images, including Compose apps, WAL-G Postgres and backups. Every build refreshes base images and reruns Alpine package upgrades while keeping earlier layers eligible for caching. Compose starts the generated image tags with builds disabled.
+
+- [#649](https://github.com/geekmidas/toolbox/pull/649) [`6344780`](https://github.com/geekmidas/toolbox/commit/634478065718bbc4bc9d55e51b0722a0b127e909) Thanks [@geekmidas](https://github.com/geekmidas)! - `run()` no longer lets an option passed as `undefined` replace its default. `buildImage()` passed `stdio: undefined` when its caller gave none, so Node piped all three streams and nothing read stderr: `gkm docker --build` hung on BuildKit's progress until its timeout. Builds stream their output to the terminal again.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.220
+  - @geekmidas/constructs@10.0.0-alpha.220
+  - @geekmidas/db@10.0.0-alpha.220
+  - @geekmidas/edge@10.0.0-alpha.220
+  - @geekmidas/envkit@10.0.0-alpha.220
+  - @geekmidas/errors@10.0.0-alpha.220
+  - @geekmidas/logger@10.0.0-alpha.220
+  - @geekmidas/manifest@10.0.0-alpha.220
+  - @geekmidas/schema@10.0.0-alpha.220
+  - @geekmidas/services@10.0.0-alpha.220
+  - @geekmidas/storage@10.0.0-alpha.220
+  - @geekmidas/telescope@10.0.0-alpha.220
+
 ## 10.0.0-alpha.219
 
 ### Minor Changes
