@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { OFFLINE_BUILD_ADDRESS } from '../compose/siteBuild.js';
-import { DockerBuildFailed, DockerPushFailed, dockerCommand } from '../docker';
-import { dockerBuildCache } from '../docker/buildCache';
+import { DockerPushFailed, dockerCommand } from '../docker';
+import { buildImage } from '../docker/buildImage';
 import { validateImageRef } from '../docker/imageRef';
-import { type ImageScanOptions, scanImage } from '../docker/imageScan';
+import type { ImageScanOptions } from '../docker/imageScan';
 import { output } from '../output';
 import { dockerfileOf } from '../reconcile/apps.js';
 import { type RunOptions, run, runOutput } from '../run';
@@ -119,59 +119,6 @@ export function getImageRef(
 }
 
 /**
- * The `docker build` argv for an image.
- *
- * One element per value, so nothing in a ref or a build arg is read by a
- * shell, and `--opt=value` rather than `--opt value`, so a value that starts
- * with `-` cannot be taken for one of docker's own flags.
- *
- * @internal Exported for testing
- */
-export function dockerBuildArgs(options: {
-	dockerfilePath: string;
-	imageRef: string;
-	buildArgs?: readonly string[];
-	/**
-	 * Hosts the build's `/etc/hosts` points at {@link OFFLINE_BUILD_ADDRESS},
-	 * so a fetch to one is refused at once — a site's, see
-	 * `offlineBuildHosts`.
-	 */
-	offlineHosts?: readonly string[];
-	/** The file holding the encrypted credentials, if the build gets them. */
-	credentialsFile?: string;
-}): string[] {
-	const {
-		dockerfilePath,
-		imageRef,
-		buildArgs = [],
-		offlineHosts = [],
-		credentialsFile,
-	} = options;
-	const cache = dockerBuildCache(imageRef.replace(/:[^/:]+$/, ''));
-	const useBuildx =
-		cache.mode === 'gha' || cache.mode === 'builder' || cache.mode === 'none';
-	return [
-		...(useBuildx ? ['buildx', 'build', '--load'] : ['build']),
-		...(cache.mode === 'none' ? ['--no-cache'] : []),
-		...(cache.from
-			? [`--cache-from=${cache.from}`, `--cache-to=${cache.to}`]
-			: []),
-		// linux/amd64 is what most cloud servers run.
-		'--platform=linux/amd64',
-		`--file=${dockerfilePath}`,
-		`--tag=${imageRef}`,
-		...buildArgs.map((arg) => `--build-arg=${arg}`),
-		...offlineHosts.map(
-			(host) => `--add-host=${host}:${OFFLINE_BUILD_ADDRESS}`,
-		),
-		...(credentialsFile
-			? [`--secret=id=${CREDENTIALS_SECRET_ID},src=${credentialsFile}`]
-			: []),
-		'.',
-	];
-}
-
-/**
  * The build arg that names which credentials an image embeds: a hash of the
  * ciphertext, which is not a secret. A BuildKit secret is no part of the
  * build cache's key, so without it a rebuild with credentials encrypted under
@@ -215,65 +162,38 @@ export async function writeCredentialsFile(
 	};
 }
 
-/**
- * Build Docker image
- * @param imageRef - Full image reference (registry/name:tag)
- * @param buildArgs - Build arguments to pass to docker build
- * @param credentials - Encrypted credentials, passed as a build secret
- */
-async function buildImage(
+/** Prepare the app's generated Dockerfile and its encrypted build secret. */
+async function buildAppImage(
 	imageRef: string,
 	buildArgs: string[] | undefined,
 	credentials: BuildCredentials | undefined,
 	{ cwd, dockerfile, signal, stdio, stage, offlineHosts }: DockerRun,
+	options: ImageScanOptions,
 ): Promise<void> {
-	logger.log(`\n🔨 Building Docker image: ${imageRef}`);
-
-	// Every app's Dockerfile, as `gkm docker` writes it: the image prunes the
-	// build root to the app's slice, installs it and builds it — workspace
-	// packages, the bundle, a site's assets — inside Docker. Nothing the host
-	// built reaches it.
 	logger.log('   Generating Dockerfile...');
-	// For the stage: a site's clients trace at its sample rate.
-	const { buildRoot } = await dockerCommand({
-		cwd,
-		...(stage ? { stage } : {}),
-	});
-
-	// Relative to the build root, which is the context: absolute paths resolve
-	// wherever the deploy was started, and the build runs from the root.
-	const dockerfilePath = relative(buildRoot, dockerfile);
-
+	const { buildRoot } = await dockerCommand({ cwd, stage });
 	const secret = credentials
 		? await writeCredentialsFile(credentials)
 		: undefined;
 
 	try {
-		// The build root is the context: the package manager's root, which a
-		// workspace's Dockerfiles prune from.
-		await run(
-			'docker',
-			dockerBuildArgs({
-				dockerfilePath,
+		await buildImage(
+			{
+				context: buildRoot,
+				dockerfile,
 				imageRef,
+				platform: 'linux/amd64',
 				buildArgs: [
 					...(buildArgs ?? []),
 					...(credentials ? [credentialsBuildArg(credentials)] : []),
 				],
-				...(offlineHosts ? { offlineHosts } : {}),
-				credentialsFile: secret?.path,
-			}),
-			{
-				cwd: buildRoot,
-				// BuildKit, for `--secret` and `RUN --mount`.
-				env: { ...process.env, DOCKER_BUILDKIT: '1' },
-				...(signal ? { signal } : {}),
-				...(stdio ? { stdio } : {}),
+				addHosts: offlineHosts?.map(
+					(host) => `${host}:${OFFLINE_BUILD_ADDRESS}`,
+				),
+				secrets: secret ? { [CREDENTIALS_SECRET_ID]: secret.path } : undefined,
 			},
+			{ ...options, signal, stdio },
 		);
-		logger.log(`✅ Image built: ${imageRef}`);
-	} catch (error) {
-		throw new DockerBuildFailed(imageRef, error);
 	} finally {
 		await secret?.cleanup();
 	}
@@ -366,8 +286,7 @@ export async function deployDocker(
 		stage,
 	};
 
-	await buildImage(imageRef, buildArgs, credentials, docker);
-	await scanImage(imageRef, docker, options);
+	await buildAppImage(imageRef, buildArgs, credentials, docker, options);
 
 	// Push to registry if not skipped
 	let digest: string | undefined;

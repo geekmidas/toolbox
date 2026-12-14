@@ -285,7 +285,7 @@ on a clean checkout is all it takes.
 1. **The build root is the context.** It is the directory holding the lockfile
    or `pnpm-workspace.yaml`, at or above the gkm workspace: the workspace's own
    root in a project of its own, the monorepo's root for a workspace nested in
-   one. Build from there: `docker build -f <path>/.gkm/docker/Dockerfile.api .`
+   one. Run `gkm docker --build` to build and scan the generated images.
 2. **`turbo prune`** cuts the app's slice of it (a single-package project is
    copied whole), and the image installs the slice's dependencies.
 3. **The workspace packages the app depends on are built** in the image, by
@@ -742,7 +742,7 @@ The `docker` configuration controls Docker file generation:
 |--------|------|---------|-------------|
 | `registry` | `string` | `''` | Container registry URL |
 | `imageName` | `string` | package name | Docker image name |
-| `baseImage` | `string` | `node:26.14.0-alpine` | Base Docker image, pinned to a specific Node release. The Dockerfile takes it as the `NODE_IMAGE` build argument, so `--build-arg` or compose `build.args` can override it |
+| `baseImage` | `string` | `node:26.14.0-alpine` | Base Docker image, pinned to a specific Node release. The Dockerfile takes it as the `NODE_IMAGE` build argument, which a manual Buildx build can override with `--build-arg` |
 | `port` | `number` | `3000` | Container port |
 
 There is no `compose` option. `gkm docker` writes `docker-compose.constructs.yml`

@@ -12,6 +12,7 @@ import {
 	telemetryArgs,
 } from '../generators/clientTelemetry';
 import type { CacheBackend, DockerConfig, GkmConfig } from '../types';
+import { securityUpdates } from './securityUpdates';
 
 export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun';
 
@@ -36,8 +37,7 @@ export const DEFAULT_BASE_IMAGE = 'node:26.14.0-alpine';
 
 // Runtime images keep the base release pinned and pick up Alpine security
 // updates available when the image is built.
-const NODE_RUNNER_PACKAGES =
-	'apk upgrade --no-cache && apk add --no-cache tini';
+const NODE_RUNNER_PACKAGES = 'apk add --no-cache tini';
 
 // Runners that start with node only need the runtime. npm and npx are
 // installed in the build stages and otherwise ship their bundled packages.
@@ -818,7 +818,7 @@ FROM \${NODE_IMAGE} AS runner
 WORKDIR /app
 
 # Install tini for proper signal handling
-RUN ${NODE_RUNNER_WITHOUT_NPM}
+${securityUpdates(NODE_RUNNER_WITHOUT_NPM)}
 
 # Create non-root user
 RUN addgroup --system --gid 1001 nodejs && \\
@@ -969,7 +969,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN ${NODE_RUNNER_WITHOUT_NPM}
+${securityUpdates(NODE_RUNNER_WITHOUT_NPM)}
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 hono
@@ -1048,7 +1048,7 @@ FROM \${NODE_IMAGE} AS runner
 
 WORKDIR /app
 
-RUN ${NODE_RUNNER_WITHOUT_NPM}
+${securityUpdates(NODE_RUNNER_WITHOUT_NPM)}
 
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app
@@ -1100,7 +1100,7 @@ ${siteBuild(options)}
 
 FROM \${NODE_IMAGE} AS runner
 WORKDIR /app
-RUN ${NODE_RUNNER_PACKAGES}
+${securityUpdates(NODE_RUNNER_PACKAGES)}
 RUN addgroup --system --gid 1001 nodejs && \\
     adduser --system --uid 1001 app
 
@@ -1150,9 +1150,9 @@ ${siteBuild(options)}
 
 FROM ${STATIC_SITE_IMAGE} AS runner
 
-RUN apk upgrade --no-cache && apk add --no-cache nginx nginx-mod-http-zstd && \\
+${securityUpdates(`apk add --no-cache nginx nginx-mod-http-zstd && \\
     addgroup -S -g 1001 site && adduser -S -u 1001 -G site site && \\
-    chown -R site:site /var/lib/nginx
+    chown -R site:site /var/lib/nginx`)}
 
 COPY <<'EOF' /etc/nginx/nginx.conf
 include /etc/nginx/modules/10_http_zstd.conf;

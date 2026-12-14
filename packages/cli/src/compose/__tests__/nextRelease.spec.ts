@@ -95,8 +95,7 @@ describe("a Next site's release on a deployed stage", () => {
 	});
 
 	it('builds the site with its release as the deployment id, and the key', () => {
-		const args = deployed('production', production).compose.services.web?.build
-			?.args;
+		const args = app(deployed('production', production), 'web').build?.args;
 
 		expect(args).toMatchObject({
 			// The image's own tag: unique to the commit and the stage.
@@ -106,13 +105,16 @@ describe("a Next site's release on a deployed stage", () => {
 	});
 
 	it('tags each release with its own commit, and keeps the key', () => {
-		const next = deployed('production', production, {
-			images: {
-				mode: 'build',
-				tag: 'def5678',
-				registry: 'registry.example.com/acme',
-			},
-		}).compose.services.web?.build?.args;
+		const next = app(
+			deployed('production', production, {
+				images: {
+					mode: 'build',
+					tag: 'def5678',
+					registry: 'registry.example.com/acme',
+				},
+			}),
+			'web',
+		).build?.args;
 
 		expect(next?.[NEXT_DEPLOYMENT_ID_KEY]).toBe('def5678-production');
 		expect(next?.[NEXT_ACTIONS_KEY]).toBe(key);
@@ -201,7 +203,7 @@ describe('the local stage', () => {
 			ports: { https: 8443, http: 8080 },
 			localCredentials: TEST_CREDENTIALS,
 		});
-		const args = s.compose.services.web?.build?.args;
+		const args = app(s, 'web').build?.args;
 
 		expect(args?.[NEXT_DEPLOYMENT_ID_KEY]).toBe('abc1234-development');
 		expect(args).not.toHaveProperty(NEXT_ACTIONS_KEY);

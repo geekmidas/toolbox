@@ -309,18 +309,19 @@ describe('deploy()', { timeout: 30_000 }, () => {
 		// a file nothing had written.
 		const builds = vi
 			.mocked(run)
-			.mock.calls.filter(([, args]) => args[0] === 'build');
+			.mock.calls.filter(
+				([, args]) => args[0] === 'buildx' && args[1] === 'build',
+			);
 		expect(builds.map(([, , options]) => options?.cwd)).toEqual([root, root]);
 		const dockerfiles = builds.map(([, args]) =>
 			args.find((a) => a.startsWith('--file='))!.slice('--file='.length),
 		);
-		// Relative to the build root, which is the context.
 		expect(dockerfiles).toEqual([
-			'.gkm/docker/Dockerfile.api',
-			'.gkm/docker/Dockerfile.web',
+			join(root, '.gkm/docker/Dockerfile.api'),
+			join(root, '.gkm/docker/Dockerfile.web'),
 		]);
 		for (const dockerfile of dockerfiles) {
-			expect(existsSync(join(root, dockerfile))).toBe(true);
+			expect(existsSync(dockerfile)).toBe(true);
 		}
 		expect(readdirSync(elsewhere)).toEqual([]);
 		// Headless: nothing was printed.
@@ -646,7 +647,8 @@ writeFileSync(new URL('../seen.json', import.meta.url), JSON.stringify(process.e
 			const controller = new AbortController();
 			const reason = new Error('the operator stopped it');
 			vi.mocked(run).mockImplementation(async (_, args) => {
-				if (args[0] === 'build') controller.abort(reason);
+				if (args[0] === 'buildx' && args[1] === 'build')
+					controller.abort(reason);
 			});
 
 			const { events, result } = await eventsOf({ signal: controller.signal });
@@ -658,7 +660,11 @@ writeFileSync(new URL('../seen.json', import.meta.url), JSON.stringify(process.e
 			});
 			// The site after the API was never started.
 			expect(
-				vi.mocked(run).mock.calls.filter(([, args]) => args[0] === 'build'),
+				vi
+					.mocked(run)
+					.mock.calls.filter(
+						([, args]) => args[0] === 'buildx' && args[1] === 'build',
+					),
 			).toHaveLength(1);
 			expect(existsSync(join(root, '.gkm', `deploy-${STAGE}.lock`))).toBe(
 				false,
@@ -850,11 +856,13 @@ export const sweep = jobs.cron('rate(1 hour)').handle(async () => null);
 			// Built from its own Dockerfile: the API's slice, the worker's bundle.
 			const dockerfiles = vi
 				.mocked(run)
-				.mock.calls.filter(([, args]) => args[0] === 'build')
+				.mock.calls.filter(
+					([, args]) => args[0] === 'buildx' && args[1] === 'build',
+				)
 				.map(([, args]) =>
 					args.find((a) => a.startsWith('--file='))!.slice('--file='.length),
 				);
-			expect(dockerfiles).toContain('.gkm/docker/Dockerfile.jobs');
+			expect(dockerfiles).toContain(join(root, '.gkm/docker/Dockerfile.jobs'));
 			expect(
 				readFileSync(join(root, '.gkm/docker/Dockerfile.jobs'), 'utf8'),
 			).toContain(

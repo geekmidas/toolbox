@@ -82,27 +82,6 @@ export function imageLayout(workspace: NormalizedWorkspace): ImageLayout {
 	};
 }
 
-/**
- * How a compose file builds an app: the build root as the context, relative
- * to the directory the compose file is in, and the Dockerfile — written under
- * the gkm root — relative to that context, which is what compose resolves
- * `dockerfile` against.
- */
-export function composeBuildPaths(options: {
-	/** The directory the compose file is in, absolute. */
-	composeDir: string;
-	buildRoot: string;
-	workspaceRoot: string;
-	/** The Dockerfile, relative to the gkm workspace's root. */
-	dockerfile: string;
-}): { context: string; dockerfile: string } {
-	const { composeDir, buildRoot, workspaceRoot, dockerfile } = options;
-	return {
-		context: toPosix(relative(composeDir, buildRoot)) || '.',
-		dockerfile: toPosix(join(relative(buildRoot, workspaceRoot), dockerfile)),
-	};
-}
-
 /** A path under the gkm root, as the build root sees it. */
 export function fromBuildRoot(
 	layout: Pick<ImageLayout, 'gkmRoot'>,

@@ -107,26 +107,14 @@ the compose network — `ORDERS_URL`, a schema tenant's URL, the bucket, the
 mailer — so `gkm dev` starts only the containers. To run everything:
 
 ```bash
-gkm docker     # Dockerfiles, and the file above
-gkm setup      # start the containers and create what they hold
-docker compose -f docker-compose.constructs.yml --profile apps up --build
+gkm setup           # start the containers and create what they hold
+gkm docker --build  # generate Dockerfiles and build and scan the app images
+docker compose -f docker-compose.constructs.yml --profile apps up --no-build
 ```
 
-Each app's Dockerfile builds on Node `26.14.0-alpine`, a specific Node release,
-through a `NODE_IMAGE` build argument. To build an app on another image, set it
-in your `docker-compose.yml`, which is merged over the generated file:
-
-```yaml
-# docker-compose.yml — yours
-services:
-  api:
-    build:
-      args:
-        NODE_IMAGE: node:26.13.1-slim
-```
-
-Outside compose, `docker build --build-arg NODE_IMAGE=node:26.13.1-slim`
-does the same.
+The Node Dockerfiles default to `node:26.14.0-alpine`. For a manual Buildx
+build, pass `--build-arg NODE_IMAGE=<node-alpine-image>` to select a different
+Alpine-based Node image.
 
 ::: info There is no `apps` block
 There used to be one, naming each app with its type, path, port, framework and

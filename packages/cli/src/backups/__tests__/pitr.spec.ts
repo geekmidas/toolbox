@@ -251,8 +251,7 @@ describe("a stage with point-in-time recovery's stack", () => {
 			image: expect.stringMatching(
 				/^compose-app-production-postgres:pg18-[0-9a-f]{12}$/,
 			),
-			build: { context: './postgres', dockerfile: 'Dockerfile' },
-			pull_policy: 'build',
+			pull_policy: 'never',
 			command: [
 				'postgres',
 				'-c',
@@ -268,6 +267,12 @@ describe("a stage with point-in-time recovery's stack", () => {
 			volumes: ['postgres-data:/var/lib/postgresql'],
 		});
 		// Still published on loopback only, with its own login and health check.
+		expect(postgres).not.toHaveProperty('build');
+		expect(s.builds[POSTGRES_SERVICE]).toMatchObject({
+			context: expect.stringMatching(/\/postgres$/),
+			dockerfile: expect.stringMatching(/\/postgres\/Dockerfile$/),
+			imageRef: postgres?.image,
+		});
 		expect(postgres?.ports).toEqual(['127.0.0.1::5432']);
 		expect(postgres?.environment?.POSTGRES_USER).toBeDefined();
 		expect(postgres?.healthcheck).toBeDefined();
@@ -295,6 +300,7 @@ describe("a stage with point-in-time recovery's stack", () => {
 		);
 		expect(postgresStage).toBe(
 			'FROM postgres:18-alpine\n' +
+				'ARG GKM_SECURITY_UPDATES\n' +
 				'RUN apk upgrade --no-cache && apk add --no-cache su-exec && rm -f /usr/local/bin/gosu\n' +
 				'RUN ln -s /sbin/su-exec /usr/local/bin/gosu\n' +
 				'COPY --from=wal-g /wal-g /usr/local/bin/wal-g\n',

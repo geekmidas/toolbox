@@ -2,7 +2,12 @@ import type { ConstructManifest } from '@geekmidas/manifest';
 import { environmentReads } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import type { NormalizedWorkspace } from '../../workspace/types';
-import { APPS_PROFILE, appServices, inNetworkEnv } from '../apps';
+import {
+	APPS_PROFILE,
+	appServices,
+	inNetworkEnv,
+	localSiteBuildArgs,
+} from '../apps';
 import { TEST_CREDENTIALS } from './__helpers__/credentials';
 
 /**
@@ -164,7 +169,7 @@ const withAppsWorkspace = {
 } as unknown as NormalizedWorkspace;
 
 describe('appServices', () => {
-	it('builds each app from its Dockerfile, behind the apps profile', () => {
+	it('runs apps behind their own profile', () => {
 		const services = appServices(
 			withAppsWorkspace,
 			withApps,
@@ -174,7 +179,7 @@ describe('appServices', () => {
 
 		expect(Object.keys(services)).toEqual(['api', 'web', 'signer']);
 		expect(services.api).toMatchObject({
-			build: { context: '.', dockerfile: '.gkm/docker/Dockerfile.api' },
+			image: 'api:${TAG:-latest}',
 			profiles: [APPS_PROFILE],
 			ports: ['3000:3000'],
 			depends_on: ['postgres'],
@@ -276,7 +281,14 @@ describe('appServices', () => {
 				.web;
 
 		it('is built with its public URLs as build args, at addresses a browser opens', () => {
-			expect(web()?.build?.args).toEqual({
+			expect(
+				localSiteBuildArgs(
+					withAppsWorkspace,
+					withApps,
+					TEST_CREDENTIALS,
+					'web',
+				),
+			).toEqual({
 				WEB_URL: 'http://localhost:3002',
 				VITE_WEB_URL: 'http://localhost:3002',
 				VITE_API_URL: 'http://localhost:3000',
@@ -290,18 +302,16 @@ describe('appServices', () => {
 		});
 	});
 
-	it('builds a single-app project from its one Dockerfile', () => {
-		const single = {
-			...workspace,
-			apps: {
-				api: { ...workspace.apps.api, path: '.' },
-			},
-		} as NormalizedWorkspace;
-
-		expect(
-			appServices(single, manifest, [], TEST_CREDENTIALS).api?.build
-				?.dockerfile,
-		).toBe('.gkm/docker/Dockerfile');
+	it('runs the tagged app images without Compose build configuration', () => {
+		const services = appServices(
+			withAppsWorkspace,
+			withApps,
+			['postgres'],
+			TEST_CREDENTIALS,
+		);
+		expect(services.api?.image).toBe('api:${TAG:-latest}');
+		expect(services.api).not.toHaveProperty('build');
+		expect(services.web).not.toHaveProperty('build');
 	});
 
 	it('does not depend on the local edge, which fronts the browser', () => {

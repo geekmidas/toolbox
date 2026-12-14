@@ -93,14 +93,19 @@ describe("a deployed compose stage's stack", () => {
 			image: expect.stringMatching(
 				/^compose-app-production-backups:pg18-[0-9a-f]{12}$/,
 			),
-			build: { context: './backups', dockerfile: 'Dockerfile' },
-			pull_policy: 'build',
+			pull_policy: 'never',
 			restart: 'unless-stopped',
 			env_file: [{ path: './backups.env', format: 'raw' }],
 			depends_on: { postgres: { condition: 'service_healthy' } },
 			healthcheck: {
 				test: ['CMD', 'node', '/gkm/backup.mjs', 'health'],
 			},
+		});
+		expect(service).not.toHaveProperty('build');
+		expect(s.builds[BACKUPS_SERVICE]).toMatchObject({
+			context: expect.stringMatching(/\/backups$/),
+			dockerfile: expect.stringMatching(/\/backups\/Dockerfile$/),
+			imageRef: service?.image,
 		});
 		expect(service?.volumes).toBeUndefined();
 		expect(service?.ports).toBeUndefined();

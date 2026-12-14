@@ -14,7 +14,6 @@ import type {
 } from '../../workspace/types';
 import {
 	appImageOptions,
-	composeBuildPaths,
 	constructRoots,
 	imageLayout,
 	MonorepoNeedsTurbo,
@@ -212,31 +211,6 @@ describe('a gkm workspace nested in a monorepo', () => {
 			{ app: 'api', path: 'examples/shop/apps/api' },
 		]);
 		expect(web.prunePackages).toEqual(['@shop/api', '@shop/workspace']);
-	});
-
-	it('builds from the root in a compose file written under the workspace', () => {
-		expect(
-			composeBuildPaths({
-				composeDir: join(shop, '.gkm/compose/production'),
-				buildRoot: root,
-				workspaceRoot: shop,
-				dockerfile: '.gkm/compose/production/Dockerfile.api',
-			}),
-		).toEqual({
-			context: '../../../../..',
-			dockerfile: 'examples/shop/.gkm/compose/production/Dockerfile.api',
-		});
-		expect(
-			composeBuildPaths({
-				composeDir: shop,
-				buildRoot: root,
-				workspaceRoot: shop,
-				dockerfile: '.gkm/docker/Dockerfile.api',
-			}),
-		).toEqual({
-			context: '../..',
-			dockerfile: 'examples/shop/.gkm/docker/Dockerfile.api',
-		});
 	});
 });
 

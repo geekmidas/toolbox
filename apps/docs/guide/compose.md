@@ -540,7 +540,13 @@ its commit built, even if a tag was pushed over since. The digests are kept for
 
 ## Building
 
-Every image is built inside Docker, from the same Dockerfiles `gkm docker`
+gkm uses the same `docker buildx build` command for apps, sites, WAL-G Postgres
+and backups. It checks for refreshed base images and reruns each generated
+package upgrade on every build. Earlier layers can stay cached. The generated
+Compose file refers to the resulting image tags, and Compose starts those
+images.
+
+Every app image is built inside Docker, from the same Dockerfiles `gkm docker`
 writes, and nothing is built on this machine first. Each prunes the build root
 to its app's slice with `turbo prune`, installs it, builds the workspace
 packages the app depends on, and then the app: a backend by `gkm build
@@ -614,8 +620,7 @@ Two things make that explicit:
   it tells `gkm exec` to inject the build args rather than a stage's secrets.)
 - **The site's own host and its edges' hosts are refused during the build.**
   Every image build gkm drives maps each of them to `127.0.0.1` in the
-  build's `/etc/hosts` (compose's `build.extra_hosts`, or `docker build
-  --add-host` where a deploy builds the image itself), where nothing listens, so a fetch to
+  build's `/etc/hosts` with Buildx's `--add-host`, where nothing listens, so a fetch to
   `https://api.example.com` fails at once with `ECONNREFUSED` rather than
   hanging until the framework's limit (`Failed to build /… after 60
   seconds`). The build args — the URLs the bundle inlines — are the real ones,
@@ -700,7 +705,7 @@ it inlines (`VITE_API_URL`, …):
 - **On a deployed stage**, its hosts resolve as anywhere and are served with
   the stage's public certificate.
 - **On the local stage**, each `*.localhost` host points at the host's gateway,
-  where the edge publishes its ports (compose's `build.extra_hosts`), and the
+  where the edge publishes its ports, and the
   build trusts gkm's local CA, handed in as the build secret `gkm_local_ca`
   and set as `NODE_EXTRA_CA_CERTS` for the site's build step only.
 - **Built afresh on every deploy.** The step that fetches is keyed by a
@@ -2254,14 +2259,12 @@ the deploy rather than the night's run.
 
 ### The `backups` service
 
-The stack runs one more container, on its own network. Its image is built on
-the server from the stack's own Postgres image — the same major, so its
-`pg_dump` matches the server — with Node added and gkm's uploader copied in:
-nothing is pulled that the stack does not already have, and nothing is mounted
-from the host: its build context — a Dockerfile and the uploader — is sent to
-the server's engine over the same SSH every deploy uses. It reads `BACKUPS_URL`
-from its environment like any app reads its keys; the server holds no AWS
-credentials of its own.
+The stack runs one more container on its own network. gkm sends its Dockerfile
+and uploader to the server's Docker engine over SSH and builds it with the
+same Buildx command used for apps. It pulls a fresh base of the same Postgres
+major so `pg_dump` matches the server, upgrades the Alpine packages, and adds
+Node and gkm's uploader. Compose starts the resulting tag. The container reads
+`BACKUPS_URL` from its environment.
 
 It signs in as a role of its own, `<project>_backups`, granted
 `pg_read_all_data`: it reads every database and can write none. On schedule it
@@ -2417,9 +2420,10 @@ whatever base the image has — and runs with `wal_level=replica`,
 `archive_mode=on`, `archive_command='wal-g wal-push %p'` and
 `archive_timeout=60`: a segment ships at least every minute, even when writes
 are quiet. WAL-G reads its key from its own env file, `postgres.env`, as the
-`backups` service does. The build also upgrades the image's Alpine packages and
-swaps its `gosu` for Alpine's `su-exec`, so the image passes the deploy's
-vulnerability scan; the entrypoint still drops to `postgres` the same way.
+`backups` service does. The shared build command refreshes Postgres's base
+image and reruns its Alpine upgrade on every deploy. The WAL-G compile can
+still use its cached build stage. The image uses Alpine's `su-exec` to drop
+privileges, and gkm scans it before Compose starts it.
 
 **Base backups run from the `backups` service.** Its image gets the same WAL-G,
 the data volume is mounted into it read-only, and it runs `wal-g backup-push`

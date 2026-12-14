@@ -789,8 +789,8 @@ Options:
 
 Every image is built inside Docker from a `turbo prune`d slice of the build
 root — the directory holding the lockfile at or above the workspace — so
-nothing is built on the host first. Build from the build root:
-`docker build -f <workspace>/.gkm/docker/Dockerfile.<app> .`
+nothing is built on the host first. Run `gkm docker --build` to build the
+images with Buildx, refresh the base images, and rerun Alpine package upgrades.
 
 Toolbox scans each final image for operating system and application dependency
 vulnerabilities after the build and before push or deployment. This applies to
@@ -821,8 +821,8 @@ entirely.
 Writes the Dockerfiles under `.gkm/docker/`, and `docker-compose.constructs.yml`
 at the project root: the containers the constructs imply, with each app behind
 the `apps` profile. Your own `docker-compose.yml` is merged over it. Run
-everything with `gkm setup`, then
-`docker compose -f docker-compose.constructs.yml --profile apps up --build`.
+everything with `gkm setup` and `gkm docker --build`, then
+`docker compose -f docker-compose.constructs.yml --profile apps up --no-build`.
 
 ### `gkm upgrade`
 

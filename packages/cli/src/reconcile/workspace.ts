@@ -127,6 +127,8 @@ export interface WorkspaceReconcileOptions {
 	stage: string;
 	/** Start containers and wait for health. */
 	start?: boolean;
+	/** Tags gkm docker builds for the apps profile. */
+	appImages?: Readonly<Record<string, string>>;
 	/** A manifest already in hand — the dev watcher has one; setup does not. */
 	manifest?: ConstructManifest;
 	/**
@@ -243,6 +245,7 @@ export async function reconcileWorkspace(
 				credentials,
 				fakes,
 				credentialFakes,
+				options.appImages,
 			),
 		...(options.start === undefined ? {} : { start: options.start }),
 		...(options.progress ? { progress: options.progress } : {}),

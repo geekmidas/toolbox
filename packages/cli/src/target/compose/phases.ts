@@ -24,7 +24,7 @@
  *
  * Every image is built inside Docker from a pruned slice of the build root —
  * the same Dockerfiles `gkm docker` writes — so nothing is built on this
- * machine before `docker compose build`.
+ * machine before the image build.
  *
  * Docker, the registry, Postgres and the health probe are
  * injected, so the rules are asserted without a daemon; the defaults are the
@@ -1465,6 +1465,11 @@ export async function provisionCompose(
 		if (dnsChallenged(stack)) await edgeAcmeKey(ctx, run, deps);
 	}
 
+	await buildInfrastructureImages(run, deps, [
+		POSTGRES_SERVICE,
+		BACKUPS_SERVICE,
+	]);
+
 	if (stack.infra.length > 0) {
 		ctx.logger.info(`\n🗄️  Starting ${stack.infra.join(', ')}…`);
 		await deps.docker.up(ref, stack.infra);
@@ -1786,8 +1791,9 @@ export async function buildCompose(
 
 	if (run.mode === 'build') {
 		ctx.logger.info('\n🐳 Building images…');
-		await deps.docker.build(
-			ref,
+		await buildStackImages(
+			run,
+			deps,
 			now.map((image) => image.app),
 		);
 	} else {
@@ -1802,6 +1808,34 @@ export async function buildCompose(
 	if (run.push) ctx.logger.info('\n📤 Pushing images…');
 
 	await recordBuilt(ctx, run, deps, now);
+}
+
+function buildStackImages(
+	run: ComposeRun,
+	deps: ComposeDeps,
+	services: readonly string[],
+): Promise<void> {
+	const builds = services.flatMap((service) => {
+		const build = run.stack.builds[service];
+		return build ? [[service, build] as const] : [];
+	});
+	return builds.length
+		? deps.docker.build(run.ref, Object.fromEntries(builds))
+		: Promise.resolve();
+}
+
+/** Infrastructure images are prepared once, before the first stack startup. */
+async function buildInfrastructureImages(
+	run: ComposeRun,
+	deps: ComposeDeps,
+	services: readonly string[],
+): Promise<void> {
+	try {
+		await buildStackImages(run, deps, services);
+	} catch (error) {
+		if (run.ref.signal?.aborted) throw error;
+		throw new ComposePreStartBuildFailed(error);
+	}
 }
 
 /**
@@ -1999,7 +2033,6 @@ async function unhealthyAfterUp(
 	/** Services not started, so not asked. */
 	except: ReadonlySet<string> = new Set(),
 ): Promise<{ app: string; url: string; last: string }[]> {
-	if (error instanceof ComposePreStartBuildFailed) throw error;
 	const services = imageServices(run.stack).filter(
 		(service) => !except.has(service),
 	);
@@ -2080,6 +2113,7 @@ async function startupCheck(
 				await deps.docker.ensureNetwork(ref, network.name);
 			}
 		}
+		await buildInfrastructureImages(run, deps, [POSTGRES_SERVICE]);
 		if (stack.infra.length > 0) {
 			ctx.logger.info(`🗄️  Starting ${stack.infra.join(', ')}…`);
 			await deps.docker.up(ref, stack.infra);
@@ -2096,7 +2130,6 @@ async function startupCheck(
 		const down = await deps.docker.up(ref, services).then(
 			() => [],
 			async (error: unknown) => {
-				if (error instanceof ComposePreStartBuildFailed) throw error;
 				const found = await notHealthy(ctx, run, deps, services);
 				if (found.length === 0) throw error;
 				return found;
@@ -2194,8 +2227,9 @@ async function buildAgainstStage(
 	ctx.logger.info(
 		`\n🐳 Building ${listNames(sites)} against the stage's APIs…`,
 	);
-	await deps.docker.build(
-		ref,
+	await buildStackImages(
+		run,
+		deps,
 		sites.map((site) => site.app),
 	);
 	await recordBuilt(ctx, run, deps, sites);

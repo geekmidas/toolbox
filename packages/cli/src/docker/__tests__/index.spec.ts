@@ -137,7 +137,7 @@ describe('gkm docker', () => {
 				join(root, 'docker-compose.constructs.yml'),
 			);
 			expect(printed()).toContain('Skipping Docker for mobile');
-			expect(printed()).toContain('--profile apps up --build');
+			expect(printed()).toContain('--profile apps up --no-build');
 		});
 
 		it("writes each Worker's Dockerfile, built from the app that holds its work", async () => {
@@ -206,10 +206,10 @@ describe('gkm docker', () => {
 				],
 			});
 			expect(commands().map(([command, action]) => [command, action])).toEqual([
-				['docker', 'build'],
+				['docker', 'buildx'],
 				['docker', 'image'],
 				['trivy', 'image'],
-				['docker', 'build'],
+				['docker', 'buildx'],
 				['docker', 'image'],
 				['trivy', 'image'],
 			]);
@@ -281,12 +281,20 @@ export default defineConfig({
 				tag: 'v1',
 			});
 
+			expect(
+				readFileSync(join(root, 'docker-compose.constructs.yml'), 'utf8'),
+			).toContain('image: ghcr.io/acme/api:v1');
+
 			expect(commands()).toEqual([
 				[
 					'docker',
+					'buildx',
 					'build',
-					'--file=.gkm/docker/Dockerfile',
+					'--load',
+					'--pull',
+					`--file=${join(realpathSync(root), '.gkm/docker/Dockerfile')}`,
 					'--tag=ghcr.io/acme/api:v1',
+					expect.stringMatching(/^--build-arg=GKM_SECURITY_UPDATES=.+/),
 					'.',
 				],
 				[
@@ -306,7 +314,6 @@ export default defineConfig({
 			]);
 			expect(vi.mocked(run).mock.calls[0]![2]).toMatchObject({
 				cwd: realpathSync(root),
-				env: expect.objectContaining({ DOCKER_BUILDKIT: '1' }),
 			});
 		});
 
@@ -328,7 +335,7 @@ export default defineConfig({
 			await expect(result).rejects.toBeInstanceOf(Failure);
 			await expect(result).rejects.toThrow('ghcr.io/acme/api:latest');
 			expect(commands().map(([command, action]) => [command, action])).toEqual([
-				['docker', 'build'],
+				['docker', 'buildx'],
 				['docker', 'image'],
 				['trivy', 'image'],
 			]);
@@ -448,7 +455,7 @@ export default defineConfig({
 			});
 			expect(runOutput).not.toHaveBeenCalled();
 			expect(commands().map(([command, action]) => [command, action])).toEqual([
-				['docker', 'build'],
+				['docker', 'buildx'],
 				['docker', 'push'],
 			]);
 			expect(warn).toHaveBeenCalledWith(
@@ -551,9 +558,13 @@ export default defineConfig({
 				expect(commands()).toEqual([
 					[
 						'docker',
+						'buildx',
 						'build',
-						'--file=apps/api/.gkm/docker/Dockerfile',
+						'--load',
+						'--pull',
+						`--file=${join(realpathSync(root), 'apps/api/.gkm/docker/Dockerfile')}`,
 						'--tag=api:latest',
+						expect.stringMatching(/^--build-arg=GKM_SECURITY_UPDATES=.+/),
 						'.',
 					],
 					[

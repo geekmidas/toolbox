@@ -640,17 +640,18 @@ describe('a workspace nested in a monorepo', { timeout: RUN_TIMEOUT }, () => {
 	it("builds from the monorepo's root, and keeps the stack's env files out of its context", async () => {
 		const { docker } = fakeDocker();
 
-		await composeCommand(
+		const result = await composeCommand(
 			{ cwd: dir, stage: 'development', dryRun: true },
 			{ lookup: resolvesHere, docker, revision: async () => 'abc1234' },
 		);
 
 		const stack = join(dir, '.gkm', 'compose', 'development');
 		const compose = readFileSync(join(stack, 'docker-compose.yml'), 'utf-8');
-		expect(compose).toContain('context: ../../../../..');
-		expect(compose).toContain(
-			'dockerfile: examples/shop/.gkm/compose/development/Dockerfile.api',
-		);
+		expect(parse(compose).services.api).not.toHaveProperty('build');
+		expect(result?.stack.builds.api).toMatchObject({
+			context: root,
+			dockerfile: join(stack, 'Dockerfile.api'),
+		});
 		expect(readFileSync(join(stack, 'Dockerfile.api'), 'utf-8')).toContain(
 			'cd /app/examples/shop/apps/api && GKM_BIN=',
 		);
@@ -1773,7 +1774,7 @@ describe('gkm compose --build --push', { timeout: RUN_TIMEOUT }, () => {
 	it('records nothing, keeps none of the secrets it generated, and reads no env file', async () => {
 		const { docker } = fakeDocker();
 
-		await composeCommand(
+		const result = await composeCommand(
 			{ cwd: dir, stage: 'production', build: true, push: true, tag: 'v2' },
 			{ lookup: resolvesHere, docker },
 		);
@@ -1787,7 +1788,9 @@ describe('gkm compose --build --push', { timeout: RUN_TIMEOUT }, () => {
 		const compose = readFileSync(join(stack, 'docker-compose.yml'), 'utf-8');
 		expect(compose).not.toContain('env_file');
 		// The site is built with the stage's public URLs.
-		expect(compose).toContain('VITE_API_URL: https://api.shop.example.com');
+		expect(result?.stack.builds.web?.buildEnv?.VITE_API_URL).toBe(
+			'https://api.shop.example.com',
+		);
 		// The same Dockerfiles a deploy builds: the backends register the
 		// stack's Redis cache driver.
 		for (const backend of ['api', 'jobs']) {
@@ -2101,7 +2104,7 @@ describe(
 		it('builds and pushes with an empty secrets store: no key, server, DNS token or cloud credential asked for', async () => {
 			const { docker, ops } = fakeDocker();
 
-			await composeCommand(
+			const result = await composeCommand(
 				{
 					cwd: dir,
 					stage: 'production',
@@ -2124,11 +2127,9 @@ describe(
 				'web',
 			]);
 			// The site is built with the stage's public URLs, from `domains`.
-			const compose = readFileSync(
-				join(dir, '.gkm', 'compose', 'production', 'docker-compose.yml'),
-				'utf-8',
+			expect(result?.stack.builds.web?.buildEnv?.VITE_API_URL).toBe(
+				'https://api.example.app',
 			);
-			expect(compose).toContain('VITE_API_URL: https://api.example.app');
 			// Nothing was created, generated or written for the stage.
 			expect(await stageGenerated(dir)).toBe(false);
 		});
@@ -2336,6 +2337,7 @@ describe(
 
 		it('asks the running stage for the APIs the site pre-renders from, then builds and pushes everything', async () => {
 			const { docker, calls } = fakeDocker();
+			const build = vi.spyOn(docker, 'build');
 			const asked: string[] = [];
 
 			await composeCommand(
@@ -2364,10 +2366,10 @@ describe(
 				join(dir, '.gkm', 'compose', 'production', 'docker-compose.yml'),
 				'utf-8',
 			);
-			const build = parse(compose).services.web.build;
-			// Its hosts are not refused in its build: it reaches them.
-			expect(build.extra_hosts).toBeUndefined();
-			expect(build.args.GKM_PRERENDER_RUN).toEqual(expect.any(String));
+			expect(parse(compose).services.web).not.toHaveProperty('build');
+			const web = build.mock.calls[0]?.[1].web;
+			expect(web?.addHosts).toBeUndefined();
+			expect(web?.buildEnv?.GKM_PRERENDER_RUN).toEqual(expect.any(String));
 		});
 
 		it('refuses to build when the stage it pre-renders from is not running, and pushes nothing', async () => {

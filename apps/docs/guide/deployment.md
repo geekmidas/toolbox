@@ -813,7 +813,7 @@ gkm secrets:rotate --stage production --service redis
 During deployment:
 1. Secrets are filtered to only required variables per app
 2. Encrypted with an ephemeral master key
-3. Passed to `docker build` as a BuildKit secret (`--secret id=gkm_credentials`), read by the Dockerfile with `RUN --mount=type=secret,id=gkm_credentials` — never as build args, which `ps`, shell history and `docker history` keep. The file is owner-only and removed after the build.
+3. Passed to `docker buildx build` as a BuildKit secret (`--secret id=gkm_credentials`), read by the Dockerfile with `RUN --mount=type=secret,id=gkm_credentials` — never as build args, which `ps`, shell history and `docker history` keep. The file is owner-only and removed after the build.
 4. Master key injected as `GKM_MASTER_KEY` in the container's runtime environment — never printed. Output names it by fingerprint (the first 8 hex characters of its SHA-256), so you can tell which key a build used.
 5. Decrypted at runtime by the application
 
@@ -1298,8 +1298,11 @@ enforced by the gateway; any other is checked in the handler.
 ## Docker Deployment
 
 `gkm docker` writes a multi-stage Dockerfile per app (and a `.dockerignore`)
-without deploying anything. The `dokploy` and `compose` targets run the same
-generator; use it directly to build images yourself.
+without deploying anything. `gkm docker --build`, Dokploy and Compose use the
+same `docker buildx build` command for apps, sites and any Postgres or backups
+images gkm generates. Each build refreshes its base images and reruns the
+Alpine package upgrade, so available security fixes reach the next build.
+Earlier layers can still be reused from the cache.
 
 ```bash
 gkm docker                                    # write the files

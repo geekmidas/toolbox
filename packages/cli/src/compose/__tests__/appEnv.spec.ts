@@ -44,6 +44,7 @@ const PROCESS_KEYS = new Set([
 let dir: string;
 let home: string;
 let local: Record<string, Record<string, string>>;
+let webBuildEnv: Readonly<Record<string, string>> | undefined;
 let composed: Record<string, Record<string, string>>;
 let compose: {
 	services: Record<
@@ -51,7 +52,6 @@ let compose: {
 		{
 			env_file?: unknown;
 			environment?: Record<string, string>;
-			build?: { args?: Record<string, string> };
 		}
 	>;
 };
@@ -137,6 +137,7 @@ export const digest = worker
 	vi.stubEnv(EDGE_PORT_ENV.https, new URL(local.web!.WEB_URL!).port || '443');
 
 	const fake = fakeDocker();
+	const build = vi.spyOn(fake.docker, 'build');
 	await composeCommand(
 		{ cwd: dir, stage: 'development' },
 		{
@@ -156,6 +157,7 @@ export const digest = worker
 		},
 	);
 
+	webBuildEnv = build.mock.calls[0]?.[1].web?.buildEnv;
 	const out = join(dir, '.gkm', 'compose', 'development');
 	composed = Object.fromEntries(
 		['api', 'auth', 'jobs', 'web'].map((name) => [
@@ -195,11 +197,9 @@ describe(
 				'NEXT_PUBLIC_AUTH_URL',
 				'NEXT_PUBLIC_WEB_URL',
 			]) {
-				expect(compose.services.web?.build?.args?.[key]).toBe(own[key]);
+				expect(webBuildEnv?.[key]).toBe(own[key]);
 			}
-			expect(compose.services.web?.build?.args).not.toHaveProperty(
-				'STRIPE_KEY',
-			);
+			expect(webBuildEnv).not.toHaveProperty('STRIPE_KEY');
 			// Its server components call the API through the edge, as a browser.
 			for (const key of ['API_URL', 'AUTH_URL', 'WEB_URL']) {
 				expect(web[key]).toMatch(/^https:\/\//);

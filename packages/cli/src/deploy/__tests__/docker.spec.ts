@@ -12,12 +12,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DockerBuildFailed, ImageRefInvalid } from '../../docker';
+import { dockerBuildArgs } from '../../docker/buildImage';
 import { TRIVY_VERSION } from '../../docker/imageScan';
 import { CommandFailed, run, runOutput } from '../../run';
 import { keyFingerprint } from '../../secrets/encryption';
 import {
 	deployDocker,
-	dockerBuildArgs,
 	getImageRef,
 	pushedDigest,
 	writeCredentialsFile,
@@ -97,21 +97,29 @@ describe('getImageRef', () => {
 
 describe('the docker build command line', () => {
 	const dockerfilePath = '/app/.gkm/docker/Dockerfile';
+	beforeEach(() => vi.stubEnv('GKM_DOCKER_CACHE', undefined));
+	afterEach(() => vi.unstubAllEnvs());
 
 	it('is one argument per value, each flag joined to its value', () => {
 		expect(
 			dockerBuildArgs({
-				dockerfilePath,
+				context: '/app',
+				dockerfile: dockerfilePath,
 				imageRef: 'ghcr.io/acme/api:v1',
 				buildArgs: ['NEXT_PUBLIC_API_URL=https://api.example.com'],
-				credentialsFile: '/tmp/gkm-credentials-x/gkm_credentials',
+				platform: 'linux/amd64',
+				secrets: { gkm_credentials: '/tmp/gkm-credentials-x/gkm_credentials' },
 			}),
 		).toEqual([
+			'buildx',
 			'build',
+			'--load',
+			'--pull',
 			'--platform=linux/amd64',
 			`--file=${dockerfilePath}`,
 			'--tag=ghcr.io/acme/api:v1',
 			'--build-arg=NEXT_PUBLIC_API_URL=https://api.example.com',
+			expect.stringMatching(/^--build-arg=GKM_SECURITY_UPDATES=.+/),
 			'--secret=id=gkm_credentials,src=/tmp/gkm-credentials-x/gkm_credentials',
 			'.',
 		]);
@@ -120,19 +128,25 @@ describe('the docker build command line', () => {
 	it("points a site's hosts at a refusing address for the build", () => {
 		expect(
 			dockerBuildArgs({
-				dockerfilePath,
+				context: '/app',
+				dockerfile: dockerfilePath,
 				imageRef: 'ghcr.io/acme/web:v1',
 				buildArgs: ['NEXT_PUBLIC_API_URL=https://api.example.com'],
-				offlineHosts: ['api.example.com', 'example.com'],
+				platform: 'linux/amd64',
+				addHosts: ['api.example.com:127.0.0.1', 'example.com:127.0.0.1'],
 			}),
 		).toEqual([
+			'buildx',
 			'build',
+			'--load',
+			'--pull',
 			'--platform=linux/amd64',
 			`--file=${dockerfilePath}`,
 			'--tag=ghcr.io/acme/web:v1',
 			// The URL the bundle inlines is the real one; only the build's
 			// /etc/hosts sends its host to loopback, where nothing listens.
 			'--build-arg=NEXT_PUBLIC_API_URL=https://api.example.com',
+			expect.stringMatching(/^--build-arg=GKM_SECURITY_UPDATES=.+/),
 			'--add-host=api.example.com:127.0.0.1',
 			'--add-host=example.com:127.0.0.1',
 			'.',
@@ -146,18 +160,24 @@ describe('the docker build command line', () => {
 		['a leading dash', '-api', '--privileged'],
 	])('keeps a value holding %s inside its own argument', (_, ref, arg) => {
 		const args = dockerBuildArgs({
-			dockerfilePath,
+			context: '/app',
+			dockerfile: dockerfilePath,
 			imageRef: ref,
+			platform: 'linux/amd64',
 			buildArgs: [arg],
 		});
 
 		// Nothing split, and nothing a flag of its own.
 		expect(args).toEqual([
+			'buildx',
 			'build',
+			'--load',
+			'--pull',
 			'--platform=linux/amd64',
 			`--file=${dockerfilePath}`,
 			`--tag=${ref}`,
 			`--build-arg=${arg}`,
+			expect.stringMatching(/^--build-arg=GKM_SECURITY_UPDATES=.+/),
 			'.',
 		]);
 	});
@@ -254,7 +274,7 @@ export default defineConfig({
 			masterKey,
 		});
 		expect(vi.mocked(run).mock.calls.map(([c, a]) => [c, a[0]])).toEqual([
-			['docker', 'build'],
+			['docker', 'buildx'],
 			['docker', 'image'],
 			['trivy', 'image'],
 			['docker', 'push'],
@@ -350,10 +370,9 @@ describe('deployDocker in a workspace', () => {
 		// which nothing writes.
 		const [, args, options] = vi
 			.mocked(run)
-			.mock.calls.find(([, a]) => a[0] === 'build')!;
+			.mock.calls.find(([, a]) => a[0] === 'buildx')!;
 		const dockerfile = join(root, '.gkm/docker/Dockerfile.api');
-		// Relative to the build root, which is the context.
-		expect(args).toContain('--file=.gkm/docker/Dockerfile.api');
+		expect(args).toContain(`--file=${dockerfile}`);
 		expect(existsSync(dockerfile)).toBe(true);
 		expect(existsSync(join(root, 'apps/api/.gkm/docker/Dockerfile'))).toBe(
 			false,

@@ -12,11 +12,8 @@ import { existsSync } from 'node:fs';
  */
 
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { dockerBuildCache } from '../docker/buildCache';
-import { type ImageScanOptions, scanImage } from '../docker/imageScan';
+import { buildImage, type ImageBuild } from '../docker/buildImage';
+import type { ImageScanOptions } from '../docker/imageScan';
 import { GkmError } from '../errors';
 import { type RunOptions, run, runOutput } from '../run';
 
@@ -76,8 +73,8 @@ export function engineEnv(
 }
 
 /** How a stack's docker commands run: where it is, where output goes. */
-function runOptions(stack: StackRef, extra?: NodeJS.ProcessEnv): RunOptions {
-	const env = engineEnv(stack, extra);
+function runOptions(stack: StackRef): RunOptions {
+	const env = engineEnv(stack);
 	return {
 		cwd: stack.cwd,
 		stdio: STDIO[stack.output ?? 'inherit'],
@@ -115,8 +112,11 @@ export interface PortHolder {
 export interface ComposeDocker {
 	/** Ask the registry whether `ref` exists, without pulling it. */
 	lookup(ref: string): Promise<ImageLookup>;
-	/** Build every service with a `build:` entry. */
-	build(stack: StackRef, services: readonly string[]): Promise<void>;
+	/** Build and scan the named services from the stack's build plan. */
+	build(
+		stack: StackRef,
+		builds: Readonly<Record<string, ImageBuild>>,
+	): Promise<void>;
 	/** Pull the named services' images. */
 	pull(stack: StackRef, services: readonly string[]): Promise<void>;
 	/**
@@ -431,15 +431,10 @@ export class ComposeBuildImageMissing extends GkmError {
 	}
 }
 
-interface ComposeServiceBuild {
-	image?: string;
-	pull_policy?: string;
-}
-
 async function composeServices(
 	stack: StackRef,
 	services: readonly string[],
-): Promise<Record<string, ComposeServiceBuild>> {
+): Promise<Record<string, { image?: string }>> {
 	const config = JSON.parse(
 		await runOutput(
 			'docker',
@@ -451,63 +446,8 @@ async function composeServices(
 			]),
 			{ cwd: stack.cwd, env: engineEnv(stack), signal: stack.signal },
 		),
-	) as { services: Record<string, ComposeServiceBuild> };
+	) as { services: Record<string, { image?: string }> };
 	return config.services;
-}
-
-async function buildComposeImages(
-	stack: StackRef,
-	services: readonly string[],
-	config: Record<string, ComposeServiceBuild>,
-): Promise<void> {
-	const images = new Set(
-		services.map((service) => {
-			const image = config[service]?.image;
-			if (!image) throw new ComposeBuildImageMissing(service);
-			return image;
-		}),
-	);
-	const mode = process.env.GKM_DOCKER_CACHE;
-	let directory: string | undefined;
-	try {
-		let buildStack = stack;
-		if (mode === 'gha' || mode === 'none') {
-			directory = await mkdtemp(join(tmpdir(), 'gkm-compose-cache-'));
-			const override = join(directory, 'cache.yml');
-			const entries = services.map((service) => {
-				const cache = dockerBuildCache(service);
-				const from = cache.from ? JSON.stringify([cache.from]) : '!reset []';
-				const to = cache.to ? JSON.stringify([cache.to]) : '!reset []';
-				return [
-					`  ${JSON.stringify(service)}:`,
-					'    build:',
-					`      cache_from: ${from}`,
-					`      cache_to: ${to}`,
-				].join('\n');
-			});
-			await writeFile(override, `services:\n${entries.join('\n')}\n`);
-			buildStack = {
-				...stack,
-				overrides: [...(stack.overrides ?? []), override],
-			};
-		}
-		const flags = mode === 'none' ? ['--no-cache'] : [];
-		await run(
-			'docker',
-			compose(buildStack, ['build', ...flags, ...services]),
-			runOptions(stack, {
-				DOCKER_BUILDKIT: '1',
-				...(mode === 'gha' || mode === 'builder' || mode === 'none'
-					? { COMPOSE_BAKE: 'true' }
-					: {}),
-			}),
-		);
-	} finally {
-		if (directory) await rm(directory, { recursive: true, force: true });
-	}
-	for (const image of images) {
-		await scanImage(image, runOptions(stack), stack);
-	}
 }
 
 export class ComposePreStartBuildFailed extends GkmError {
@@ -536,13 +476,18 @@ export const dockerCompose: ComposeDocker = {
 			: { ref, status: 'unreachable', detail: output };
 	},
 
-	async build(stack, services) {
+	async build(stack, builds) {
+		const services = Object.keys(builds);
 		if (services.length === 0) return;
-		await buildComposeImages(
-			stack,
-			services,
-			await composeServices(stack, services),
-		);
+		const overrides = stack.overrides?.length
+			? await composeServices(stack, services)
+			: undefined;
+		const options = { ...stack, ...runOptions(stack) };
+		for (const [service, build] of Object.entries(builds)) {
+			const imageRef = overrides ? overrides[service]?.image : build.imageRef;
+			if (!imageRef) throw new ComposeBuildImageMissing(service);
+			await buildImage({ ...build, imageRef }, options);
+		}
 	},
 
 	async pull(stack, services) {
@@ -554,18 +499,6 @@ export const dockerCompose: ComposeDocker = {
 	},
 
 	async up(stack, services) {
-		try {
-			const config = await composeServices(stack, services ?? []);
-			// Backups and PITR Postgres ask Compose to build at startup. Do
-			// that explicitly so these images go through the same scan.
-			const builds = Object.keys(config).filter(
-				(service) => config[service]?.pull_policy === 'build',
-			);
-			if (builds.length > 0) await buildComposeImages(stack, builds, config);
-		} catch (error) {
-			if (stack.signal?.aborted) throw error;
-			throw new ComposePreStartBuildFailed(error);
-		}
 		await run(
 			'docker',
 			compose(stack, [
