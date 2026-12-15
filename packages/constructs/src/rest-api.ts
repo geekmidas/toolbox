@@ -216,8 +216,37 @@ export interface RestApiConfig<
 	 * an existing client keeps working until its API opts in.
 	 */
 	errors?: ErrorFormat;
-	/** Opt into problem details with a custom shape. */
+	/**
+	 * Opt into problem details with a custom shape.
+	 * @deprecated Declare the shape with `api.problems(options)`.
+	 */
 	problems?: ProblemOptions;
+}
+
+/** A surface already has a problem-details declaration. */
+export class SurfaceProblemsDeclaredTwice extends Error {
+	constructor(
+		readonly surface: string,
+		readonly first: string,
+		readonly second: string,
+	) {
+		super(
+			`Surface '${surface}' declares problem details twice. First at ${first}, then at ${second}. Keep one .problems() declaration on the surface.`,
+		);
+		this.name = 'SurfaceProblemsDeclaredTwice';
+	}
+}
+
+interface ProblemDeclaration {
+	options: ProblemOptions;
+	location: string;
+}
+
+/** The call to the constructor or to .problems(), at the declaration site. */
+function problemLocation(stack: string | undefined): string {
+	return (
+		stack?.split('\n')[2]?.trim().replace(/^at /, '') ?? 'an unknown location'
+	);
 }
 
 /**
@@ -298,6 +327,12 @@ export class RestApi<
 		this.#webhooks = webhooks;
 
 		this.id = canonical as TName;
+		if (config.problems) {
+			this.#problem.declaration = {
+				options: config.problems,
+				location: problemLocation(new Error().stack),
+			};
+		}
 		assertHostLabels({
 			id: canonical,
 			...(config.subdomain ? { subdomain: config.subdomain } : {}),
@@ -325,6 +360,7 @@ export class RestApi<
 				: undefined,
 		);
 
+		const api = this;
 		this.#endpoints = new EndpointFactory({
 			defaultLogger: this.logger,
 			...(config.securitySchemes
@@ -358,7 +394,9 @@ export class RestApi<
 				...(authenticator ? { auth: authenticator } : {}),
 				webhooks: this.#webhooks,
 				...(config.errors ? { errors: config.errors } : {}),
-				...(config.problems ? { problems: config.problems } : {}),
+				get problems() {
+					return api.#problem.declaration?.options;
+				},
 			},
 		});
 
@@ -395,6 +433,41 @@ export class RestApi<
 	 * it builds, and with its `.auth()` copies, so its document lists them.
 	 */
 	readonly #webhooks: OwnedWebhooks[];
+
+	/** One declaration shared with this surface's authenticated copies. */
+	#problem: { declaration?: ProblemDeclaration } = {};
+
+	/**
+	 * Choose the problem-details shape served by this API and described in its
+	 * OpenAPI document. Every endpoint and router on this surface shares it.
+	 * Call this once per surface.
+	 *
+	 * @example
+	 * ```ts
+	 * const api = new RestApi('Api', { path: 'apps/api' }).problems({
+	 *   typeBase: 'https://docs.example.com/errors/',
+	 *   fields: { message: 'message' },
+	 *   validation: { status: 400, code: 'invalid_input', fields: true },
+	 * });
+	 * // An invalid email field returns a 400 with:
+	 * // { type: 'https://docs.example.com/errors/invalid_input', status: 400,
+	 * //   code: 'invalid_input', message: 'Validation failed',
+	 * //   fields: [{ path: ['email'], message: 'Invalid email address' }] }
+	 * ```
+	 */
+	problems(options: ProblemOptions): this {
+		const location = problemLocation(new Error().stack);
+		const previous = this.#problem.declaration;
+		if (previous) {
+			throw new SurfaceProblemsDeclaredTwice(
+				this.id,
+				previous.location,
+				location,
+			);
+		}
+		this.#problem.declaration = { options, location };
+		return this;
+	}
 
 	/** `api.get('/users')` — one route on this surface. */
 	readonly get: Endpoints['get'];
@@ -448,12 +521,14 @@ export class RestApi<
 	 * beside it, or an OIDC issuer somebody else runs.
 	 */
 	auth(construct: Authenticator): RestApi<TName, TAuthorizers> {
-		return new RestApi<TName, TAuthorizers>(
+		const authenticated = new RestApi<TName, TAuthorizers>(
 			this.id as ConstructName<TName>,
 			this.config,
 			construct,
 			this.#webhooks,
 		);
+		authenticated.#problem = this.#problem;
+		return authenticated;
 	}
 
 	/**
@@ -515,7 +590,7 @@ export class RestApi<
 	}
 
 	declare(): Declaration[] {
-		const problemDocs = problemDocsEdge(this.config.problems);
+		const problemDocs = problemDocsEdge(this.#problem.declaration?.options);
 		return [
 			{
 				kind: 'rest-api',

@@ -53,19 +53,51 @@ export type ErrorFormat = 'problem';
 
 /** How an API that opts into problem details writes its refusals. */
 export interface ProblemOptions {
-	/** A literal URI prefix or a directory on a site in this workspace. */
+	/**
+	 * Prefix for the problem's `type` URI. Include the trailing slash.
+	 * A site directory resolves using that site's address on the current stage.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ typeBase: 'https://docs.example.com/errors/' });
+	 * // A refusal with code "email_taken" carries:
+	 * // { type: 'https://docs.example.com/errors/email_taken', code: 'email_taken' }
+	 * ```
+	 */
 	typeBase?:
 		| string
 		| {
 				site: StaticSite<string, SiteDeclaration['variant']>;
 				path: string;
 		  };
-	/** Use a message and code in place of the RFC 9457 title and detail. */
+	/**
+	 * Use a message and code in place of the RFC 9457 title and detail.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ fields: { message: 'message' } });
+	 * // { type: 'about:blank', status: 409, code: 'email_taken',
+	 * //   message: 'That email is registered.' }
+	 * ```
+	 */
 	fields?: { message: 'message' };
+	/**
+	 * Status, code and issue format for input validation failures.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ validation: { status: 400, code: 'invalid_input', fields: true } });
+	 * // { type: 'about:blank', title: 'Bad Request', status: 400,
+	 * //   code: 'invalid_input', detail: 'Validation failed',
+	 * //   fields: [{ path: ['email'], message: 'Invalid email address' }] }
+	 * ```
+	 */
 	validation?: {
+		/** HTTP status for invalid input. Defaults to 422. */
 		status?: ErrorStatus;
+		/** Problem code for invalid input. Defaults to `VALIDATION_FAILED`. */
 		code?: string;
-		/** Write schema issues as a flat list of field paths and messages. */
+		/** Write validation issues in `fields` as field paths and messages. */
 		fields?: boolean;
 	};
 }
@@ -208,6 +240,9 @@ export function withSurfaceError(
 ): EndpointSurface {
 	return {
 		...surface,
+		get problems() {
+			return surface.problems;
+		},
 		refusals: mergeEndpointErrors(surface.refusals, [error]),
 	};
 }

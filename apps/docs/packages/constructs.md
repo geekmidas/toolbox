@@ -3529,19 +3529,45 @@ codes declared for that status. The typed client that `gkm` generates carries
 the same bodies. A surface with neither option lists the declared statuses in
 OpenAPI and sends its default error body.
 
-Use `problems` to opt in with a custom format.
+Use `.problems()` to set one format for the surface. Its routers, endpoints
+and OpenAPI document all use that format.
 
 ```typescript
-const api = new RestApi('Api', {
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { z } from 'zod';
+
+export const api = new RestApi('Api', {
   path: 'apps/api',
   defaultAuthorizer: 'none',
-  problems: {
-    typeBase: 'https://developers.example.com/errors/',
-    fields: { message: 'message' },
-    validation: { status: 400, code: 'invalid_body', fields: true },
-  },
+}).problems({
+  typeBase: 'https://developers.example.com/errors/',
+  fields: { message: 'message' },
+  validation: { status: 400, code: 'invalid_body', fields: true },
 });
+
+export const createContact = api.post('/contacts')
+  .body(z.object({ email: z.email() }))
+  .handle(async ({ body }) => ({ email: body.email }));
 ```
+
+A `POST /contacts` with an invalid email returns HTTP 400 with
+`Content-Type: application/problem+json`.
+
+```json
+{
+  "type": "https://developers.example.com/errors/invalid_body",
+  "status": 400,
+  "code": "invalid_body",
+  "message": "Validation failed",
+  "fields": [{ "path": ["email"], "message": "Invalid email address" }]
+}
+```
+
+OpenAPI lists the 400 response as `application/problem+json`, with the code
+`invalid_body` and the documented `fields` array. To migrate from the
+deprecated constructor option, move its object to `.problems()` and remove
+the constructor property. A second declaration raises
+`SurfaceProblemsDeclaredTwice` with both locations.
 
 `typeBase` is prepended to the error code to form its documentation URI.
 For a documentation site the workspace declares, use its URL on the current
