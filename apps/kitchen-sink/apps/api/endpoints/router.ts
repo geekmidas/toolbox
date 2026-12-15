@@ -1,6 +1,8 @@
 import { api } from '@kitchen-sink/constructs/api.js';
+import { apiRefusals } from '@kitchen-sink/constructs/api-problems.js';
 import { database } from '@kitchen-sink/constructs/database.js';
 import { AuditStorageService } from '../services/AuditStorageService.js';
+import { readUser } from './session.js';
 
 /**
  * What a group of endpoints shares, and deliberately not what any of them may
@@ -27,3 +29,17 @@ import { AuditStorageService } from '../services/AuditStorageService.js';
  * `.authorizer('iam')` (see the protected endpoint in users.ts).
  */
 export const router = api.database(database).auditor(AuditStorageService);
+
+const memberAccess = [
+	'users.read',
+	'profile.update',
+	'notifications.read',
+] as const;
+const { profileRequired } = apiRefusals;
+
+// Every registered profile grants these permissions. Endpoints still scope
+// profile updates and notification reads to the current application user.
+export const signedInRouter = router
+	.session(readUser, { required: true })
+	.access(memberAccess, () => memberAccess)
+	.error(profileRequired.status, profileRequired.code, profileRequired);

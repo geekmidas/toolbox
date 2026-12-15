@@ -1,4 +1,5 @@
 import { RestApi } from '@geekmidas/constructs/rest-api';
+import { apiRefusals } from './api-problems.js';
 import { auth } from './auth.js';
 import { logger } from './logger.js';
 import { telemetry } from './telemetry.js';
@@ -54,4 +55,11 @@ export const api = new RestApi('Api', {
 	// `apps/api`, the code is in the conventional directories under it, and the
 	// port is assigned in a stable order. An `app` is worth writing only for a
 	// layout that differs from that, which this one does not.
-}).auth(auth);
+})
+	.auth(auth)
+	.problems({
+		fields: { message: 'message' },
+		validation: { fields: true },
+		authentication: [apiRefusals.signInRequired],
+		authorization: apiRefusals.permissionMissing,
+	});

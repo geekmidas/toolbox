@@ -221,7 +221,7 @@ export class TestEndpointAdaptor<
 				logger = (currentRequestContext()?.logger as TLogger) ?? logger;
 
 				// Check authorization
-				const isAuthorized = await this.endpoint.authorize({
+				const access = await this.endpoint.authorizeRequest({
 					header,
 					cookie,
 					services: ctx.services,
@@ -234,7 +234,7 @@ export class TestEndpointAdaptor<
 					...requestHeaders,
 				} as any);
 
-				if (!isAuthorized) {
+				if (access === false) {
 					logger.warn('Forbidden access attempt');
 					throw new ForbiddenError(
 						'Forbidden access to the endpoint',
@@ -320,6 +320,7 @@ export class TestEndpointAdaptor<
 								params,
 								...requestHeaders,
 								session,
+								access,
 								services: ctx.services,
 								logger,
 								header,
