@@ -24,6 +24,8 @@ import {
 	isPublicDeclaration,
 	isWildcardSite,
 	type PostgresVersion,
+	type ProblemDocsReference,
+	problemDocsReferences,
 	providedKeyFor,
 	publicEnvFor,
 	publicStageKey,
@@ -273,6 +275,8 @@ export interface PlannedResource {
 	email?: Pick<EmailDeclaration, 'from' | 'subdomain'>;
 	/** The env key it resolves onto anything depending on it. */
 	envKey: string;
+	/** A site's documentation directory for this surface, independent of build order. */
+	problemDocs?: ProblemDocsReference;
 	/** The parent it derives from, for kinds that provision nothing themselves. */
 	of?: string;
 	/**
@@ -624,6 +628,7 @@ export function planFor(
 	const containers = new Set<string>();
 	const resources: PlannedResource[] = [];
 	const fakes: Record<string, PlannedFake> = {};
+	const problemDocs = problemDocsReferences(manifest);
 
 	const events = options.events ?? DEFAULT_EVENTS;
 	const cache = options.cache ?? DEFAULT_CACHE.aws;
@@ -673,8 +678,10 @@ export function planFor(
 		const images = isPublicDeclaration(declaration)
 			? imageOriginsFor(declaration, manifest)
 			: undefined;
+		const documentation = problemDocs.get(id);
 		resources.push({
 			id,
+			...(documentation ? { problemDocs: documentation } : {}),
 			kind: declaration.kind,
 			...(container ? { container } : {}),
 			name: resourceName(id, declaration.kind, stage, options.localStage),

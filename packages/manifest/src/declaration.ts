@@ -637,8 +637,6 @@ export interface RestApiDeclaration extends Node {
 	 * what verifying means.
 	 */
 	auth?: Dependency;
-	/** The site that serves this surface's problem type documentation. */
-	problemDocs?: Dependency;
 	/**
 	 * CORS tunables for this surface.
 	 *
@@ -812,6 +810,14 @@ export function isPublicDeclaration(
 	return declaration.kind === 'site' || declaration.kind === 'mobile-app';
 }
 
+/** A documentation reference declared by a site. */
+export interface ProblemDocumentation {
+	/** The HTTP surface whose problem codes the site documents. */
+	surface: ConstructId;
+	/** Directory to which a problem code is appended. */
+	path: string;
+}
+
 /**
  * A frontend — a construct like any other, which is what removes the last
  * mechanism that ran in parallel to the graph.
@@ -828,6 +834,8 @@ export function isPublicDeclaration(
  * `config.json`), never which values there are.
  */
 export interface SiteDeclaration extends PublicDeclaration {
+	/** Documentation references, which never participate in dependency order. */
+	documentsErrors?: readonly ProblemDocumentation[];
 	kind: 'site';
 	variant: 'static' | 'next' | 'tanstack';
 	/**

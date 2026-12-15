@@ -3543,26 +3543,54 @@ const api = new RestApi('Api', {
 });
 ```
 
-`typeBase` is prepended to the error code to form its documentation URI.
-For a documentation site the workspace declares, use its URL on the current
-stage by passing the site and the directory it serves.
+A string `typeBase` gives the URI prefix for documentation outside the
+workspace. For a documentation site the workspace builds, declare the link on
+the site with `.documentsErrorsOf()`.
 
 ```typescript
+// constructs/api.ts
 import { RestApi } from '@geekmidas/constructs/rest-api';
+import { HttpError } from '@geekmidas/errors';
+
+export const api = new RestApi('Api', { path: 'apps/api', errors: 'problem' });
+export const orders = api
+  .get('/orders/:id')
+  .error(404, 'order_missing')
+  .handle(async () => {
+    throw new HttpError(404, 'Order not found', { code: 'order_missing' });
+  });
+```
+
+```typescript
+// constructs/developers.ts
 import { StaticSite } from '@geekmidas/constructs/site';
+import { api } from './api';
 
 export const developers = new StaticSite('Developers', {
   path: 'apps/developers',
-});
-export const api = new RestApi('Api', {
-  path: 'apps/api',
-  problems: { typeBase: { site: developers, path: '/errors/' } },
-});
+  subdomain: 'developers',
+})
+  .dependsOn([api])
+  .documentsErrorsOf(api, { path: '/errors/' });
 ```
 
-Export the site from a file included in the workspace's constructs glob.
-The API and Better Auth both read the site's public URL from their environment.
-A string prefix also works for an external documentation site.
+Export the site and the surface from files in the workspace's constructs glob.
+`.dependsOn([api])` lets the site call the API. The documentation reference
+supplies the site's public address to the API without affecting build order.
+Call `.documentsErrorsOf()` again to document another surface at a different
+directory. Each surface has one documentation directory.
+
+A refusal with code `order_missing` links to the docs for its stage. If the
+workspace has a separate root site, the link in staging is
+`https://developers.staging.example.com/errors/order_missing`. `gkm dev` uses
+the local site address on its edge. `gkm openapi
+--stage staging` includes the prefix in the exported document. On SST the
+site uses the workspace's planned public domain or a domain supplied to
+`fromManifest` in the site's overrides. Keep an SST domain override aligned
+with the workspace stage domain when exporting OpenAPI from the project.
+
+To migrate from the alpha `typeBase: { site, path }` form, remove that option
+and add `.documentsErrorsOf(api, { path })` to the site's declaration.
 
 `fields.message` selects a `code` and `message` body with `type` and `status`.
 In that format an error without an application code uses its HTTP status as

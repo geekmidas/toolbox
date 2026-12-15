@@ -17,11 +17,7 @@
 
 import type { EnvironmentParser } from '@geekmidas/envkit';
 import { HttpError, isHttpError } from '@geekmidas/errors';
-import {
-	problemTypeBaseUrl,
-	providedKeyFor,
-	type SiteDeclaration,
-} from '@geekmidas/manifest';
+import { problemTypeBaseKey } from '@geekmidas/manifest';
 import {
 	convertSchemaWithComponents,
 	hasJsonSchema,
@@ -29,8 +25,6 @@ import {
 import type { ComponentCollector } from '@geekmidas/schema/openapi';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { OpenAPIV3_1 } from 'openapi-types';
-import { edgeTo } from '../construct-interface';
-import type { StaticSite } from '../site';
 import type { EndpointSurface } from './Endpoint';
 import { RequestHeadersInvalid } from './headers';
 
@@ -53,13 +47,8 @@ export type ErrorFormat = 'problem';
 
 /** How an API that opts into problem details writes its refusals. */
 export interface ProblemOptions {
-	/** A literal URI prefix or a directory on a site in this workspace. */
-	typeBase?:
-		| string
-		| {
-				site: StaticSite<string, SiteDeclaration['variant']>;
-				path: string;
-		  };
+	/** A literal URI prefix for documentation hosted outside this workspace. */
+	typeBase?: string;
 	/** Use a message and code in place of the RFC 9457 title and detail. */
 	fields?: { message: 'message' };
 	validation?: {
@@ -70,23 +59,20 @@ export interface ProblemOptions {
 	};
 }
 
-/** The docs site's URL is a dependency of the whole surface. */
-export function problemDocsEdge(options?: ProblemOptions) {
-	const base = options?.typeBase;
-	return typeof base === 'object' ? edgeTo(base.site) : undefined;
-}
-
 function typeBaseOf(
 	options?: ProblemOptions,
 	envParser?: EnvironmentParser<{}>,
+	surfaceId?: string,
 ): string | undefined {
-	const base = options?.typeBase;
-	if (typeof base !== 'object') return base;
-	const key = providedKeyFor(base.site.id, 'site', 'url');
-	const url = envParser
-		?.create((get) => ({ url: get(key).string().optional() }))
-		.parse().url;
-	return url ? problemTypeBaseUrl(url, base.path) : undefined;
+	const planned =
+		surfaceId &&
+		envParser
+			?.create((get) => ({
+				base: get(problemTypeBaseKey(surfaceId)).string().optional(),
+			}))
+			.parse().base;
+	const literal = options?.typeBase;
+	return planned || (typeof literal === 'string' ? literal : undefined);
 }
 
 /** A status a request can be refused or failed with. */
@@ -232,6 +218,7 @@ interface MessageProblem extends Pick<Problem, 'type' | 'status' | 'details'> {
 
 export interface ProblemRenderOptions {
 	isDev: boolean;
+	surfaceId?: string;
 	problems?: ProblemOptions;
 	envParser?: EnvironmentParser<{}>;
 }
@@ -248,7 +235,9 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 	const internal = error.statusCode >= 500 && !options.isDev;
 	const compact = problems?.fields?.message === 'message';
 	const code = error.code ?? (compact ? String(error.statusCode) : undefined);
-	const base = code ? typeBaseOf(problems, options.envParser) : undefined;
+	const base = code
+		? typeBaseOf(problems, options.envParser, options.surfaceId)
+		: undefined;
 	const type = base ? base + code : 'about:blank';
 	const fields =
 		problems?.validation?.fields && error instanceof InputValidationFailure;
@@ -341,6 +330,7 @@ export function lambdaProblem(
 	error: HttpError,
 	problems?: ProblemOptions,
 	envParser?: EnvironmentParser<{}>,
+	surfaceId?: string,
 ): {
 	statusCode: number;
 	headers: Record<string, string>;
@@ -357,6 +347,7 @@ export function lambdaProblem(
 				isDev: process.env.NODE_ENV === 'development',
 				problems,
 				envParser,
+				surfaceId,
 			}),
 		),
 	};
@@ -418,24 +409,25 @@ const VALIDATION_FIELDS: OpenAPIV3_1.SchemaObject = {
 export function problemSchema(
 	options?: ProblemOptions,
 	envParser?: EnvironmentParser<{}>,
+	surfaceId?: string,
 ): OpenAPIV3_1.SchemaObject {
-	if (!options) return PROBLEM_SCHEMA;
+	const base = typeBaseOf(options, envParser, surfaceId);
+	if (!options && !base) return PROBLEM_SCHEMA;
 	const properties = { ...PROBLEM_SCHEMA.properties };
 	const required = [...PROBLEM_SCHEMA.required!];
-	const base = typeBaseOf(options, envParser);
 	if (base) {
 		properties.type = {
 			type: 'string',
 			description: `The refusal's documentation URI under ${base}.`,
 		};
 	}
-	if (options.fields?.message === 'message') {
+	if (options?.fields?.message === 'message') {
 		delete properties.title;
 		delete properties.detail;
 		properties.message = PROBLEM_SCHEMA.properties!.detail!;
 		required.splice(0, required.length, 'type', 'status', 'code', 'message');
 	}
-	if (options.validation?.fields) properties.fields = VALIDATION_FIELDS;
+	if (options?.validation?.fields) properties.fields = VALIDATION_FIELDS;
 	return { ...PROBLEM_SCHEMA, properties, required };
 }
 
@@ -554,7 +546,7 @@ export async function addErrorResponses(
 
 	const problems = answersProblems(endpoint);
 	const options = endpoint.surface?.problems;
-	const schema = problemSchema(options, envParser);
+	const schema = problemSchema(options, envParser, endpoint.surface?.id);
 	// A combined document can include surfaces with different contracts.
 	let schemaId = PROBLEM_SCHEMA_ID;
 	if (collector && problems) {

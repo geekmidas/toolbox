@@ -54,6 +54,7 @@ export type {
 	PlayReleaseStatus,
 	PlayTrack,
 	PostgresVersion,
+	ProblemDocumentation,
 	ProcessorDeclaration,
 	ProvidedKeys,
 	Provides,
@@ -381,3 +382,14 @@ export interface QueueInfo {
 	 */
 	dependencies?: readonly string[];
 }
+
+export {
+	DuplicateProblemDocumentation,
+	InvalidProblemDocsSurface,
+	type ProblemDocsReference,
+	plannedSiteUrlKey,
+	problemDocsReferences,
+	problemDocsSites,
+	problemDocsValues,
+	problemTypeBaseKey,
+} from './problemDocs';

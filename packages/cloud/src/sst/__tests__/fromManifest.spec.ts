@@ -1,5 +1,9 @@
 import { resolveEnvKeys } from '@geekmidas/envkit/sst';
-import { NoUrlForStage, providedKeyFor } from '@geekmidas/manifest';
+import {
+	NoUrlForStage,
+	problemDocsValues,
+	providedKeyFor,
+} from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { Cron } from '../aws/Cron';
@@ -427,7 +431,6 @@ describe('a surface’s endpoints', () => {
 		const api = new RestApiSurface({} as never, 'Api');
 		const uploads = { _id: 'Uploads', _type: 'sst.aws.Bucket' };
 		const url = 'https://developers.example.test';
-		const docs = { provides: () => ({ url }) };
 
 		mountRoutes(
 			{
@@ -436,11 +439,18 @@ describe('a surface’s endpoints', () => {
 					id: 'Uploads',
 					provides: ['UPLOADS_CONNECTION_STRING'],
 				},
+				Developers: {
+					kind: 'site',
+					variant: 'static',
+					id: 'Developers',
+					app: { path: 'apps/developers' },
+					dependencies: [{ target: 'Api', kind: 'rest-api' }],
+					documentsErrors: [{ surface: 'Api', path: '/errors/' }],
+				},
 				Api: {
 					kind: 'rest-api',
 					id: 'Api',
 					provides: ['API_URL'],
-					problemDocs: { target: 'Developers', kind: 'site' },
 					endpoints: [
 						{
 							id: 'ApiGET/users/{id}',
@@ -463,8 +473,9 @@ describe('a surface’s endpoints', () => {
 			{
 				Uploads: uploads,
 				Api: api,
-				Developers: docs,
 			} as unknown as ProvisionedManifest,
+			undefined,
+			{ Developers: url },
 		);
 
 		const [getUser, health] = routesOf(api);
@@ -477,7 +488,11 @@ describe('a surface’s endpoints', () => {
 		// Least privilege: an endpoint is linked to its own edges, not the app's.
 		expect(health?.key).toBe('GET /health');
 		expect(health?.handler.link).toEqual([]);
-		const environment = { [providedKeyFor('Developers', 'site', 'url')]: url };
+		const environment = problemDocsValues(
+			'Api',
+			{ site: 'Developers', path: '/errors/' },
+			url,
+		);
 		expect(getUser?.handler.environment).toEqual(environment);
 		expect(health?.handler.environment).toEqual(environment);
 	});

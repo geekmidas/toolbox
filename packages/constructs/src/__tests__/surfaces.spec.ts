@@ -2,6 +2,8 @@ import type { ConstructManifest } from '@geekmidas/manifest';
 import {
 	assertDerivations,
 	dependentsOf,
+	InvalidProblemDocsSurface,
+	problemDocsReferences,
 	UnknownParent,
 } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
@@ -79,6 +81,36 @@ describe('StaticSite', () => {
 		) as ConstructManifest;
 
 		expect(dependentsOf(manifest, 'Api')).toEqual(['Console']);
+	});
+
+	it('documents several surfaces and preserves the references across builder calls', () => {
+		const internal = new RestApi('Internal', { path: 'apps/internal' });
+		const docs = site
+			.documentsErrorsOf(api, { path: '/errors/' })
+			.dependsOn([api])
+			.documentsErrorsOf(internal, { path: '/internal/errors/' });
+		const manifest = Object.fromEntries(
+			[...api.declare(), ...internal.declare(), ...docs.declare()].map((d) => [
+				d.id,
+				d,
+			]),
+		);
+
+		expect(problemDocsReferences(manifest)).toEqual(
+			new Map([
+				['Api', { site: site.id, path: '/errors/' }],
+				['Internal', { site: site.id, path: '/internal/errors/' }],
+			]),
+		);
+		expect(site.declare()[0]).not.toHaveProperty('documentsErrors');
+		expect(dependentsOf(manifest, api.id)).toEqual([site.id]);
+		expect(dependentsOf(manifest, site.id)).toEqual([]);
+	});
+
+	it('refuses non-HTTP targets', () => {
+		expect(() => site.documentsErrorsOf(site, { path: '/errors/' })).toThrow(
+			InvalidProblemDocsSurface,
+		);
 	});
 
 	describe('on every subdomain', () => {

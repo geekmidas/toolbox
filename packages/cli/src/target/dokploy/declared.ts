@@ -12,8 +12,14 @@
  * without rewriting its deploy — and lets this one be tested without one.
  */
 
-import { type ConstructManifest, provisionOrder } from '@geekmidas/manifest';
+import {
+	type ConstructManifest,
+	problemDocsReferences,
+	problemDocsValues,
+	provisionOrder,
+} from '@geekmidas/manifest';
 import type { DevService } from '../../deploy/devServices.js';
+import { deployedProblemDocsUrl } from '../../problemDocsStage.js';
 import { discover } from '../../reconcile/discover.js';
 import {
 	applyPostgres,
@@ -151,6 +157,17 @@ export async function provisionDeclared(
 		const result = await provisioner(declaration, context);
 		context.provisioned[id] = result;
 		Object.assign(env, result.provides);
+	}
+
+	for (const [surface, reference] of problemDocsReferences(manifest)) {
+		if (!context.addresses?.[surface]) continue;
+		const url = deployedProblemDocsUrl(
+			workspace,
+			manifest,
+			options.stage,
+			reference.site,
+		);
+		Object.assign(env, problemDocsValues(surface, reference, url));
 	}
 
 	return {

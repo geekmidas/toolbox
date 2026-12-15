@@ -16,7 +16,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ConstructManifest } from '@geekmidas/manifest';
+import { type ConstructManifest, plannedSiteUrlKey } from '@geekmidas/manifest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	type AwsCredential,
@@ -103,7 +103,11 @@ class RecordingSandbox implements Sandbox {
 	}
 }
 
-function writeWorkspace(root: string): void {
+function writeWorkspace(
+	root: string,
+	domain?: string,
+	webDomain?: string,
+): void {
 	writeFileSync(
 		join(root, 'package.json'),
 		JSON.stringify({ name: 'shop', private: true, type: 'module' }),
@@ -125,9 +129,10 @@ export default defineWorkspace({
   name: 'shop',
   constructs: './src/constructs/**/*.ts',
   stages: { local: 'dev', deployed: ['${STAGE}'] },
+  ${domain ? `domains: { ${STAGE}: '${domain}' },` : ''}
   apps: {
     api: { type: 'backend', path: 'apps/api', port: 3000 },
-    web: { type: 'web', path: 'apps/web', port: 3001, framework: 'nextjs' },
+    web: { type: 'web', path: 'apps/web', port: 3001, framework: 'nextjs'${webDomain ? `, domain: '${webDomain}'` : ''} },
   },
   deploy: { default: 'sst' },
 });
@@ -200,6 +205,48 @@ describe('the sst target', () => {
 		if (server) await new Promise((resolve) => server!.close(resolve));
 		server = undefined;
 		rmSync(root, { recursive: true, force: true });
+	});
+
+	it.each([
+		{ domain: 'example.test', url: 'https://example.test' },
+		{ webDomain: 'docs.example.test', url: 'https://docs.example.test' },
+		{ url: undefined },
+	])('passes planned documentation URL $url to SST before deployment', async ({
+		domain,
+		webDomain,
+		url: plannedUrl,
+	}) => {
+		writeWorkspace(root, domain, webDomain);
+		const constructs = join(root, 'src', 'constructs');
+		mkdirSync(constructs, { recursive: true });
+		writeFileSync(
+			join(constructs, 'api.ts'),
+			`
+import { RestApi } from '@geekmidas/constructs/rest-api';
+export const api = new RestApi('Api', { path: 'apps/api', errors: 'problem' });
+`,
+		);
+		writeFileSync(
+			join(constructs, 'web.ts'),
+			`
+import { StaticSite } from '@geekmidas/constructs/site';
+import { api } from './api';
+export const web = new StaticSite('Web', { path: 'apps/web', variant: 'next' })
+  .dependsOn([api])
+  .documentsErrorsOf(api, { path: '/errors/' });
+`,
+		);
+
+		server = await listen({ '/health': 200, '/': 200 });
+		const url = baseUrl(server);
+		const sandbox = new RecordingSandbox(root, () => ({ Api: url, Web: url }));
+		const { result } = await run(sandbox);
+
+		expect(result).toMatchObject({ successCount: 2 });
+		const [build, deploy] = sandbox.targetExecs();
+		const key = plannedSiteUrlKey('Web');
+		expect(build?.env).not.toHaveProperty(key);
+		expect(deploy?.env[key]).toBe(plannedUrl);
 	});
 
 	it('builds with gkm, deploys with sst, and checks each surface', async () => {

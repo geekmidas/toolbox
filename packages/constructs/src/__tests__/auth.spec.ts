@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expo } from '@better-auth/expo';
 import { EnvironmentParser } from '@geekmidas/envkit';
-import { dependenciesOf, providedKeyFor } from '@geekmidas/manifest';
+import { problemDocsValues } from '@geekmidas/manifest';
 import { serviceContext } from '@geekmidas/services';
 import { magicLink } from 'better-auth/plugins';
 import { HttpResponse, http } from 'msw';
@@ -21,7 +21,6 @@ import {
 	withTrustedClientIp,
 } from '../auth';
 import { KyselyDatabase } from '../database/kysely';
-import { StaticSite } from '../site';
 import { inProcessBindings } from '../testing/peer';
 
 /**
@@ -305,31 +304,25 @@ describe('BetterAuth.server', () => {
 	});
 
 	it('exposes the retry delay on a cross-origin auth refusal', async () => {
-		const site = new StaticSite('Developers', { path: 'apps/developers' });
 		const construct = new BetterAuth('Auth', {
 			database: tenant,
 			path: 'apps/auth',
 			cors: { exposeHeaders: ['Retry-After', 'X-Retry-After'] },
 			problems: {
-				typeBase: { site, path: '/errors/' },
 				fields: { message: 'message' },
 			},
 			options: {
 				rateLimit: { enabled: true, window: 60, max: 1, storage: 'memory' },
 			},
 		});
-		const surface = construct
-			.declare()
-			.find((node) => node.kind === 'rest-api')!;
-		expect(dependenciesOf(surface)).toContainEqual({
-			target: site.id,
-			kind: 'site',
-		});
 		const { app } = await construct.server(
-			options({
-				[providedKeyFor(site.id, 'site', 'url')]:
+			options(
+				problemDocsValues(
+					construct.id,
+					{ site: 'Developers', path: '/errors/' },
 					'https://developers.staging.example.com',
-			}),
+				),
+			),
 		);
 		const session = () =>
 			app.fetch(

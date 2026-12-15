@@ -62,7 +62,6 @@ import {
 import {
 	PROBLEM_CONTENT_TYPE,
 	type ProblemOptions,
-	problemDocsEdge,
 	problemOf,
 } from './endpoints/problems';
 import { environmentValues, runtimeEnvironmentValues } from './environment';
@@ -299,7 +298,6 @@ export class BetterAuth<
 	}
 
 	declare(): Declaration[] {
-		const problemDocs = problemDocsEdge(this.config.problems);
 		return [
 			{
 				kind: 'secret',
@@ -311,7 +309,6 @@ export class BetterAuth<
 				id: this.id,
 				path: this.config.path,
 				...(this.config.subdomain ? { subdomain: this.config.subdomain } : {}),
-				...(problemDocs ? { problemDocs } : {}),
 				...(this.config.telemetry
 					? { telemetry: this.config.telemetry.id }
 					: {}),
@@ -519,7 +516,12 @@ export class BetterAuth<
 					withTrustedClientIp(c.req.raw, remoteAddressOf(c), edgeToken),
 				);
 				return this.config.problems
-					? authProblem(response, this.config.problems, options.envParser)
+					? authProblem(
+							response,
+							this.config.problems,
+							options.envParser,
+							this.id,
+						)
 					: response;
 			});
 		}
@@ -712,6 +714,7 @@ async function authProblem(
 	response: Response,
 	problems: NonNullable<BetterAuthConfig<Consumable>['problems']>,
 	envParser: EnvironmentParser<{}>,
+	surfaceId: string,
 ): Promise<Response> {
 	const mediaType = response.headers.get('content-type')?.split(';')[0];
 	if (response.status < 400 || mediaType !== 'application/json')
@@ -746,6 +749,7 @@ async function authProblem(
 			isDev: process.env.NODE_ENV === 'development',
 			problems,
 			envParser,
+			surfaceId,
 		}),
 		{ status: response.status, statusText: response.statusText, headers },
 	);

@@ -36,6 +36,8 @@ import {
 	canonicalId,
 	type Declaration,
 	type Dependency,
+	InvalidProblemDocsSurface,
+	type ProblemDocumentation,
 	providedKeyFor,
 	type SiteDeclaration,
 	serviceKey,
@@ -56,6 +58,7 @@ import {
 	type ClientDependency,
 	type Construct,
 	type Declarable,
+	edgeTo,
 	frontendEdgeTo,
 	publicUrl,
 } from './construct-interface';
@@ -326,6 +329,7 @@ export class StaticSite<
 		 * `KyselyDatabase` uses for its derived forms.
 		 */
 		private readonly dependencies: readonly Dependency[] = [],
+		private readonly documentation: readonly ProblemDocumentation[] = [],
 	) {
 		this.id = canonicalId(id as string) as TName;
 		this.keys = { url: providedKeyFor(this.id, 'site', 'url') };
@@ -389,6 +393,43 @@ export class StaticSite<
 			this.id as ConstructName<TName>,
 			this.config,
 			[...this.dependencies, ...constructs.map(frontendEdgeTo)],
+			this.documentation,
+		);
+	}
+
+	/**
+	 * Serve an HTTP surface's problem pages relative to this site's address.
+	 * The surface can also be a dependency of this site. Its documentation
+	 * link does not affect build or deploy order. Call once per surface.
+	 *
+	 * @example
+	 * ```ts
+	 * // constructs/api.ts
+	 * export const api = new RestApi('Api', { path: 'apps/api', errors: 'problem' });
+	 *
+	 * // constructs/developers.ts (which imports api)
+	 * export const developers = new StaticSite('Developers', {
+	 *   path: 'apps/developers',
+	 *   subdomain: 'developers',
+	 * }).dependsOn([api]).documentsErrorsOf(api, { path: '/errors/' });
+	 * // With a separate root site, `period_closed` links to:
+	 * // https://developers.my-project.localhost:3000/errors/period_closed
+	 * // https://developers.staging.example.com/errors/period_closed
+	 * // https://developers.example.com/errors/period_closed
+	 * ```
+	 */
+	documentsErrorsOf(
+		surface: Declarable,
+		options: { path: string },
+	): StaticSite<TName, TVariant> {
+		if (edgeTo(surface).kind !== 'rest-api') {
+			throw new InvalidProblemDocsSurface(this.id, surface.id);
+		}
+		return new StaticSite<TName, TVariant>(
+			this.id as ConstructName<TName>,
+			this.config,
+			this.dependencies,
+			[...this.documentation, { surface: surface.id, path: options.path }],
 		);
 	}
 
@@ -440,6 +481,9 @@ export class StaticSite<
 				},
 				...(this.config.root ? { root: true } : {}),
 				dependencies: this.dependencies,
+				...(this.documentation.length
+					? { documentsErrors: this.documentation }
+					: {}),
 				...(this.config.telemetry
 					? { telemetry: this.config.telemetry.id }
 					: {}),

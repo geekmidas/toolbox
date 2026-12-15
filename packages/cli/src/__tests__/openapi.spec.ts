@@ -1,7 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { providedKeyFor } from '@geekmidas/manifest';
+import {
+	dependenciesOf,
+	problemTypeBaseKey,
+	providedKeyFor,
+} from '@geekmidas/manifest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { discover } from '../reconcile/discover';
 import type { GkmConfig } from '../types';
@@ -586,7 +590,11 @@ describe('openapiCommand - workspace mode', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('exports the docs site URI for each deployed stage and the local edge', async () => {
+	it.each([
+		'compose',
+		'dokploy',
+		'sst',
+	])('exports the docs site URI on %s for deployed stages and the local edge', async (target) => {
 		const routes = './constructs/*.ts';
 		await createTestFile(
 			tempDir,
@@ -598,24 +606,33 @@ describe('openapiCommand - workspace mode', () => {
 					staging: 'staging.example.test',
 					production: 'example.test',
 				},
-				deploy: { default: 'compose' },
+				deploy: { default: target },
 				constructs: [routes],
 			}),
 		);
-		const constructs = await createTestFile(
+		const apiFile = await createTestFile(
 			tempDir,
-			'constructs/app.ts',
+			'constructs/api.ts',
 			`
 import { RestApi } from '@geekmidas/constructs/rest-api';
-import { StaticSite } from '@geekmidas/constructs/site';
-export const site = new StaticSite('Developers', { path: 'apps/developers', root: true });
 export const api = new RestApi('Api', {
   path: '.',
-  problems: { typeBase: { site, path: '/errors' } },
+  errors: 'problem',
 });
 export const route = api.get('/record')
   .error(404, 'record_missing')
   .handle(async () => ({}));
+`,
+		);
+		const siteFile = await createTestFile(
+			tempDir,
+			'constructs/developers.ts',
+			`
+import { StaticSite } from '@geekmidas/constructs/site';
+import { api } from './api';
+export const site = new StaticSite('Developers', { path: 'apps/developers', root: true })
+  .dependsOn([api])
+  .documentsErrorsOf(api, { path: '/errors' });
 `,
 		);
 		await mkdir(join(tempDir, 'apps/developers'), { recursive: true });
@@ -625,8 +642,17 @@ export const route = api.get('/record')
 			JSON.stringify({ caddy: 27443 }),
 		);
 
-		const manifest = await discover({ patterns: [constructs], cwd: tempDir });
+		const manifest = await discover({
+			patterns: [siteFile, apiFile],
+			cwd: tempDir,
+		});
+		expect(dependenciesOf(manifest.Api!)).toEqual([]);
+		expect(dependenciesOf(manifest.Developers!)).toContainEqual({
+			target: 'Api',
+			kind: 'rest-api',
+		});
 		expect(manifest.Api?.environment?.server).toMatchObject({
+			[problemTypeBaseKey('Api')]: { required: true, public: false },
 			[providedKeyFor('Developers', 'site', 'url')]: {
 				from: { construct: 'Developers', role: 'url' },
 			},

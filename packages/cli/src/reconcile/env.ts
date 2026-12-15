@@ -27,6 +27,7 @@ import {
 	inboxDomain,
 	mobileOrigins,
 	PUBLIC_STAGE_KEYS,
+	problemDocsValues,
 	providedKeyFor,
 	schemeBase,
 	senderAddress,
@@ -262,6 +263,11 @@ export function envFor(
 
 	for (const resource of plan.resources) {
 		const url = resolved[resource.id];
+		const docs = resource.problemDocs;
+		const docsUrl = docs && resolved[docs.site];
+		if (docs && docsUrl) {
+			Object.assign(env, problemDocsValues(resource.id, docs, docsUrl));
+		}
 
 		// A surface carries the origins its callers may come from, and they are
 		// its inbound edges — nothing more. Better Auth's CSRF check applies to

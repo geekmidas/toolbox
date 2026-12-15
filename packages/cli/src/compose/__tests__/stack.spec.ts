@@ -6,6 +6,9 @@ import {
 	type ConstructManifest,
 	type Environment,
 	environmentReads,
+	problemDocsValues,
+	problemTypeBaseKey,
+	providedKeyFor,
 	type SiteDeclaration,
 	TELEMETRY_KEYS,
 } from '@geekmidas/manifest';
@@ -129,6 +132,49 @@ const LOCAL_REDIS_PASSWORD = TEST_CREDENTIALS.redis.password;
 
 const app = (s: ComposeStack, name: string) =>
 	s.apps.find((candidate) => candidate.name === name)!;
+
+describe('problem documentation', () => {
+	it.each([
+		'development',
+		'production',
+	])('supplies the docs URL to the API on %s', (stage) => {
+		const path = '/docs/errors/';
+		const site = manifest.Web!;
+		const surface = manifest.Api!;
+		const docs = { site: site.id, path };
+		const stackWithDocs = stack({
+			stage,
+			...(stage === 'production' ? { secrets: production() } : {}),
+			manifest: {
+				...manifest,
+				Web: {
+					...site,
+					documentsErrors: [{ surface: surface.id, path }],
+				} as SiteDeclaration,
+				Api: {
+					...surface,
+					environment: {
+						...surface.environment,
+						server: {
+							...surface.environment?.server,
+							...runtimeReads(
+								providedKeyFor(site.id, 'site', 'url'),
+								problemTypeBaseKey(surface.id),
+							),
+						},
+					},
+				},
+			},
+		});
+
+		expect(app(stackWithDocs, 'api').env).toMatchObject(
+			problemDocsValues(surface.id, docs, app(stackWithDocs, 'web').url),
+		);
+		expect(app(stackWithDocs, 'auth').env).not.toHaveProperty(
+			problemTypeBaseKey(surface.id),
+		);
+	});
+});
 
 describe('the local stage', () => {
 	it("runs Postgres with this machine's generated login, as gkm dev does", () => {
