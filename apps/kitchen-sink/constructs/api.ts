@@ -1,4 +1,5 @@
 import { RestApi } from '@geekmidas/constructs/rest-api';
+import { apiRefusals } from './api-problems.js';
 import { auth } from './auth.js';
 import { logger } from './logger.js';
 import { telemetry } from './telemetry.js';
@@ -26,6 +27,7 @@ export const api = new RestApi('Api', {
 	path: 'apps/api',
 	authorizers: ['iam'],
 	defaultAuthorizer: 'none',
+	problems: { validation: apiRefusals.validationFailed },
 	// Only what a graph cannot answer. The *origins* are not here — they are read
 	// off whatever declared an edge to this surface, which is the whole reason
 	// the edge exists.

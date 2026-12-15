@@ -22,6 +22,9 @@
     "declaration": false,
     "declarationMap": false,
     "paths": {
+      "@kitchen-sink/constructs/*": [
+        "../../constructs/*"
+      ],
       "@kitchen-sink/client/*": [
         "../../.gkm/client/*"
       ]

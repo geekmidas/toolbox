@@ -3552,7 +3552,11 @@ the site with `.documentsErrorsOf()`.
 import { RestApi } from '@geekmidas/constructs/rest-api';
 import { HttpError } from '@geekmidas/errors';
 
-export const api = new RestApi('Api', { path: 'apps/api', errors: 'problem' });
+export const api = new RestApi('Api', {
+  path: 'apps/api',
+  defaultAuthorizer: 'none',
+  errors: 'problem',
+});
 export const orders = api
   .get('/orders/:id')
   .error(404, 'order_missing')
