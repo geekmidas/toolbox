@@ -1028,7 +1028,11 @@ export class EndpointFactory<
 	 *
 	 * @example
 	 * ```ts
-	 * const router = api.session(readSession).error(401, 'SIGNED_OUT');
+	 * const router = api.error(401, 'signed_out', { message: 'Sign in first.' });
+	 * router.get('/profile').handle(async () => {
+	 *   throw new UnauthorizedError({ code: 'signed_out' });
+	 * });
+	 * // { status: 401, code: 'signed_out', message: 'Sign in first.' }
 	 * ```
 	 */
 	error(

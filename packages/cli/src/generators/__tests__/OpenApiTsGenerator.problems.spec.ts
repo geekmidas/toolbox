@@ -15,8 +15,14 @@ function createUser(api: RestApi<string>) {
 		.post('/users')
 		.body(z.object({ email: z.email() }))
 		.output(z.object({ id: z.string() }))
-		.error(409, 'EMAIL_TAKEN', { details: z.object({ email: z.string() }) })
-		.error(409, 'HANDLE_TAKEN')
+		.error(409, 'EMAIL_TAKEN', {
+			message: 'That email is already registered.',
+			details: z.object({ email: z.string() }),
+		})
+		.error(409, 'HANDLE_TAKEN', {
+			message: 'That handle is already registered.',
+			details: z.object({ handle: z.string() }),
+		})
 		.handle(async () => ({ id: '1' }));
 }
 
@@ -27,9 +33,14 @@ describe('OpenApiTsGenerator — refusals', () => {
 		]);
 
 		expect(content).toContain('200: {');
+		expect(content).toContain('409: {');
 		expect(content).toContain(
-			"409: {\n          content: {\n            'application/problem+json': { type: string; title: string; status: number; detail: string; instance?: string; code: 'EMAIL_TAKEN' | 'HANDLE_TAKEN'; details?: { email: string } };",
+			"code: 'EMAIL_TAKEN'; details?: { email: string } } | {",
 		);
+		expect(content).toContain(
+			"code: 'HANDLE_TAKEN'; details?: { handle: string } }",
+		);
+		expect(content).not.toContain('That email is already registered.');
 		// The 422 its body schema answers with.
 		expect(content).toContain(
 			"code: 'VALIDATION_FAILED'; details?: Array<{ message: string; path?: Array<unknown> }>",

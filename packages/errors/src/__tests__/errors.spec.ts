@@ -23,6 +23,48 @@ import {
 	wrapError,
 } from '../index';
 
+describe('named errors with a declared code', () => {
+	it.each([
+		[BadRequestError, 400],
+		[UnauthorizedError, 401],
+		[ForbiddenError, 403],
+		[NotFoundError, 404],
+		[MethodNotAllowedError, 405],
+		[ConflictError, 409],
+		[UnprocessableEntityError, 422],
+		[TooManyRequestsError, 429],
+		[InternalServerError, 500],
+		[NotImplementedError, 501],
+		[BadGatewayError, 502],
+		[ServiceUnavailableError, 503],
+		[GatewayTimeoutError, 504],
+	] as const)('accepts a code and details for %s (HTTP %i)', (ErrorClass, status) => {
+		const details = { field: 'id' };
+		const error = new ErrorClass({ code: 'refused', details });
+		expect(error).toBeInstanceOf(ErrorClass);
+		expect(error).toMatchObject({
+			code: 'refused',
+			details,
+			statusCode: status,
+			message: error.statusMessage,
+		});
+	});
+
+	it('keeps a named rate limit’s retry header with the declared code', () => {
+		const error = new TooManyRequestsError({
+			code: 'export_limit',
+			retryAfter: 30,
+			details: { limit: 10 },
+			headers: { 'X-RateLimit-Limit': '10' },
+		});
+		expect(error.headers).toEqual({
+			'Retry-After': '30',
+			'X-RateLimit-Limit': '10',
+		});
+		expect(error.details).toEqual({ limit: 10 });
+	});
+});
+
 describe('HttpError', () => {
 	it('should create basic HTTP error', () => {
 		const error = new HttpError(400, 'Bad request');

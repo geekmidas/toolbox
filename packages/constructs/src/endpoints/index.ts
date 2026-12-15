@@ -76,12 +76,14 @@ export {
 	type ErrorStatus,
 	ErrorStatusNotARefusal,
 	errorsByStatus,
+	isUndeclaredEndpointError,
 	PROBLEM_CONTENT_TYPE,
 	PROBLEM_SCHEMA_ID,
 	type Problem,
 	type ProblemOptions,
 	problemResponseSchema,
 	problemSchema,
+	UndeclaredEndpointError,
 	VALIDATION_FAILED,
 } from './problems';
 export {

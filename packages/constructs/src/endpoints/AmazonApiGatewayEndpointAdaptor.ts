@@ -156,6 +156,7 @@ export abstract class AmazonApiGatewayEndpoint<
 						wrappedError,
 						this.endpoint.surface?.problems,
 						this.envParser,
+						this.endpoint,
 					);
 					return;
 				}

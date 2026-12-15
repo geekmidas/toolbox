@@ -327,18 +327,21 @@ export class EndpointBuilder<
 	}
 
 	/**
-	 * A refusal this endpoint can answer — repeatable, one call per code. The
-	 * document lists each status under `responses`, as
-	 * `application/problem+json` with the status's codes as an enum. The
-	 * handler answers it by throwing an `HttpError` with that status and code.
+	 * Declare the wire message and details for one refusal code. Problem
+	 * responses, OpenAPI, and generated clients use the same declaration.
 	 *
 	 * @example
 	 * ```ts
 	 * router.post('/users')
-	 *   .error(409, 'EMAIL_TAKEN', { description: 'The email is registered.' })
-	 *   .handle(async () => {
-	 *     throw createHttpError(409, 'Email taken', { code: 'EMAIL_TAKEN' });
+	 *   .error(409, 'email_taken', {
+	 *     message: 'That email is registered.',
+	 *     details: z.object({ email: z.email() }),
+	 *   })
+	 *   .handle(async ({ body }) => {
+	 *     throw new ConflictError({ code: 'email_taken', details: { email: body.email } });
 	 *   });
+	 * // { status: 409, code: 'email_taken', message: 'That email is registered.',
+	 * //   details: { email: 'ada@example.com' } }
 	 * ```
 	 */
 	error(
