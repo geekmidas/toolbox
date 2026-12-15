@@ -3570,15 +3570,16 @@ a string. The `validation` options apply to body, query, path and header
 schemas. With `validation.fields` enabled, their issues appear in `fields` as
 `{ path, message }` entries. The path is an array of field names and indexes.
 
-When a handler checks request input against data it loads, it can throw
-`InputValidationFailure` to use the same validation response as a schema.
+A handler can throw `InputValidationFailure` for input rules the schema cannot
+express on its own, such as an account field required for certain callers.
+The surface uses the same validation response it sends for a schema failure.
 
 ```typescript
-import { InputValidationFailure } from '@geekmidas/constructs/endpoints';
+import { InputValidationFailure } from '@geekmidas/errors';
 
 throw new InputValidationFailure([
-  { path: ['items', 0, 'sku'], message: 'There is no product SKU-9.' },
-], { message: 'Check the order items.' });
+  { path: ['account'], message: 'Name the account to charge.' },
+], { message: 'Check the billing information.' });
 ```
 
 The surface supplies the validation status and code. Issues appear in `fields`

@@ -1,8 +1,5 @@
 import { EnvironmentParser } from '@geekmidas/envkit';
-import {
-	createHttpError,
-	InputValidationFailure as ValidationFailure,
-} from '@geekmidas/errors';
+import { createHttpError, InputValidationFailure } from '@geekmidas/errors';
 import { dependenciesOf, providedKeyFor } from '@geekmidas/manifest';
 import { ServiceDiscovery } from '@geekmidas/services';
 import { createMockContext, createMockV2Event } from '@geekmidas/testkit/aws';
@@ -14,7 +11,6 @@ import { StaticSite } from '../../site';
 import { AmazonApiGatewayV2Endpoint } from '../AmazonApiGatewayV2EndpointAdaptor';
 import { Endpoint } from '../Endpoint';
 import { HonoEndpoint } from '../HonoEndpointAdaptor';
-import { InputValidationFailure } from '../index';
 import { ErrorStatusNotARefusal } from '../problems';
 
 /**
@@ -163,16 +159,16 @@ describe('a surface with custom problem details', () => {
 
 describe('input validation failures thrown by a handler', () => {
 	const issues = [
-		{ path: ['items', 0, 'sku'], message: 'There is no product SKU-9.' },
+		{ path: ['account'], message: 'Name the account to charge.' },
 	] as const;
 	const withDetails = new RestApi('WithDetails', {
 		path: '.',
 		defaultAuthorizer: 'none',
-		problems: { validation: { status: 409, code: 'invalid_order' } },
+		problems: { validation: { status: 400, code: 'invalid_order' } },
 	});
 
-	class UnknownProduct extends ValidationFailure {
-		constructor(readonly sku: string) {
+	class AccountRequired extends InputValidationFailure {
+		constructor(readonly callerKind: string) {
 			super(issues);
 		}
 	}
@@ -182,12 +178,14 @@ describe('input validation failures thrown by a handler', () => {
 			name: 'uses the configured fields and a custom message',
 			api: custom,
 			error: () =>
-				new InputValidationFailure(issues, { message: 'Check the order.' }),
+				new InputValidationFailure(issues, {
+					message: 'Check the billing information.',
+				}),
 			payload: {
 				type: `${typeBase}invalid_body`,
 				status: 400,
 				code: 'invalid_body',
-				message: 'Check the order.',
+				message: 'Check the billing information.',
 				fields: issues,
 			},
 		},
@@ -195,9 +193,12 @@ describe('input validation failures thrown by a handler', () => {
 			name: 'uses the same response for a subclass',
 			api: custom,
 			error: () => {
-				const error = new UnknownProduct('SKU-9');
+				const error = new AccountRequired('partner');
 				expect(error).toBeInstanceOf(InputValidationFailure);
-				expect(error).toMatchObject({ name: 'UnknownProduct', sku: 'SKU-9' });
+				expect(error).toMatchObject({
+					name: 'AccountRequired',
+					callerKind: 'partner',
+				});
 				return error;
 			},
 			payload: {
@@ -214,8 +215,8 @@ describe('input validation failures thrown by a handler', () => {
 			error: () => new InputValidationFailure(issues),
 			payload: {
 				type: 'about:blank',
-				title: 'Conflict',
-				status: 409,
+				title: 'Bad Request',
+				status: 400,
 				code: 'invalid_order',
 				detail: 'Validation failed',
 				details: issues,
