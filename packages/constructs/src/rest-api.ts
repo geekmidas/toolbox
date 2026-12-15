@@ -444,7 +444,10 @@ export class RestApi<
 	 *
 	 * @example
 	 * ```ts
-	 * const api = new RestApi('Api', { path: 'apps/api' }).problems({
+	 * const api = new RestApi('Api', {
+	 *   path: 'apps/api',
+	 *   defaultAuthorizer: 'none',
+	 * }).problems({
 	 *   typeBase: 'https://docs.example.com/errors/',
 	 *   fields: { message: 'message' },
 	 *   validation: { status: 400, code: 'invalid_input', fields: true },
