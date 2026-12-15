@@ -1,0 +1,45 @@
+name: Nightly image scan
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+
+concurrency:
+  group: toolbox-nightly-image-scan
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Refresh and scan generated images
+    uses: ./.github/workflows/generated-images.yml
+    with:
+      nightly-report: true
+
+  report:
+    name: Update image advisory issues
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-scan-reports
+          path: ${{ runner.temp }}/image-reports
+      - uses: actions/github-script@v8
+        env:
+          REPORT_DIR: ${{ runner.temp }}/image-reports
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { reportImageVulnerabilities } = await import(
+              pathToFileURL(process.env.GITHUB_WORKSPACE + '/scripts/report-image-vulnerabilities.mjs').href,
+            );
+            const findings = await reportImageVulnerabilities(github, context, process.env.REPORT_DIR);
+            if (findings > 0) core.setFailed(`${findings} high or critical image advisories remain.`);
