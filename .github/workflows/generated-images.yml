@@ -1,0 +1,57 @@
+name: Build kitchen-sink images
+
+on:
+  workflow_call:
+    inputs:
+      nightly-report:
+        description: Upload Trivy JSON reports for nightly issue reporting
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and scan generated images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+        with:
+          run_install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build the workspace
+        run: pnpm run build
+      - uses: ./actions/project-docker
+        with:
+          runner: ubuntu-latest
+          stage: generated-images
+      - name: Build and scan kitchen-sink images
+        working-directory: apps/kitchen-sink
+        shell: bash
+        env:
+          NIGHTLY_REPORT: ${{ inputs.nightly-report }}
+        run: |
+          scan_options=(--notify-image-scan)
+          if [[ "$NIGHTLY_REPORT" == true ]]; then
+            export GKM_IMAGE_SCAN_REPORT_DIR="$RUNNER_TEMP/image-reports"
+          else
+            scan_options+=(--skip-scan-error)
+          fi
+          pnpm exec gkm docker --build "${scan_options[@]}"
+      - uses: actions/upload-artifact@v4
+        if: inputs.nightly-report
+        with:
+          name: image-scan-reports
+          path: ${{ runner.temp }}/image-reports/*.json
+          if-no-files-found: error
+          retention-days: 7
