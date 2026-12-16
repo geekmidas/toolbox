@@ -13,8 +13,10 @@ on:
   workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Pull requests supersede old runs. Release jobs queue separately so main
+  # pushes cannot cancel a running release or replace a waiting one.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   id-token: write
@@ -38,9 +40,50 @@ jobs:
       isolate: true
       coverage: true
 
+  image-changes:
+    name: Detect image generator changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.paths.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        shell: bash
+        run: |
+          # The default pull_request checkout is the merge commit. Its first
+          # parent is the base, so this sees the resulting changes in the PR.
+          status=0
+          git diff --quiet HEAD^1 HEAD -- \
+            .github/workflows/ci.yml .github/workflows/generated-images.yml \
+            actions/project-docker \
+            packages/cli/src/docker packages/cli/src/backups \
+            packages/cli/src/compose packages/cli/src/target/compose \
+            packages/cli/src/build packages/cli/src/generators \
+            packages/cli/src/reconcile/apps.ts packages/cli/src/run.ts \
+            package.json pnpm-lock.yaml pnpm-workspace.yaml || status=$?
+          case "$status" in
+            0) echo 'changed=false' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'changed=true' >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
+  generated-images:
+    name: Generated images
+    needs: image-changes
+    if: needs.image-changes.outputs.changed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/generated-images.yml
+
   validate:
     name: Validate
-    needs: unit
+    needs: [unit, image-changes, generated-images]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -49,6 +92,20 @@ jobs:
         env:
           UNIT_RESULT: ${{ needs.unit.result }}
         run: test "$UNIT_RESULT" = success
+
+      - name: Verify generated image build results
+        if: github.event_name == 'pull_request'
+        env:
+          CHANGES_RESULT: ${{ needs.image-changes.result }}
+          IMAGES_CHANGED: ${{ needs.image-changes.outputs.changed }}
+          IMAGES_RESULT: ${{ needs.generated-images.result }}
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$IMAGES_CHANGED" = true ]; then
+            test "$IMAGES_RESULT" = success
+          else
+            test "$IMAGES_CHANGED" = false
+          fi
 
       # The whole history: in a shallow clone, `changeset version` finds the
       # commit that added each changeset by `git fetch --deepen=50` in a loop
@@ -174,31 +231,9 @@ jobs:
           pnpm migrate
           GKM_FAKE=1 pnpm --dir ../.. run check:dev
 
-      - name: Install Trivy for the Docker build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          archive=trivy_0.76.2_Linux-64bit.tar.gz
-          install_dir="$(mktemp -d)"
-          cd "$install_dir"
-          curl --fail --silent --show-error --location --output "$archive" \
-            "https://github.com/aquasecurity/trivy/releases/download/v0.76.2/$archive"
-          echo "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  $archive" | sha256sum --check
-          tar -xzf "$archive" trivy
-          echo "$install_dir" >> "$GITHUB_PATH"
-
-      # These are the generated backend, worker and site images. This step
-      # gates every publication step below it on the default scan passing.
-      - name: Build and scan kitchen-sink Docker images
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        timeout-minutes: 30
-        working-directory: apps/kitchen-sink
-        run: pnpm exec gkm docker --build
-
-      - name: Commit synced versions
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: scripts/release.sh sync
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Test nightly image issue reporting
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/__tests__/report-image-vulnerabilities.test.mjs
 
       # Every pull request runs the release that main will, short of pushing
       # and uploading. The publish step once called a build script that did not
@@ -215,6 +250,35 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  release:
+    name: Release
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: toolbox-main-release
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v5
+        with:
+          run_install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Install npm 11
+        run: npm install -g npm@11
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Commit synced versions
+        run: scripts/release.sh sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # Consumes any pending changesets, then compares the version with what
       # npm has on this branch's line (`scripts/release-state.mjs`). It fails,
       # rather than skipping, when git is behind npm or a bump lands on a
@@ -222,7 +286,6 @@ jobs:
       # ever released again.
       - name: Version packages
         id: version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: scripts/release.sh version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GkmError } from '../errors';
@@ -168,7 +169,10 @@ export async function scanImage(
 			signal,
 			stdio,
 		});
-		await run(
+		// Nightly CI records the same scan as JSON for issue reporting.
+		const reportDir = process.env.GKM_IMAGE_SCAN_REPORT_DIR;
+		const reportPath = reportDir ? join(dir, 'trivy.json') : undefined;
+		const findings = await run(
 			trivy,
 			[
 				'image',
@@ -180,7 +184,9 @@ export async function scanImage(
 				'--pkg-types=os,library',
 				`--severity=${severities}`,
 				'--ignore-unfixed=false',
-				'--format=table',
+				...(reportPath
+					? ['--format=json', `--output=${reportPath}`]
+					: ['--format=table']),
 				`--exit-code=${FINDINGS_EXIT_CODE}`,
 			],
 			// Keep the vulnerability report visible, including for JSON deploys.
@@ -190,10 +196,25 @@ export async function scanImage(
 				error instanceof CommandFailed &&
 				error.exitCode === FINDINGS_EXIT_CODE
 			) {
-				throw new ImageVulnerabilitiesFound(imageRef, imageScanSeverity, error);
+				return new ImageVulnerabilitiesFound(
+					imageRef,
+					imageScanSeverity,
+					error,
+				);
 			}
 			throw error;
 		});
+
+		if (reportDir && reportPath) {
+			const report = JSON.parse(await readFile(reportPath, 'utf8'));
+			const filename = createHash('sha256').update(imageRef).digest('hex');
+			await mkdir(reportDir, { recursive: true });
+			await writeFile(
+				join(reportDir, `${filename}.json`),
+				JSON.stringify({ imageRef, report }),
+			);
+		}
+		if (findings) throw findings;
 	} catch (error) {
 		if (signal?.aborted) throw error;
 		if (error instanceof ImageVulnerabilitiesFound) {
