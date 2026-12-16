@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import { sniffService } from '../Construct';
 import { TestEndpointAdaptor } from '../endpoints/TestEndpointAdaptor';
-import { RestApi } from '../rest-api';
+import { RestApi, SurfaceProblemsDeclaredTwice } from '../rest-api';
 
 const api = () =>
 	new RestApi('Api', { path: 'apps/api', defaultAuthorizer: 'none' });
@@ -113,6 +113,27 @@ describe('RestApi', () => {
 		expect(authed.declare()[0]).not.toHaveProperty('calls');
 		// Immutable: the surface it was built from has none.
 		expect(base.declare()[0]).not.toHaveProperty('auth');
+	});
+
+	it('shares one problem declaration with its authenticated copies', () => {
+		const surface = api();
+		const authenticated = surface.auth({
+			...authServer,
+			verify: async () => null,
+		});
+		const shape = {
+			validation: { status: 400, code: 'invalid_input' },
+		} as const;
+
+		authenticated.problems(shape);
+
+		expect(
+			surface.get('/public').handle(async () => ({})).surface.problems,
+		).toBe(shape);
+		expect(
+			authenticated.get('/private').handle(async () => ({})).surface.problems,
+		).toBe(shape);
+		expect(() => surface.problems({})).toThrow(SurfaceProblemsDeclaredTwice);
 	});
 
 	it('declares its CORS tunables and that it streams into a Telescope', () => {

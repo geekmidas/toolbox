@@ -6,7 +6,7 @@ import { createMockContext, createMockV2Event } from '@geekmidas/testkit/aws';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
-import { RestApi } from '../../rest-api';
+import { RestApi, SurfaceProblemsDeclaredTwice } from '../../rest-api';
 import { StaticSite } from '../../site';
 import { AmazonApiGatewayV2Endpoint } from '../AmazonApiGatewayV2EndpointAdaptor';
 import { Endpoint } from '../Endpoint';
@@ -28,11 +28,10 @@ const typeBase = 'https://developers.example.com/errors/';
 const custom = new RestApi('Custom', {
 	path: '.',
 	defaultAuthorizer: 'none',
-	problems: {
-		typeBase,
-		fields: { message: 'message' },
-		validation: { status: 400, code: 'invalid_body', fields: true },
-	},
+}).problems({
+	typeBase,
+	fields: { message: 'message' },
+	validation: { status: 400, code: 'invalid_body', fields: true },
 });
 
 const serviceDiscovery = ServiceDiscovery.getInstance(
@@ -154,6 +153,69 @@ describe('a surface with custom problem details', () => {
 				required: ['code', 'fields'],
 			}),
 		]);
+	});
+});
+
+describe('.problems()', () => {
+	it('declares the same shape for branches and endpoints already made from the surface', async () => {
+		const api = new RestApi('BranchApi', { path: '.' });
+		const router = api.route('/v1').error(409, 'email_taken');
+		const endpoint = router
+			.post('/users')
+			.body(z.object({ email: z.email() }))
+			.handle(async () => ({}));
+
+		expect(router).not.toHaveProperty('problems');
+		expect(
+			api.problems({ validation: { status: 400, code: 'invalid_input' } }),
+		).toBe(api);
+
+		const response = await mount(endpoint).request('/v1/users', post({}));
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({
+			status: 400,
+			code: 'invalid_input',
+		});
+		const doc = await Endpoint.buildOpenApiSchema([endpoint]);
+		expect(doc.paths['/v1/users']?.post?.responses).toHaveProperty('400');
+		expect(doc.paths['/v1/users']?.post?.responses).toHaveProperty('409');
+	});
+
+	it('reports both call sites when a surface declares problems twice', () => {
+		const api = new RestApi('DuplicateApi', { path: '.' });
+		api.problems({});
+
+		expect(() => api.problems({})).toThrow(
+			expect.objectContaining({
+				name: SurfaceProblemsDeclaredTwice.name,
+				surface: 'DuplicateApi',
+				first: expect.stringMatching(/Endpoint\.problems\.spec\.ts:\d+:\d+/),
+				second: expect.stringMatching(/Endpoint\.problems\.spec\.ts:\d+:\d+/),
+			}),
+		);
+	});
+
+	it('keeps the constructor option and rejects a second declaration via the method', async () => {
+		const api = new RestApi('LegacyOptions', {
+			path: '.',
+			problems: { fields: { message: 'message' }, typeBase },
+		});
+		const response = await mount(createUser(api)).request(
+			'/users',
+			post({ name: 'Ada', email: 'ada@example.com' }),
+		);
+		expect(await response.json()).toMatchObject({
+			type: `${typeBase}EMAIL_TAKEN`,
+			message: 'That email is registered',
+		});
+		expect(() => api.problems({})).toThrow(
+			expect.objectContaining({
+				name: SurfaceProblemsDeclaredTwice.name,
+				surface: 'LegacyOptions',
+				first: expect.stringMatching(/Endpoint\.problems\.spec\.ts:\d+:\d+/),
+				second: expect.stringMatching(/Endpoint\.problems\.spec\.ts:\d+:\d+/),
+			}),
+		);
 	});
 });
 
