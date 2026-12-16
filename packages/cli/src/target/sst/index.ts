@@ -20,7 +20,12 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { type ConstructManifest, providedKeyFor } from '@geekmidas/manifest';
+import {
+	type ConstructManifest,
+	plannedSiteUrlKey,
+	problemDocsSites,
+	providedKeyFor,
+} from '@geekmidas/manifest';
 import { deployedInboxEnv } from '../../compose/stack';
 import {
 	type AwsCredential,
@@ -30,11 +35,13 @@ import { hasNextSite, NEXT_DEPLOYMENT_ID_KEY } from '../../deploy/nextRelease';
 import type { DeployResult } from '../../deploy/types';
 import { GkmError } from '../../errors';
 import { detectPackageManager, type PackageManager } from '../../init/utils';
+import { deployedProblemDocsUrl } from '../../problemDocsStage';
 import { CommandFailed } from '../../run';
 import { LocalSandbox } from '../../sandbox/local';
 import { activeSandbox, type Sandbox } from '../../sandbox/sandbox';
 import { appKey } from '../../workspace/derive';
 import { defineTarget } from '../define';
+import { NoDomainForStage } from '../dokploy/domain';
 import type { DeployPhaseContext, DeployTarget } from '../types';
 import { checkHealth, healthUrl, SurfacesUnhealthy } from './health';
 import { clearOutputs, readOutputs, surfaceUrls } from './outputs';
@@ -207,6 +214,28 @@ export function nextReleaseEnv(
 	return hasNextSite(ctx.manifest) ? { [NEXT_DEPLOYMENT_ID_KEY]: ctx.tag } : {};
 }
 
+/** The workspace's planned addresses, which SST can use to set site domains. */
+export function problemDocsSiteEnv(
+	ctx: Pick<DeployPhaseContext<unknown>, 'manifest' | 'stage' | 'workspace'>,
+): Record<string, string> {
+	const { manifest, stage, workspace } = ctx;
+	const environment: Record<string, string> = {};
+	for (const site of problemDocsSites(manifest)) {
+		try {
+			environment[plannedSiteUrlKey(site)] = deployedProblemDocsUrl(
+				workspace,
+				manifest,
+				stage,
+				site,
+			);
+		} catch (error) {
+			// SST can also get the address from its own site's domain override.
+			if (!(error instanceof NoDomainForStage)) throw error;
+		}
+	}
+	return environment;
+}
+
 /** The `sst` target, with its health checks tuned — for tests and hosts. */
 export function createSstTarget(
 	options: SstTargetOptions = {},
@@ -310,6 +339,7 @@ export function createSstTarget(
 					...withoutAws(run.sandbox.env),
 					...(await inboxEnv(ctx)),
 					...nextReleaseEnv(ctx),
+					...problemDocsSiteEnv(ctx),
 					...awsEnv(run.aws),
 				},
 				timeoutMs: DEPLOY_TIMEOUT_MS,

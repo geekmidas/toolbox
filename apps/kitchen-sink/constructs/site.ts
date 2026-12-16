@@ -49,4 +49,6 @@ export const web = new StaticSite('Web', {
 export const admin = new StaticSite('Admin', {
 	path: 'apps/admin',
 	variant: 'next',
-}).dependsOn([api, auth, maps, uploads]);
+})
+	.dependsOn([api, auth, maps, uploads])
+	.documentsErrorsOf(api, { path: '/docs/errors/' });

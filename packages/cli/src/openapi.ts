@@ -202,17 +202,8 @@ export async function generateOpenApi(
 
 	const tsGenerator = new OpenApiTsGenerator();
 	const written: string[] = [];
-	const docsSites = new Set<string>();
-	if (options.document) {
-		for (const group of bySurface.values()) {
-			for (const endpoint of group) {
-				const base = endpoint.surface?.problems?.typeBase;
-				if (typeof base === 'object') docsSites.add(base.site.id);
-			}
-		}
-	}
 	const stageEnv = options.document
-		? await openApiStageEnvironment(options.document, docsSites)
+		? await openApiStageEnvironment(options.document, new Set(bySurface.keys()))
 		: undefined;
 
 	for (const [surfaceId, surfaceEndpoints] of bySurface) {

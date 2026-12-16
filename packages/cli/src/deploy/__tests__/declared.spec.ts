@@ -1,4 +1,4 @@
-import type { ConstructManifest } from '@geekmidas/manifest';
+import { type ConstructManifest, problemDocsValues } from '@geekmidas/manifest';
 import { describe, expect, it } from 'vitest';
 import type { NormalizedWorkspace } from '../../workspace/types';
 import { provisionDeclared } from '../declared';
@@ -96,6 +96,62 @@ const run = (workspace: NormalizedWorkspace) =>
 	});
 
 describe('provisionDeclared', () => {
+	it('resolves documentation against the stage plan even when only its API deploys', async () => {
+		const stage = 'production';
+		const workspace = workspaceWith({
+			stages: { local: 'dev', deployed: [stage] },
+		});
+		const docsManifest = {
+			Api: {
+				kind: 'rest-api',
+				id: 'Api',
+				path: 'apps/api',
+				endpoints: [],
+			},
+			Web: {
+				kind: 'site',
+				variant: 'static',
+				id: 'Web',
+				app: { path: 'apps/web' },
+				dependencies: [{ kind: 'rest-api', target: 'Api' }],
+				documentsErrors: [{ surface: 'Api', path: '/errors/' }],
+			},
+		} satisfies ConstructManifest;
+
+		const { env } = await provisionDeclared({
+			api,
+			workspace: {
+				...workspace,
+				domains: { production: 'example.test' },
+				apps: {
+					...workspace.apps,
+					web: {
+						type: 'web',
+						framework: 'vite',
+						path: 'apps/web',
+						port: 3001,
+						dependencies: ['api'],
+						resolvedDeployTarget: 'dokploy',
+					},
+				},
+			},
+			projectId: 'project',
+			environmentId: 'environment',
+			stage,
+			appUrls: { api: 'https://api.example.test' },
+			seed: 'stage-seed',
+			manifest: docsManifest,
+		});
+
+		expect(env).toMatchObject(
+			problemDocsValues(
+				'Api',
+				{ site: 'Web', path: '/errors/' },
+				'https://example.test',
+			),
+		);
+	});
+
 	it('gives each surface its own app’s address, not the first one’s', async () => {
 		// Two APIs: each is an app of its own and answers on its own host. Both
 		// used to be handed the first backend's address.

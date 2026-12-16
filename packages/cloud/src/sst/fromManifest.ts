@@ -40,6 +40,10 @@ import {
 	mapsHolderFor,
 	mobileOrigins,
 	PUBLIC_PREFIX,
+	plannedSiteUrlKey,
+	problemDocsReferences,
+	problemDocsSites,
+	problemDocsValues,
 	providedKeyFor,
 	provisionOrder,
 	publicEnvironmentReads,
@@ -1095,6 +1099,42 @@ export function vpcFor(link: readonly Provisioned[]): sst.aws.Vpc | undefined {
 	return undefined;
 }
 
+export class ProblemDocsNeedsDomain extends Error {
+	constructor(readonly site: string) {
+		super(
+			`'${site}' documents problem types. Configure the stage's public domain or give this SST site a concrete domain in fromManifest overrides.`,
+		);
+		this.name = 'ProblemDocsNeedsDomain';
+	}
+}
+
+/** Use the domain SST is given before the site builds. */
+function planProblemDocsSite(
+	site: string,
+	props: Record<string, unknown>,
+	stageEnvironment?: ManifestBackends['stageEnvironment'],
+): { url: string; props: Record<string, unknown> } {
+	const override = props.domain;
+	const host =
+		typeof override === 'string'
+			? override
+			: override && typeof override === 'object' && 'name' in override
+				? override.name
+				: undefined;
+	if (typeof host === 'string' && host && !host.includes('*')) {
+		return { url: `https://${host}`, props };
+	}
+	const key = plannedSiteUrlKey(site);
+	const planned = stageEnvironment?.[key] ?? process.env[key];
+	if (override === undefined && planned) {
+		const url = new URL(planned);
+		if (!url.hostname.includes('*')) {
+			return { url: url.origin, props: { ...props, domain: url.hostname } };
+		}
+	}
+	throw new ProblemDocsNeedsDomain(site);
+}
+
 /**
  * Mount every surface's endpoints — the handlers the build wrote, each linked
  * to exactly what that endpoint depends on.
@@ -1106,17 +1146,18 @@ export function mountRoutes(
 	manifest: ConstructManifest,
 	provisioned: ProvisionedManifest,
 	stageEnvironment?: ManifestBackends['stageEnvironment'],
+	docsUrls: Readonly<Record<string, string>> = {},
 ): void {
+	const references = problemDocsReferences(manifest);
 	for (const [id, declaration] of Object.entries(manifest)) {
 		if (declaration?.kind !== 'rest-api') continue;
 
 		const surface = provisioned[id];
 		if (!(surface instanceof RestApiSurface)) continue;
 
-		const docs = declaration.problemDocs;
-		const docsUrl = docs
-			? resolveEdges([docs], provisioned).link[0]!.provides().url
-			: undefined;
+		const docs = references.get(id);
+		const docsUrl = docs && docsUrls[docs.site];
+		if (docs && !docsUrl) throw new ProblemDocsNeedsDomain(docs.site);
 		for (const endpoint of declaration.endpoints) {
 			const dependencies = new Set(
 				endpoint.dependencies.map(({ target }) => target),
@@ -1141,8 +1182,8 @@ export function mountRoutes(
 				},
 				reads,
 			);
-			if (docs && docsUrl !== undefined) {
-				environment[providedKeyFor(docs.target, docs.kind, 'url')] = docsUrl;
+			if (docs && docsUrl) {
+				Object.assign(environment, problemDocsValues(id, docs, docsUrl));
 			}
 			const { link } = resolveEdges(
 				endpoint.dependencies.filter(({ target }) => !maps.has(target)),
@@ -1364,6 +1405,19 @@ export function fromManifest<
 	assertNoHostLabels(manifest);
 	const provisioned: ProvisionedManifest = {};
 
+	const docsSites = problemDocsSites(manifest);
+	const props = { ...(overrides as Record<string, Record<string, unknown>>) };
+	const docsUrls: Record<string, string> = {};
+	for (const site of docsSites) {
+		const planned = planProblemDocsSite(
+			site,
+			props[site] ?? {},
+			backends.stageEnvironment,
+		);
+		props[site] = planned.props;
+		docsUrls[site] = planned.url;
+	}
+
 	// In provisioning order, so a derived node finds the component its parent
 	// became. `assertDerivations` has already ruled out a missing parent, so the
 	// order is total rather than best-effort.
@@ -1417,7 +1471,7 @@ export function fromManifest<
 		const component = provisionerFor(declaration.kind)(
 			stack,
 			declaration,
-			(overrides as Record<string, Record<string, unknown>>)[id] ?? {},
+			props[id] ?? {},
 			context,
 		);
 
@@ -1444,7 +1498,7 @@ export function fromManifest<
 	subscribeInboxes(manifest, provisioned);
 	provisionProcessors(stack, manifest, provisioned);
 	subscribeConsumers(manifest, provisioned);
-	mountRoutes(manifest, provisioned, context.stageEnvironment);
+	mountRoutes(manifest, provisioned, context.stageEnvironment, docsUrls);
 	mountWebSocketRoutes(manifest, provisioned);
 
 	for (const line of describeRoutes(manifest)) console.log(line);

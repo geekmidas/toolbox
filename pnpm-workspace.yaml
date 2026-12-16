@@ -49,7 +49,7 @@ overrides:
   "external-editor>tmp": "0.2.7"
   "undici@6": "6.29.1"
   "undici@8": "8.12.2"
-  "vitepress>vite": "6.4.4"
+  "vitepress>vite": "6.4.6"
   "ws@6": "6.2.7"
   "ws@7": "7.5.14"
   "ws@8": "8.23.0"

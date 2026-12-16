@@ -59,7 +59,7 @@ export const api = new RestApi('Api', {
 	.auth(auth)
 	.problems({
 		fields: { message: 'message' },
-		validation: { fields: true },
+		validation: { ...apiRefusals.validationFailed, fields: true },
 		authentication: [apiRefusals.signInRequired],
 		authorization: apiRefusals.permissionMissing,
 	});

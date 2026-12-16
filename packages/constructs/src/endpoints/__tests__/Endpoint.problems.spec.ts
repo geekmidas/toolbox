@@ -1,13 +1,12 @@
 import { EnvironmentParser } from '@geekmidas/envkit';
-import { createHttpError } from '@geekmidas/errors';
-import { dependenciesOf, providedKeyFor } from '@geekmidas/manifest';
+import { createHttpError, NotFoundError } from '@geekmidas/errors';
+import { problemDocsValues } from '@geekmidas/manifest';
 import { ServiceDiscovery } from '@geekmidas/services';
 import { createMockContext, createMockV2Event } from '@geekmidas/testkit/aws';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 import { RestApi, SurfaceProblemsDeclaredTwice } from '../../rest-api';
-import { StaticSite } from '../../site';
 import { AmazonApiGatewayV2Endpoint } from '../AmazonApiGatewayV2EndpointAdaptor';
 import { Endpoint } from '../Endpoint';
 import { HonoEndpoint } from '../HonoEndpointAdaptor';
@@ -220,9 +219,6 @@ describe('.problems()', () => {
 });
 
 describe('a problem type served by a site', () => {
-	const site = new StaticSite('Developers', { path: 'apps/developers' });
-	const key = providedKeyFor(site.id, 'site', 'url');
-
 	it.each([
 		[
 			'https://developers.staging.example.test',
@@ -237,38 +233,35 @@ describe('a problem type served by a site', () => {
 			'https://developers.shop.localhost:20700/errors/',
 		],
 	])('uses %s in Hono, Lambda, and the served document', async (url, prefix) => {
-		const envParser = new EnvironmentParser({ [key]: url });
+		const envParser = new EnvironmentParser(
+			problemDocsValues('Api', { site: 'Developers', path: '/errors/' }, url),
+		);
 		const api = new RestApi('Api', {
 			path: 'apps/api',
-			problems: { typeBase: { site, path: '/errors/' } },
+			defaultAuthorizer: 'none',
 			envParser,
-		});
-		const [declaration] = api.declare();
-		expect(dependenciesOf(declaration!)).toContainEqual({
-			target: site.id,
-			kind: 'site',
-		});
-		const endpoint = createUser(api);
+		}).problems({});
+		const endpoint = api
+			.get('/order')
+			.error(404, 'order_missing', { message: 'Order not found' })
+			.handle(async () => {
+				throw new NotFoundError({ code: 'order_missing' });
+			});
 		const app = new Hono();
 		HonoEndpoint.addRoutes([endpoint], new ServiceDiscovery(envParser), app);
 
-		const input = post({ name: 'Ada', email: 'ada@example.com' });
-		const response = await app.request('/users', input);
+		const response = await app.request('/order');
 		const lambda = await new AmazonApiGatewayV2Endpoint(endpoint).handler(
-			createMockV2Event({
-				routeKey: 'POST /users',
-				rawPath: '/users',
-				headers: input.headers,
-				body: input.body,
-			}),
+			createMockV2Event({ routeKey: 'GET /order', rawPath: '/order' }),
 			createMockContext(),
 		);
-		expect(await response.json()).toMatchObject({
-			type: prefix + 'EMAIL_TAKEN',
-		});
-		expect(JSON.parse(lambda.body!)).toMatchObject({
-			type: prefix + 'EMAIL_TAKEN',
-		});
+		const refusal = {
+			type: `${prefix}order_missing`,
+			code: 'order_missing',
+			detail: 'Order not found',
+		};
+		expect(await response.json()).toMatchObject(refusal);
+		expect(JSON.parse(lambda.body!)).toMatchObject(refusal);
 
 		const document = await app.request('/docs');
 		expect(await document.json()).toMatchObject({

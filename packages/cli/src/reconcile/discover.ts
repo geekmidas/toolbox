@@ -43,6 +43,8 @@ import {
 	mergeEnvironmentReads,
 	type ProcessorDeclaration,
 	PUBLIC_PREFIX,
+	problemDocsReferences,
+	problemTypeBaseKey,
 	providedKeyFor,
 	type Reader,
 	UngivenEnvironmentVariable,
@@ -495,6 +497,7 @@ function recordEnvironmentAnswers(
 ): void {
 	const answer = (provider: string, reader: Reader) =>
 		providers.get(provider)?.(reader);
+	const problemDocs = problemDocsReferences(manifest);
 
 	for (const [id, declaration] of Object.entries(manifest)) {
 		if (
@@ -513,6 +516,12 @@ function recordEnvironmentAnswers(
 			}
 		};
 		ask(id, 'self');
+		const documentation = problemDocs.get(id);
+		if (documentation) {
+			ask(documentation.site, 'caller');
+			const name = problemTypeBaseKey(id);
+			server[name] = { name, required: true, public: false, source: 'derived' };
+		}
 		for (const edge of dependenciesOf(declaration)) {
 			if (!isPublicDeclaration(declaration) || edge.server) {
 				ask(edge.target, 'caller');

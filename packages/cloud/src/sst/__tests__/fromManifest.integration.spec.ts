@@ -2,6 +2,8 @@ import {
 	type ConstructManifest,
 	mapsEnvironment,
 	PUBLIC_PREFIX,
+	plannedSiteUrlKey,
+	problemTypeBaseKey,
 	providedKeyFor,
 	schemeBase,
 } from '@geekmidas/manifest';
@@ -9,7 +11,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseNeedsVpc } from '../aws/Database';
 import { EmailNeedsSender } from '../aws/Email';
 import { CacheIsAmbiguous, ProvidesMismatch } from '../errors';
-import { describeRoutes, fromManifest } from '../fromManifest';
+import {
+	describeRoutes,
+	fromManifest,
+	ProblemDocsNeedsDomain,
+} from '../fromManifest';
 
 /**
  * A whole manifest through the adapter: every kind provisioned in order,
@@ -168,6 +174,58 @@ describe('fromManifest', () => {
 		expect(Object.keys(provisioned).sort()).toEqual(
 			Object.keys(manifest()).sort(),
 		);
+	});
+
+	it.each([
+		undefined,
+		{ name: 'explicit.example.test' },
+	])('mounts problem links with a planned site domain (override %j)', (domain) => {
+		const constructs = manifest();
+		const docs = constructs.Web!;
+		if (docs.kind !== 'site') throw new TypeError('Web must be a site');
+		constructs.Web = {
+			...docs,
+			documentsErrors: [{ surface: 'Api', path: '/errors/' }],
+		};
+		const host = domain?.name ?? 'staging.example.test';
+		vi.stubEnv(plannedSiteUrlKey('Web'), 'https://staging.example.test');
+		try {
+			const provisioned = fromManifest(
+				stack,
+				constructs,
+				{ ...overrides, ...(domain ? { Web: { domain } } : {}) },
+				{ cache: 'db', email: 'smtp' },
+			);
+
+			expect(argsOf(provisioned.Web).domain).toEqual(domain ?? host);
+			const [route] = (
+				provisioned.Api as unknown as {
+					routes: { handler: { environment: Record<string, string> } }[];
+				}
+			).routes;
+			expect(route?.handler.environment).toMatchObject({
+				[providedKeyFor('Web', 'site', 'url')]: `https://${host}`,
+				[problemTypeBaseKey('Api')]: `https://${host}/errors/`,
+			});
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it('requires an SST docs site to have a public hostname at synth', () => {
+		const constructs = manifest();
+		const docs = constructs.Web!;
+		if (docs.kind !== 'site') throw new TypeError('Web must be a site');
+		constructs.Web = {
+			...docs,
+			documentsErrors: [{ surface: 'Api', path: '/errors/' }],
+		};
+		const deploy = () =>
+			fromManifest(stack, constructs, overrides, {
+				cache: 'db',
+				email: 'smtp',
+			});
+		expect(deploy).toThrow(ProblemDocsNeedsDomain);
 	});
 
 	it('maps each declaration’s options onto its component', () => {
