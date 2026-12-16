@@ -341,6 +341,23 @@ Brief description of the changes
 - Keep the PR up to date with main branch
 - Be patient - reviews take time
 
+### Generated Docker images and releases
+
+Pull requests that change image generation build kitchen-sink's images with
+Buildx and the GitHub Actions cache. A build failure fails the required
+`Validate` check. Trivy reports findings and scanner errors in the image job's
+logs. Pull requests outside the image build paths skip this job.
+
+Each night, the same images are rebuilt with refreshed base images and package
+upgrades. A high or critical advisory fails the run and is tracked in one issue
+per image and advisory. Subsequent scans close the issue when the finding
+clears and reopen it if the finding returns. Trivy's reports are uploaded as
+artifacts. [Nightly image scan workflow](.github/workflows/nightly-images.yml)
+
+The main release job versions and publishes packages independently of image
+builds and scans. New releases queue behind the running one. Superseded pull
+request runs are cancelled. [CI workflow](.github/workflows/ci.yml)
+
 ## 🐛 Reporting Issues
 
 ### Before Creating an Issue
