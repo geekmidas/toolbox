@@ -33,11 +33,21 @@ export async function withProblemResponses(
 			fields: _fields,
 			...properties
 		} = base.properties ?? {};
-		const body = toTs({
-			type: 'object',
-			properties: { ...properties, ...narrowed.properties },
-			required: [...(base.required ?? []), ...(narrowed.required ?? [])],
-		});
+		const messageKey =
+			options?.fields?.message === 'message' ? 'message' : 'detail';
+		const body = (narrowed.oneOf ?? [narrowed])
+			.map((variant) => {
+				if ('$ref' in variant) return toTs(variant);
+				// The code is stable across changes to the words the caller sees.
+				const { [messageKey]: _message, ...declared } =
+					variant.properties ?? {};
+				return toTs({
+					type: 'object',
+					properties: { ...properties, ...declared },
+					required: [...(base.required ?? []), ...(variant.required ?? [])],
+				});
+			})
+			.join(' | ');
 		entries.push(
 			`        ${status}: {\n          content: {\n            '${PROBLEM_CONTENT_TYPE}': ${body};\n          };\n        };`,
 		);

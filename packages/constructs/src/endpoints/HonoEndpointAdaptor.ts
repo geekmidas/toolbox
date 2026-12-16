@@ -355,6 +355,7 @@ export class HonoEndpoint<
 
 		// Read per request: `isDev` is a static a test may flip.
 		const problemOptions = {
+			endpoint,
 			problems: endpoint.surface?.problems,
 			envParser: serviceDiscovery.envParser,
 			get isDev() {

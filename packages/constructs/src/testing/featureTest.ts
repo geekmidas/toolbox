@@ -68,6 +68,10 @@ import { KyselyDatabase } from '../database/kysely';
 import { Email } from '../email';
 import { Endpoint } from '../endpoints/Endpoint';
 import { HonoEndpoint } from '../endpoints/HonoEndpointAdaptor';
+import {
+	isUndeclaredEndpointError,
+	type UndeclaredEndpointError,
+} from '../endpoints/problems';
 import type { Fake } from '../fake';
 import { MAPS_HOSTS } from '../maps/client';
 import { FAKE_MAPS_KEY, mapsFake } from '../maps/fake';
@@ -416,6 +420,8 @@ interface ContextState {
 	discovery: ServiceDiscovery<any>;
 	/** One app per surface, with this test's services. */
 	surfaces: Map<string, Promise<Hono>>;
+	/** A refusal diagnostic the HTTP transport turns into a failed response. */
+	refusalError?: UndeclaredEndpointError;
 	/** One auth server per construct, on this test's transaction. */
 	auth: Map<BetterAuth, Promise<Hono>>;
 	/** The addresses this test read mail for, cleared after it. */
@@ -715,6 +721,9 @@ export function featureTest<
 						restore();
 					}
 				});
+				if (state.refusalError) throw state.refusalError;
+			} catch (error) {
+				throw state.refusalError ?? error;
 			} finally {
 				contexts.delete(id);
 				if (addedHandlers) network.resetHandlers();
@@ -1353,6 +1362,12 @@ function surfaceHandlers(project: LoadedApp, manifest: TestManifest) {
 				if (!app) {
 					app = Promise.resolve().then(async () => {
 						const hono = new Hono();
+						hono.use('*', async (c, next) => {
+							await next();
+							if (isUndeclaredEndpointError(c.error)) {
+								state.refusalError ??= c.error;
+							}
+						});
 						const discovery = new ServiceDiscovery(
 							testProcessParser(manifest, surface),
 						);

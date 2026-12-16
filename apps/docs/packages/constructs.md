@@ -3475,59 +3475,68 @@ required only for a scheme some endpoint accepts on its own.
 
 ### Errors
 
-An endpoint declares the refusals it can answer with `.error(status, code, {
-description?, details? })`, one call per code. A branch can declare one for
-every endpoint built from it:
+Use `.error(status, code, { message, details })` to declare a refusal’s
+message and details. A branch’s declaration applies to every endpoint built
+from it. An endpoint can override the declaration for the same status and
+code.
 
 ```typescript
-import { createHttpError } from '@geekmidas/errors';
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { ConflictError } from '@geekmidas/errors';
+import { z } from 'zod';
 
-export const api = new RestApi('Api', {
+const api = new RestApi('Api', {
   path: 'apps/api',
   defaultAuthorizer: 'none',
-  errors: 'problem', // RFC 9457 problem details
+}).problems({
+  typeBase: 'https://docs.example.com/errors/',
+  fields: { message: 'message' },
 });
 
-const router = api.session(readSession).error(401, 'SIGNED_OUT');
-
-export const createUser = router
-  .post('/users')
-  .body(z.object({ email: z.email() }))
-  .error(409, 'EMAIL_TAKEN', {
-    description: 'The email is already registered.',
-    details: z.object({ email: z.email() }),
+export const createCharge = api
+  .error(409, 'period_closed', {
+    message: 'That period is closed.',
+    details: z.object({ periodId: z.uuid() }),
   })
+  .post('/charges')
+  .body(z.object({ periodId: z.uuid() }))
   .handle(async ({ body }) => {
-    throw createHttpError(409, 'That email is registered', {
-      code: 'EMAIL_TAKEN',
-      details: { email: body.email },
+    throw new ConflictError({
+      code: 'period_closed',
+      details: { periodId: body.periodId },
     });
   });
 ```
 
-With `errors: 'problem'`, every failure is answered as
-`application/problem+json`:
+The response is HTTP 409 with `Content-Type: application/problem+json`.
 
 ```json
 {
-  "type": "about:blank",
-  "title": "Conflict",
+  "type": "https://docs.example.com/errors/period_closed",
   "status": 409,
-  "detail": "That email is registered",
-  "code": "EMAIL_TAKEN",
-  "details": { "email": "ada@example.com" }
+  "code": "period_closed",
+  "message": "That period is closed.",
+  "details": { "periodId": "0194a9d7-b66f-79ac-b132-4d32e2ea0f8e" }
 }
 ```
 
-A request that its body, query or params schema rejects is a 422 with the code
-`VALIDATION_FAILED`, and its issues are the `details`. A 5xx keeps its
-`details` out of the response unless it runs under `gkm dev`.
+OpenAPI documents each status under `responses`. For each code at that status,
+the problem schema records its message and its details schema together.
+Generated TypeScript clients narrow the details type using the code. A client
+handling `period_closed` in the example sees
+`details?: { periodId: string }`.
 
-The document lists each declared status under `responses`. Its schema is
-`allOf` the shared `#/components/schemas/Problem`, with `code` narrowed to the
-codes declared for that status. The typed client that `gkm` generates carries
-the same bodies. A surface with neither option lists the declared statuses in
-OpenAPI and sends its default error body.
+An undeclared code or a code declared for another status raises
+`UndeclaredEndpointError` in development and tests. In production, declare a
+safe response for the status with `{ message, fallback: true }`. Without that
+declaration, the client gets the status’s standard reason phrase. Either
+response omits the unrecognized details. The message-first error constructors
+still work. On a problem-configured surface, development warns that they can
+migrate to a declared code.
+
+A request that its body, query or params schema rejects is a 422 with the code
+`VALIDATION_FAILED` by default, and its issues are the `details`. A 5xx keeps
+its `details` out of the response unless it runs under `gkm dev`.
 
 Use `.problems()` to set one format for the surface. Its routers, endpoints
 and OpenAPI document all use that format.

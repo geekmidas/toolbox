@@ -105,6 +105,52 @@ const endpoint = api
   });
 ```
 
+### Refusals declared by code
+
+On a REST API with problem details, declare the message once on the endpoint
+or its router. A named error such as `ConflictError` supplies the status
+automatically.
+
+```typescript
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { ConflictError } from '@geekmidas/errors';
+import { z } from 'zod';
+
+const api = new RestApi('Billing', {
+  path: 'apps/api',
+  defaultAuthorizer: 'none',
+}).problems({ fields: { message: 'message' } });
+
+export const createCharge = api.post('/charges')
+  .body(z.object({ periodId: z.uuid() }))
+  .error(409, 'period_closed', {
+    message: 'That period is closed.',
+    details: z.object({ periodId: z.uuid() }),
+  })
+  .handle(async ({ body }) => {
+    throw new ConflictError({ code: 'period_closed', details: { periodId: body.periodId } });
+  });
+```
+
+```json
+{
+  "type": "about:blank",
+  "status": 409,
+  "code": "period_closed",
+  "message": "That period is closed.",
+  "details": { "periodId": "0194a9d7-b66f-79ac-b132-4d32e2ea0f8e" }
+}
+```
+
+OpenAPI records the message with the schema for that code. A generated
+client can check `problem.code === 'period_closed'` and read
+`problem.details?.periodId` as `string | undefined`, even if other codes share
+the same status.
+
+To migrate an existing `new ConflictError('That period is closed.', details)`,
+move the message and details schema to `.error()`, then pass the code and
+details object to the constructor. Message-first constructors continue to work.
+
 ## Available Error Types
 
 | Status | Method | Description |
