@@ -253,7 +253,13 @@ jobs:
   release:
     name: Release
     needs: validate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # `!cancelled()` and the result: on a push the jobs Validate waits on
+    # (unit, image-changes, generated-images) are skipped, and GitHub skips a
+    # job whose chain of needs has a skipped job unless its own `if` checks
+    # status. Without it, nothing was released after #660.
+    if: >-
+      ${{ !cancelled() && needs.validate.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     concurrency:
       group: toolbox-main-release
