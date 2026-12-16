@@ -1,5 +1,29 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.221
+
+### Patch Changes
+
+- [#661](https://github.com/geekmidas/toolbox/pull/661) [`11ba9b9`](https://github.com/geekmidas/toolbox/commit/11ba9b94212c9a69ffea742277a8b64dcffabcac) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare a refusal's message with its code and throw named HTTP errors with the code and details. The response and OpenAPI use the declared message, and generated clients narrow details by code. Development and tests diagnose undeclared codes, and production uses the configured fallback for the status.
+
+- [#663](https://github.com/geekmidas/toolbox/pull/663) [`c8ce334`](https://github.com/geekmidas/toolbox/commit/c8ce334a3653d232bb3c8632fddcf87bf52385b4) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare API error documentation on a site with `.documentsErrorsOf(api, { path })`. Error responses and OpenAPI use the site’s planned URL for the current stage without adding an app dependency. Migrate the alpha object form of `typeBase` to the site's declaration; string prefixes for external documentation still work.
+
+- [#660](https://github.com/geekmidas/toolbox/pull/660) [`bdca201`](https://github.com/geekmidas/toolbox/commit/bdca20160e6e4f54193bb41bbce0613937704d7d) Thanks [@geekmidas](https://github.com/geekmidas)! - Allow the nightly generated-image workflow to retain JSON reports from the shared Trivy scan, including reports with vulnerability findings.
+
+- Updated dependencies [[`11ba9b9`](https://github.com/geekmidas/toolbox/commit/11ba9b94212c9a69ffea742277a8b64dcffabcac), [`c8ce334`](https://github.com/geekmidas/toolbox/commit/c8ce334a3653d232bb3c8632fddcf87bf52385b4), [`48d02f8`](https://github.com/geekmidas/toolbox/commit/48d02f863dd79787396bbf6fed20700866e6be88), [`6cc1da1`](https://github.com/geekmidas/toolbox/commit/6cc1da1c0960ac9d4da9b2c7da1449986497c949)]:
+  - @geekmidas/errors@10.0.0-alpha.221
+  - @geekmidas/constructs@10.0.0-alpha.221
+  - @geekmidas/manifest@10.0.0-alpha.221
+  - @geekmidas/edge@10.0.0-alpha.221
+  - @geekmidas/cache@10.0.0-alpha.221
+  - @geekmidas/db@10.0.0-alpha.221
+  - @geekmidas/envkit@10.0.0-alpha.221
+  - @geekmidas/logger@10.0.0-alpha.221
+  - @geekmidas/schema@10.0.0-alpha.221
+  - @geekmidas/services@10.0.0-alpha.221
+  - @geekmidas/storage@10.0.0-alpha.221
+  - @geekmidas/telescope@10.0.0-alpha.221
+
 ## 10.0.0-alpha.220
 
 ### Patch Changes

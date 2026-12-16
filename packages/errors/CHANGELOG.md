@@ -1,5 +1,13 @@
 # @geekmidas/errors
 
+## 10.0.0-alpha.221
+
+### Patch Changes
+
+- [#661](https://github.com/geekmidas/toolbox/pull/661) [`11ba9b9`](https://github.com/geekmidas/toolbox/commit/11ba9b94212c9a69ffea742277a8b64dcffabcac) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare a refusal's message with its code and throw named HTTP errors with the code and details. The response and OpenAPI use the declared message, and generated clients narrow details by code. Development and tests diagnose undeclared codes, and production uses the configured fallback for the status.
+
+- [#662](https://github.com/geekmidas/toolbox/pull/662) [`6cc1da1`](https://github.com/geekmidas/toolbox/commit/6cc1da1c0960ac9d4da9b2c7da1449986497c949) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare authentication and authorization refusals on REST surfaces. Require sessions, check typed permissions, roles or scopes, and keep resource assignments scoped to the requested resource. Generated OpenAPI documents the applicable refusals and named access requirements.
+
 ## 10.0.0-alpha.220
 
 ## 10.0.0-alpha.219

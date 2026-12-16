@@ -1,5 +1,15 @@
 # @geekmidas/rate-limit
 
+## 10.0.0-alpha.221
+
+### Patch Changes
+
+- Updated dependencies [[`11ba9b9`](https://github.com/geekmidas/toolbox/commit/11ba9b94212c9a69ffea742277a8b64dcffabcac), [`6cc1da1`](https://github.com/geekmidas/toolbox/commit/6cc1da1c0960ac9d4da9b2c7da1449986497c949)]:
+  - @geekmidas/errors@10.0.0-alpha.221
+  - @geekmidas/cache@10.0.0-alpha.221
+  - @geekmidas/logger@10.0.0-alpha.221
+  - @geekmidas/services@10.0.0-alpha.221
+
 ## 10.0.0-alpha.220
 
 ### Patch Changes

@@ -1,5 +1,35 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.221
+
+### Patch Changes
+
+- [#661](https://github.com/geekmidas/toolbox/pull/661) [`11ba9b9`](https://github.com/geekmidas/toolbox/commit/11ba9b94212c9a69ffea742277a8b64dcffabcac) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare a refusal's message with its code and throw named HTTP errors with the code and details. The response and OpenAPI use the declared message, and generated clients narrow details by code. Development and tests diagnose undeclared codes, and production uses the configured fallback for the status.
+
+- [#663](https://github.com/geekmidas/toolbox/pull/663) [`c8ce334`](https://github.com/geekmidas/toolbox/commit/c8ce334a3653d232bb3c8632fddcf87bf52385b4) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare API error documentation on a site with `.documentsErrorsOf(api, { path })`. Error responses and OpenAPI use the site’s planned URL for the current stage without adding an app dependency. Migrate the alpha object form of `typeBase` to the site's declaration; string prefixes for external documentation still work.
+
+- [#659](https://github.com/geekmidas/toolbox/pull/659) [`48d02f8`](https://github.com/geekmidas/toolbox/commit/48d02f863dd79787396bbf6fed20700866e6be88) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare a REST API's problem-details format with `.problems()`. Every router and the generated OpenAPI document share the format. The constructor option is deprecated and continues to work.
+
+- [#662](https://github.com/geekmidas/toolbox/pull/662) [`6cc1da1`](https://github.com/geekmidas/toolbox/commit/6cc1da1c0960ac9d4da9b2c7da1449986497c949) Thanks [@geekmidas](https://github.com/geekmidas)! - Declare authentication and authorization refusals on REST surfaces. Require sessions, check typed permissions, roles or scopes, and keep resource assignments scoped to the requested resource. Generated OpenAPI documents the applicable refusals and named access requirements.
+
+- Updated dependencies [[`11ba9b9`](https://github.com/geekmidas/toolbox/commit/11ba9b94212c9a69ffea742277a8b64dcffabcac), [`c8ce334`](https://github.com/geekmidas/toolbox/commit/c8ce334a3653d232bb3c8632fddcf87bf52385b4), [`6cc1da1`](https://github.com/geekmidas/toolbox/commit/6cc1da1c0960ac9d4da9b2c7da1449986497c949)]:
+  - @geekmidas/errors@10.0.0-alpha.221
+  - @geekmidas/manifest@10.0.0-alpha.221
+  - @geekmidas/audit@10.0.0-alpha.221
+  - @geekmidas/auth@10.0.0-alpha.221
+  - @geekmidas/cache@10.0.0-alpha.221
+  - @geekmidas/db@10.0.0-alpha.221
+  - @geekmidas/emailkit@10.0.0-alpha.221
+  - @geekmidas/envkit@10.0.0-alpha.221
+  - @geekmidas/events@10.0.0-alpha.221
+  - @geekmidas/logger@10.0.0-alpha.221
+  - @geekmidas/rate-limit@10.0.0-alpha.221
+  - @geekmidas/schema@10.0.0-alpha.221
+  - @geekmidas/services@10.0.0-alpha.221
+  - @geekmidas/storage@10.0.0-alpha.221
+  - @geekmidas/telescope@10.0.0-alpha.221
+  - @geekmidas/testkit@10.0.0-alpha.221
+
 ## 10.0.0-alpha.220
 
 ### Patch Changes

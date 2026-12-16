@@ -1,5 +1,12 @@
 # @geekmidas/events
 
+## 10.0.0-alpha.221
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/schema@10.0.0-alpha.221
+
 ## 10.0.0-alpha.220
 
 ### Patch Changes
