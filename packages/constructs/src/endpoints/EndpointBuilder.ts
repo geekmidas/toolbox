@@ -36,9 +36,16 @@ import {
 	normalizeAuthorizerRequirement,
 	resolveAuthorizer,
 } from './Authorizer';
+import {
+	type AccessPolicy,
+	type NamedAuthorization,
+	type NamedAuthorizationArgs,
+	namedAuthorization,
+} from './access';
 import type { ActorExtractor, MappedAudit } from './audit';
 import { CallbackDeclaredTwice, type EndpointCallback } from './callbacks';
 import type {
+	AuthorizeContext,
 	AuthorizeFn,
 	EndpointContext,
 	EndpointHandler,
@@ -96,6 +103,8 @@ export class NotAnExtension extends Error {
 	}
 }
 
+const allowRequest = () => true;
+
 export class EndpointBuilder<
 	TRoute extends string,
 	TMethod extends HttpMethod,
@@ -113,6 +122,7 @@ export class EndpointBuilder<
 	>,
 	TDatabase = undefined,
 	TDatabaseServiceName extends string = string,
+	TAccess extends string = never,
 > extends BaseFunctionBuilder<
 	TInput,
 	OutSchema,
@@ -136,7 +146,10 @@ export class EndpointBuilder<
 	/** Set by a factory's `.session()`; absent, the endpoint reads none. */
 	_getSession?: SessionFn<TServices, TLogger, TSession, TDatabase>;
 	_authorize: AuthorizeFn<TServices, TLogger, TSession, TInput, TDatabase> =
-		() => true;
+		allowRequest;
+	_sessionRequired = false;
+	_accessPolicy?: AccessPolicy;
+	_namedAuthorization?: NamedAuthorization;
 	_rateLimit?: RateLimitConfig;
 	_availableAuthorizers: Authorizer[] = [];
 	_authorizerName?: TAuthorizers[number];
@@ -227,7 +240,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return this.withEvent(topic, event as never) as unknown as EndpointBuilder<
 			TRoute,
@@ -242,7 +256,8 @@ export class EndpointBuilder<
 			TAuditStorageServiceName,
 			TAuditAction,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>;
 	}
 
@@ -327,18 +342,21 @@ export class EndpointBuilder<
 	}
 
 	/**
-	 * A refusal this endpoint can answer — repeatable, one call per code. The
-	 * document lists each status under `responses`, as
-	 * `application/problem+json` with the status's codes as an enum. The
-	 * handler answers it by throwing an `HttpError` with that status and code.
+	 * Declare the wire message and details for one refusal code. Problem
+	 * responses, OpenAPI, and generated clients use the same declaration.
 	 *
 	 * @example
 	 * ```ts
 	 * router.post('/users')
-	 *   .error(409, 'EMAIL_TAKEN', { description: 'The email is registered.' })
-	 *   .handle(async () => {
-	 *     throw createHttpError(409, 'Email taken', { code: 'EMAIL_TAKEN' });
+	 *   .error(409, 'email_taken', {
+	 *     message: 'That email is registered.',
+	 *     details: z.object({ email: z.email() }),
+	 *   })
+	 *   .handle(async ({ body }) => {
+	 *     throw new ConflictError({ code: 'email_taken', details: { email: body.email } });
 	 *   });
+	 * // { status: 409, code: 'email_taken', message: 'That email is registered.',
+	 * //   details: { email: 'ada@example.com' } }
 	 * ```
 	 */
 	error(
@@ -442,7 +460,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return cloneWith(this, {
 			_responses: [
@@ -467,7 +486,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		this.schemas.body = schema as unknown as T;
 		// @ts-expect-error
@@ -489,7 +509,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		this.schemas.query = schema as unknown as T;
 		// @ts-expect-error
@@ -511,7 +532,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return this.search(schema);
 	}
@@ -531,7 +553,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		this.schemas.params = schema as unknown as T;
 		// @ts-expect-error
@@ -569,7 +592,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		(this.schemas as EndpointSchemas).headers = requestHeadersSchema(headers);
 		// @ts-expect-error
@@ -595,10 +619,49 @@ export class EndpointBuilder<
 		});
 	}
 
+	/**
+	 * Require all named grants, any alternative from `anyOf()`, or an
+	 * application-specific function. A failed check uses the surface's 403.
+	 *
+	 * @example
+	 * ```ts
+	 * router.get('/tenants/:id')
+	 *   .params(z.object({ id: z.string() }))
+	 *   .authorize('tenants.view', { on: ({ params }) => ({ type: 'tenant', id: params.id }) });
+	 * // A missing assignment yields HTTP 403 with
+	 * // details: { missing: ['tenants.view'], on: { type: 'tenant', id: '123' } }.
+	 * ```
+	 *
+	 * @example
+	 * ```ts
+	 * router.get('/reports').authorize(anyOf('reports.read', 'support'));
+	 * router.get('/settings').authorize(({ session }) => session.canEdit);
+	 * ```
+	 */
 	authorize(
-		fn: AuthorizeFn<TServices, TLogger, TSession, TInput, TDatabase>,
+		...check:
+			| [AuthorizeFn<TServices, TLogger, TSession, TInput, TDatabase>]
+			| NamedAuthorizationArgs<
+					TAccess,
+					AuthorizeContext<TServices, TLogger, TSession, TInput, TDatabase>
+			  >
 	): this {
-		return cloneWith(this, { _authorize: fn });
+		if (typeof check[0] === 'function') {
+			return cloneWith(this, {
+				_authorize: check[0],
+				_namedAuthorization: undefined,
+			});
+		}
+		return cloneWith(this, {
+			_authorize: allowRequest,
+			_namedAuthorization: namedAuthorization(
+				this._accessPolicy,
+				check as NamedAuthorizationArgs<
+					TAccess,
+					AuthorizeContext<TServices, TLogger, TSession, TInput, TDatabase>
+				>,
+			),
+		});
 	}
 
 	rateLimit(config: RateLimitConfig): this {
@@ -626,7 +689,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		// Special case: 'none' explicitly marks endpoint as having no authorizer
 		if (name === 'none') {
@@ -673,7 +737,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		const security = alternatives.map(normalizeAuthorizerRequirement);
 		const [first] = security;
@@ -716,7 +781,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		// Both halves of the edge, from one call and one clone: the services the
 		// handler runs with, and the ids the manifest records. Recording them
@@ -746,7 +812,8 @@ export class EndpointBuilder<
 			TAuditStorageServiceName,
 			TAuditAction,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>;
 	}
 
@@ -802,7 +869,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		checkUploadOptions(options);
 		const [service] = servicesOf([bucket]) as unknown as Service[];
@@ -834,7 +902,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return cloneWith(this, {
 			_services: uniqBy(
@@ -854,7 +923,8 @@ export class EndpointBuilder<
 			TAuditStorageServiceName,
 			TAuditAction,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>;
 	}
 
@@ -873,7 +943,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return cloneWith(this, {
 			_logger: logger as unknown as TLogger,
@@ -890,7 +961,8 @@ export class EndpointBuilder<
 			TAuditStorageServiceName,
 			TAuditAction,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>;
 	}
 
@@ -909,7 +981,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return cloneWith(this, {
 			outputSchema: schema as unknown as OutSchema,
@@ -926,7 +999,8 @@ export class EndpointBuilder<
 			TAuditStorageServiceName,
 			TAuditAction,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>;
 	}
 
@@ -950,7 +1024,8 @@ export class EndpointBuilder<
 		TName,
 		ExtractStorageAuditAction<T>,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return cloneWith(this, {
 			_auditorStorage: storage as unknown as Service<
@@ -970,7 +1045,8 @@ export class EndpointBuilder<
 			TName,
 			ExtractStorageAuditAction<T>,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>;
 	}
 
@@ -993,7 +1069,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		return cloneWith(this, { _actorExtractor: extractor });
 	}
@@ -1049,7 +1126,8 @@ export class EndpointBuilder<
 		TAuditStorageServiceName,
 		TAuditAction,
 		T,
-		TName
+		TName,
+		TAccess
 	> {
 		const service = serviceOf(source);
 
@@ -1071,7 +1149,8 @@ export class EndpointBuilder<
 			TAuditStorageServiceName,
 			TAuditAction,
 			T,
-			TName
+			TName,
+			TAccess
 		>;
 	}
 
@@ -1189,9 +1268,12 @@ export class EndpointBuilder<
 			logger: this._logger,
 			timeout: this._timeout,
 			memorySize: this._memorySize,
-			authorize: this._authorize,
+			authorize: this._authorize === allowRequest ? undefined : this._authorize,
 			status: this._status,
 			getSession: this._getSession,
+			sessionRequired: this._sessionRequired,
+			accessPolicy: this._accessPolicy,
+			namedAuthorization: this._namedAuthorization,
 			rateLimit: this._rateLimit,
 			events: this._events,
 			authorizer,
@@ -1252,6 +1334,7 @@ export class UploadEndpointBuilder<
 	>,
 	TDatabase = undefined,
 	TDatabaseServiceName extends string = string,
+	TAccess extends string = never,
 > extends EndpointBuilder<
 	TRoute,
 	TMethod,
@@ -1265,7 +1348,8 @@ export class UploadEndpointBuilder<
 	TAuditStorageServiceName,
 	TAuditAction,
 	TDatabase,
-	TDatabaseServiceName
+	TDatabaseServiceName,
+	TAccess
 > {
 	/** The bucket's service, and what an upload to it allows. */
 	_upload!: {

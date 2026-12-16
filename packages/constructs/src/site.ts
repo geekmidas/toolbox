@@ -408,8 +408,7 @@ export class StaticSite<
 	 * export const api = new RestApi('Api', {
 	 *   path: 'apps/api',
 	 *   defaultAuthorizer: 'none',
-	 *   errors: 'problem',
-	 * });
+	 * }).problems({});
 	 *
 	 * // constructs/developers.ts (which imports api)
 	 * export const developers = new StaticSite('Developers', {

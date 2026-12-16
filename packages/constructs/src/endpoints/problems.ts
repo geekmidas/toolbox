@@ -25,6 +25,11 @@ import {
 import type { ComponentCollector } from '@geekmidas/schema/openapi';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { OpenAPIV3_1 } from 'openapi-types';
+import {
+	type AccessEndpoint,
+	type AccessRefusal,
+	accessRefusals,
+} from './access';
 import type { EndpointSurface } from './Endpoint';
 import { RequestHeadersInvalid } from './headers';
 
@@ -47,14 +52,68 @@ export type ErrorFormat = 'problem';
 
 /** How an API that opts into problem details writes its refusals. */
 export interface ProblemOptions {
-	/** A literal URI prefix for documentation hosted outside this workspace. */
+	/**
+	 * URI prefix for documentation hosted outside the workspace. Include the
+	 * trailing slash. Workspace sites use `.documentsErrorsOf()`.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ typeBase: 'https://docs.example.com/errors/' });
+	 * // A refusal with code "email_taken" carries:
+	 * // { type: 'https://docs.example.com/errors/email_taken', code: 'email_taken' }
+	 * ```
+	 */
 	typeBase?: string;
-	/** Use a message and code in place of the RFC 9457 title and detail. */
+	/**
+	 * Use a message and code in place of the RFC 9457 title and detail.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ fields: { message: 'message' } });
+	 * // { type: 'about:blank', status: 409, code: 'email_taken',
+	 * //   message: 'That email is registered.' }
+	 * ```
+	 */
 	fields?: { message: 'message' };
+	/**
+	 * The 401 refusals a session callback may throw. A required session that
+	 * returns no identity uses the first refusal.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ authentication: [{ code: 'signed_out', message: 'Sign in.' }] });
+	 * // A request with no required session gets 401 with code "signed_out".
+	 * ```
+	 */
+	authentication?: readonly AccessRefusal[];
+	/**
+	 * The 403 refusal for a missing grant or a custom rule that declines.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ authorization: { code: 'grant_missing', message: 'Request access.' } });
+	 * // A missing grant yields 403 with code "grant_missing" and details.missing.
+	 * ```
+	 */
+	authorization?: AccessRefusal;
+
+	/**
+	 * Status, code and issue format for input validation failures.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ validation: { status: 400, code: 'invalid_input', fields: true } });
+	 * // { type: 'about:blank', title: 'Bad Request', status: 400,
+	 * //   code: 'invalid_input', detail: 'Validation failed',
+	 * //   fields: [{ path: ['email'], message: 'Invalid email address' }] }
+	 * ```
+	 */
 	validation?: {
+		/** HTTP status for invalid input. Defaults to 422. */
 		status?: ErrorStatus;
+		/** Problem code for invalid input. Defaults to `VALIDATION_FAILED`. */
 		code?: string;
-		/** Write schema issues as a flat list of field paths and messages. */
+		/** Write validation issues in `fields` as field paths and messages. */
 		fields?: boolean;
 	};
 }
@@ -119,8 +178,12 @@ export type ErrorStatus =
 export interface EndpointErrorOptions {
 	/** What the refusal means, for the document's response description. */
 	description?: string;
+	/** The message sent for this code and written into the OpenAPI document. */
+	message?: string;
 	/** The shape of the problem's `details`. */
 	details?: StandardSchemaV1;
+	/** Use this refusal in production when a thrown code is invalid for its status. */
+	fallback?: true;
 }
 
 /** One refusal an endpoint can answer. */
@@ -194,6 +257,9 @@ export function withSurfaceError(
 ): EndpointSurface {
 	return {
 		...surface,
+		get problems() {
+			return surface.problems;
+		},
 		refusals: mergeEndpointErrors(surface.refusals, [error]),
 	};
 }
@@ -216,8 +282,117 @@ interface MessageProblem extends Pick<Problem, 'type' | 'status' | 'details'> {
 	fields?: ProblemField[];
 }
 
+interface EndpointRefusals extends AccessEndpoint {
+	surface?: EndpointSurface;
+	errors?: readonly EndpointError[];
+	input?: unknown;
+}
+
+interface RefusalEndpoint extends EndpointRefusals {
+	method: string;
+	route: string;
+}
+
+function declaredEndpointErrors(endpoint: EndpointRefusals) {
+	return mergeEndpointErrors(
+		accessRefusals(endpoint),
+		endpoint.surface?.refusals,
+		endpoint.errors,
+	);
+}
+
+/** A code thrown for a status the endpoint does not declare it under. */
+export class UndeclaredEndpointError extends Error {
+	readonly isUndeclaredEndpointError = true;
+
+	constructor(
+		readonly method: string,
+		readonly route: string,
+		readonly status: number,
+		readonly code: string,
+		readonly declaredStatuses: readonly number[],
+		cause: HttpError,
+	) {
+		const mismatch = declaredStatuses.length
+			? ` It declares that code for ${declaredStatuses.join(', ')}.`
+			: ' It does not declare that code.';
+		super(
+			`${method} ${route} threw refusal '${code}' with status ${status}.${mismatch} Declare it with .error(${status}, '${code}', { message }) or use a code declared for this status.`,
+			{ cause },
+		);
+		this.name = 'UndeclaredEndpointError';
+	}
+}
+
+/** Recognizes the diagnostic when the endpoint and test use different bundles. */
+export function isUndeclaredEndpointError(
+	error: unknown,
+): error is UndeclaredEndpointError {
+	return (
+		error instanceof Error &&
+		'isUndeclaredEndpointError' in error &&
+		error.isUndeclaredEndpointError === true
+	);
+}
+
+/** Resolve a problem surface's branch and endpoint declarations once for either adaptor. */
+export function resolveEndpointError(
+	error: HttpError,
+	endpoint: RefusalEndpoint,
+): Pick<HttpError, 'code' | 'details' | 'message'> {
+	if (!answersProblems(endpoint) || error instanceof InputValidationFailure)
+		return error;
+	const { code, statusCode: status, refusalSource } = error;
+	const mode = process.env.NODE_ENV;
+	if (code === undefined) {
+		if (
+			mode === 'development' &&
+			refusalSource === 'message' &&
+			endpoint.surface?.problems
+		) {
+			process.emitWarning(
+				`${endpoint.method} ${endpoint.route} threw ${error.name} with a message. Declare its code with .error(${status}, code, { message }) and throw it with { code, details }.`,
+				'UndeclaredEndpointMessage',
+			);
+		}
+		return error;
+	}
+	const refusals = declaredEndpointErrors(endpoint);
+	const declared = refusals.find(
+		(refusal) => refusal.status === status && refusal.code === code,
+	);
+	if (declared) {
+		return {
+			code,
+			message: declared.message ?? error.message,
+			details: error.details,
+		};
+	}
+	if (mode === 'development' || mode === 'test') {
+		throw new UndeclaredEndpointError(
+			endpoint.method,
+			endpoint.route,
+			status,
+			code,
+			refusals
+				.filter((refusal) => refusal.code === code)
+				.map((refusal) => refusal.status),
+			error,
+		);
+	}
+	const fallback = refusals.findLast(
+		(refusal) => refusal.status === status && refusal.fallback,
+	);
+	return {
+		code: fallback?.code,
+		message: fallback?.message ?? error.statusMessage,
+	};
+}
+
 export interface ProblemRenderOptions {
 	isDev: boolean;
+	endpoint?: RefusalEndpoint;
+	/** The surface ID when rendering without an endpoint, such as auth errors. */
 	surfaceId?: string;
 	problems?: ProblemOptions;
 	envParser?: EnvironmentParser<{}>;
@@ -234,14 +409,19 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 	const { problems } = options;
 	const internal = error.statusCode >= 500 && !options.isDev;
 	const compact = problems?.fields?.message === 'message';
-	const code = error.code ?? (compact ? String(error.statusCode) : undefined);
+	const resolved = options.endpoint
+		? resolveEndpointError(error, options.endpoint)
+		: error;
+	const code =
+		resolved.code ?? (compact ? String(error.statusCode) : undefined);
+	const surfaceId = options.endpoint?.surface?.id ?? options.surfaceId;
 	const base = code
-		? typeBaseOf(problems, options.envParser, options.surfaceId)
+		? typeBaseOf(problems, options.envParser, surfaceId)
 		: undefined;
 	const type = base ? base + code : 'about:blank';
 	const fields =
 		problems?.validation?.fields && error instanceof InputValidationFailure;
-	const details = !internal && !fields ? error.details : undefined;
+	const details = !internal && !fields ? resolved.details : undefined;
 	const extra = {
 		...(details !== undefined ? { details } : {}),
 		...(fields && !internal
@@ -261,7 +441,7 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 			type,
 			status: error.statusCode,
 			code: code!,
-			message: error.message,
+			message: resolved.message,
 			...extra,
 		} satisfies MessageProblem;
 	}
@@ -269,7 +449,7 @@ export function problemOf(error: HttpError, options: ProblemRenderOptions) {
 		type,
 		title: error.statusMessage,
 		status: error.statusCode,
-		detail: error.message,
+		detail: resolved.message,
 		...(code !== undefined ? { code } : {}),
 		...extra,
 	} satisfies Problem;
@@ -330,7 +510,7 @@ export function lambdaProblem(
 	error: HttpError,
 	problems?: ProblemOptions,
 	envParser?: EnvironmentParser<{}>,
-	surfaceId?: string,
+	endpoint?: RefusalEndpoint,
 ): {
 	statusCode: number;
 	headers: Record<string, string>;
@@ -345,9 +525,9 @@ export function lambdaProblem(
 		body: JSON.stringify(
 			problemOf(error, {
 				isDev: process.env.NODE_ENV === 'development',
+				endpoint,
 				problems,
 				envParser,
-				surfaceId,
 			}),
 		),
 	};
@@ -438,39 +618,43 @@ export async function problemResponseSchema(
 	collector?: ComponentCollector,
 ): Promise<OpenAPIV3_1.SchemaObject> {
 	const validation = validationRefusal(options);
-	const details: OpenAPIV3_1.SchemaObject[] = [];
-	let fields = false;
+	const messageKey =
+		options?.fields?.message === 'message' ? 'message' : 'detail';
+	const variants: OpenAPIV3_1.SchemaObject[] = [];
 	for (const error of errors) {
 		const validates =
 			error.status === validation.status && error.code === validation.code;
-		if (validates && options?.validation?.fields) {
-			fields = true;
-			continue;
-		}
-		const schema = error.details
-			? hasJsonSchema(error.details)
-				? await convertSchemaWithComponents(error.details, collector)
-				: {}
-			: validates
-				? VALIDATION_DETAILS
-				: undefined;
-		if (schema) details.push(schema);
+		const fields = validates && options?.validation?.fields;
+		const details = fields
+			? undefined
+			: error.details
+				? hasJsonSchema(error.details)
+					? await convertSchemaWithComponents(error.details, collector)
+					: {}
+				: validates
+					? VALIDATION_DETAILS
+					: undefined;
+		variants.push({
+			type: 'object',
+			properties: {
+				code: { type: 'string', enum: [error.code] },
+				...(error.message !== undefined
+					? { [messageKey]: { type: 'string', const: error.message } }
+					: {}),
+				...(details ? { details } : {}),
+				...(fields ? { fields: VALIDATION_FIELDS } : {}),
+			},
+			required: fields && error.status < 500 ? ['code', 'fields'] : ['code'],
+		});
 	}
+	if (variants.length === 1) return variants[0]!;
 	return {
 		type: 'object',
 		properties: {
 			code: { type: 'string', enum: errors.map((error) => error.code) },
-			...(details.length === 1
-				? { details: details[0] }
-				: details.length > 1
-					? { details: { anyOf: details } }
-					: {}),
-			...(fields ? { fields: VALIDATION_FIELDS } : {}),
 		},
-		required:
-			fields && errors.length === 1 && validation.status < 500
-				? ['code', 'fields']
-				: ['code'],
+		required: ['code'],
+		oneOf: variants,
 	};
 }
 
@@ -483,15 +667,8 @@ function reasonPhrase(status: number): string {
  * The refusals an endpoint documents: each it declared, and on a problem
  * surface, the 422 its input schemas answer with.
  */
-export function documentedErrors(endpoint: {
-	surface?: EndpointSurface;
-	errors?: readonly EndpointError[];
-	input?: unknown;
-}): EndpointError[] {
-	const declared = mergeEndpointErrors(
-		endpoint.surface?.refusals,
-		endpoint.errors,
-	);
+export function documentedErrors(endpoint: EndpointRefusals): EndpointError[] {
+	const declared = declaredEndpointErrors(endpoint);
 	const input = endpoint.input as Record<string, unknown> | undefined;
 	const options = endpoint.surface?.problems;
 	const validates = !!(
@@ -533,11 +710,7 @@ export function errorsByStatus(
  */
 export async function addErrorResponses(
 	operation: OpenAPIV3_1.OperationObject,
-	endpoint: {
-		surface?: EndpointSurface;
-		errors?: readonly EndpointError[];
-		input?: unknown;
-	},
+	endpoint: EndpointRefusals,
 	collector?: ComponentCollector,
 	envParser?: EnvironmentParser<{}>,
 ): Promise<void> {
@@ -563,7 +736,7 @@ export async function addErrorResponses(
 	for (const [status, group] of errorsByStatus(errors)) {
 		const description =
 			group
-				.map((e) => e.description)
+				.map((e) => e.description ?? e.message)
 				.filter(Boolean)
 				.join(' ') || reasonPhrase(status);
 		const response: OpenAPIV3_1.ResponseObject = { description };

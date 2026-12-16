@@ -4,7 +4,7 @@ import type {
 	AuditStorage,
 } from '@geekmidas/audit';
 import { EnvironmentParser } from '@geekmidas/envkit';
-import { ForbiddenError } from '@geekmidas/errors';
+import { ForbiddenError, isHttpError } from '@geekmidas/errors';
 import type { EventPublisher } from '@geekmidas/events';
 import type { Logger } from '@geekmidas/logger';
 import type {
@@ -34,6 +34,7 @@ import {
 	createCookieHeaderAccessor,
 	createObjectHeaders,
 } from './lazyAccessors';
+import { resolveEndpointError } from './problems';
 import {
 	type AuditExecutionContext,
 	executeWithAuditTransaction,
@@ -204,7 +205,7 @@ export class TestEndpointAdaptor<
 
 		// Wrap handler execution in request context
 		const operation = `${this.endpoint.method} ${this.endpoint.route}`;
-		return runWithRequestContext(
+		const response = runWithRequestContext(
 			{ logger, requestId, startTime, operation },
 			async () => {
 				const session = await this.endpoint.getSession({
@@ -220,7 +221,7 @@ export class TestEndpointAdaptor<
 				logger = (currentRequestContext()?.logger as TLogger) ?? logger;
 
 				// Check authorization
-				const isAuthorized = await this.endpoint.authorize({
+				const access = await this.endpoint.authorizeRequest({
 					header,
 					cookie,
 					services: ctx.services,
@@ -233,7 +234,7 @@ export class TestEndpointAdaptor<
 					...requestHeaders,
 				} as any);
 
-				if (!isAuthorized) {
+				if (access === false) {
 					logger.warn('Forbidden access attempt');
 					throw new ForbiddenError(
 						'Forbidden access to the endpoint',
@@ -319,6 +320,7 @@ export class TestEndpointAdaptor<
 								params,
 								...requestHeaders,
 								session,
+								access,
 								services: ctx.services,
 								logger,
 								header,
@@ -415,6 +417,10 @@ export class TestEndpointAdaptor<
 				};
 			},
 		);
+		return Promise.resolve(response).catch((error: unknown) => {
+			if (isHttpError(error)) resolveEndpointError(error, this.endpoint);
+			throw error;
+		});
 	}
 
 	async request(

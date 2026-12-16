@@ -3475,73 +3475,108 @@ required only for a scheme some endpoint accepts on its own.
 
 ### Errors
 
-An endpoint declares the refusals it can answer with `.error(status, code, {
-description?, details? })`, one call per code. A branch can declare one for
-every endpoint built from it:
+Use `.error(status, code, { message, details })` to declare a refusal’s
+message and details. A branch’s declaration applies to every endpoint built
+from it. An endpoint can override the declaration for the same status and
+code.
 
 ```typescript
-import { createHttpError } from '@geekmidas/errors';
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { ConflictError } from '@geekmidas/errors';
+import { z } from 'zod';
 
-export const api = new RestApi('Api', {
+const api = new RestApi('Api', {
   path: 'apps/api',
   defaultAuthorizer: 'none',
-  errors: 'problem', // RFC 9457 problem details
+}).problems({
+  typeBase: 'https://docs.example.com/errors/',
+  fields: { message: 'message' },
 });
 
-const router = api.session(readSession).error(401, 'SIGNED_OUT');
-
-export const createUser = router
-  .post('/users')
-  .body(z.object({ email: z.email() }))
-  .error(409, 'EMAIL_TAKEN', {
-    description: 'The email is already registered.',
-    details: z.object({ email: z.email() }),
+export const createCharge = api
+  .error(409, 'period_closed', {
+    message: 'That period is closed.',
+    details: z.object({ periodId: z.uuid() }),
   })
+  .post('/charges')
+  .body(z.object({ periodId: z.uuid() }))
   .handle(async ({ body }) => {
-    throw createHttpError(409, 'That email is registered', {
-      code: 'EMAIL_TAKEN',
-      details: { email: body.email },
+    throw new ConflictError({
+      code: 'period_closed',
+      details: { periodId: body.periodId },
     });
   });
 ```
 
-With `errors: 'problem'`, every failure is answered as
-`application/problem+json`:
+The response is HTTP 409 with `Content-Type: application/problem+json`.
 
 ```json
 {
-  "type": "about:blank",
-  "title": "Conflict",
+  "type": "https://docs.example.com/errors/period_closed",
   "status": 409,
-  "detail": "That email is registered",
-  "code": "EMAIL_TAKEN",
-  "details": { "email": "ada@example.com" }
+  "code": "period_closed",
+  "message": "That period is closed.",
+  "details": { "periodId": "0194a9d7-b66f-79ac-b132-4d32e2ea0f8e" }
 }
 ```
 
+OpenAPI documents each status under `responses`. For each code at that status,
+the problem schema records its message and its details schema together.
+Generated TypeScript clients narrow the details type using the code. A client
+handling `period_closed` in the example sees
+`details?: { periodId: string }`.
+
+An undeclared code or a code declared for another status raises
+`UndeclaredEndpointError` in development and tests. In production, declare a
+safe response for the status with `{ message, fallback: true }`. Without that
+declaration, the client gets the status’s standard reason phrase. Either
+response omits the unrecognized details. The message-first error constructors
+still work. On a problem-configured surface, development warns that they can
+migrate to a declared code.
+
 A request that its body, query or params schema rejects is a 422 with the code
-`VALIDATION_FAILED`, and its issues are the `details`. A 5xx keeps its
-`details` out of the response unless it runs under `gkm dev`.
+`VALIDATION_FAILED` by default, and its issues are the `details`. A 5xx keeps
+its `details` out of the response unless it runs under `gkm dev`.
 
-The document lists each declared status under `responses`. Its schema is
-`allOf` the shared `#/components/schemas/Problem`, with `code` narrowed to the
-codes declared for that status. The typed client that `gkm` generates carries
-the same bodies. A surface with neither option lists the declared statuses in
-OpenAPI and sends its default error body.
-
-Use `problems` to opt in with a custom format.
+Use `.problems()` to set one format for the surface. Its routers, endpoints
+and OpenAPI document all use that format.
 
 ```typescript
-const api = new RestApi('Api', {
+import { RestApi } from '@geekmidas/constructs/rest-api';
+import { z } from 'zod';
+
+export const api = new RestApi('Api', {
   path: 'apps/api',
   defaultAuthorizer: 'none',
-  problems: {
-    typeBase: 'https://developers.example.com/errors/',
-    fields: { message: 'message' },
-    validation: { status: 400, code: 'invalid_body', fields: true },
-  },
+}).problems({
+  typeBase: 'https://developers.example.com/errors/',
+  fields: { message: 'message' },
+  validation: { status: 400, code: 'invalid_body', fields: true },
 });
+
+export const createContact = api.post('/contacts')
+  .body(z.object({ email: z.email() }))
+  .handle(async ({ body }) => ({ email: body.email }));
 ```
+
+A `POST /contacts` with an invalid email returns HTTP 400 with
+`Content-Type: application/problem+json`.
+
+```json
+{
+  "type": "https://developers.example.com/errors/invalid_body",
+  "status": 400,
+  "code": "invalid_body",
+  "message": "Validation failed",
+  "fields": [{ "path": ["email"], "message": "Invalid email address" }]
+}
+```
+
+OpenAPI lists the 400 response as `application/problem+json`, with the code
+`invalid_body` and the documented `fields` array. To migrate from the
+deprecated constructor option, move its object to `.problems()` and remove
+the constructor property. A second declaration raises
+`SurfaceProblemsDeclaredTwice` with both locations.
 
 A string `typeBase` gives the URI prefix for documentation outside the
 workspace. For a documentation site the workspace builds, declare the link on
@@ -3550,18 +3585,17 @@ the site with `.documentsErrorsOf()`.
 ```typescript
 // constructs/api.ts
 import { RestApi } from '@geekmidas/constructs/rest-api';
-import { HttpError } from '@geekmidas/errors';
+import { NotFoundError } from '@geekmidas/errors';
 
 export const api = new RestApi('Api', {
   path: 'apps/api',
   defaultAuthorizer: 'none',
-  errors: 'problem',
-});
+}).problems({});
 export const orders = api
   .get('/orders/:id')
-  .error(404, 'order_missing')
+  .error(404, 'order_missing', { message: 'Order not found' })
   .handle(async () => {
-    throw new HttpError(404, 'Order not found', { code: 'order_missing' });
+    throw new NotFoundError({ code: 'order_missing' });
   });
 ```
 

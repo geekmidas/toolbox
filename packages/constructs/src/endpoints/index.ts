@@ -22,6 +22,12 @@ export {
 	type SecurityRequirement,
 	type SecurityScheme,
 } from './Authorizer';
+export {
+	type AccessCheck,
+	type AccessGrant,
+	type AccessResource,
+	anyOf,
+} from './access';
 export type { ActorExtractor, MappedAudit } from './audit';
 export {
 	CallbackDeclaredTwice,
@@ -76,12 +82,14 @@ export {
 	type ErrorStatus,
 	ErrorStatusNotARefusal,
 	errorsByStatus,
+	isUndeclaredEndpointError,
 	PROBLEM_CONTENT_TYPE,
 	PROBLEM_SCHEMA_ID,
 	type Problem,
 	type ProblemOptions,
 	problemResponseSchema,
 	problemSchema,
+	UndeclaredEndpointError,
 	VALIDATION_FAILED,
 } from './problems';
 export {

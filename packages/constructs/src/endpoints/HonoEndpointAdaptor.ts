@@ -355,7 +355,7 @@ export class HonoEndpoint<
 
 		// Read per request: `isDev` is a static a test may flip.
 		const problemOptions = {
-			surfaceId: endpoint.surface?.id,
+			endpoint,
 			problems: endpoint.surface?.problems,
 			envParser: serviceDiscovery.envParser,
 			get isDev() {
@@ -554,7 +554,7 @@ export class HonoEndpoint<
 						logger = (currentRequestContext()?.logger as TLogger) ?? logger;
 
 						// Check authorization (defaults to true)
-						const isAuthorized = await endpoint.authorize({
+						const access = await endpoint.authorizeRequest({
 							header,
 							cookie,
 							services,
@@ -575,7 +575,7 @@ export class HonoEndpoint<
 							}),
 						} as any);
 
-						if (!isAuthorized) {
+						if (access === false) {
 							logger.warn('Forbidden access attempt');
 							if (answersProblems(endpoint)) {
 								const forbidden = new ForbiddenError(
@@ -671,6 +671,7 @@ export class HonoEndpoint<
 												headers: (c.req.valid as any)('header'),
 											}),
 											session,
+											access,
 											header,
 											cookie,
 											auditor,

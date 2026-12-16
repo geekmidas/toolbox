@@ -1,4 +1,4 @@
-import { describe, expect } from 'vitest';
+import { assert, describe, expect } from 'vitest';
 import { it } from '#test';
 
 const address = (who: string) => `${who}+${crypto.randomUUID()}@example.com`;
@@ -90,7 +90,7 @@ describe('users', () => {
 		expect(user.email).toBe(email);
 	});
 
-	it('404s a user that is not there rather than 500ing', async ({
+	it('returns a declared 404 for an unknown user', async ({
 		browser,
 		faker,
 	}) => {
@@ -101,11 +101,17 @@ describe('users', () => {
 			body: { name: faker.person.fullName(), email: user.email },
 		});
 
-		await expect(
-			browser.api.get('/users/{id}', {
-				params: { id: '00000000-0000-0000-0000-000000000000' },
-			}),
-		).rejects.toMatchObject({ status: 404 });
+		const userId = crypto.randomUUID();
+		const response = await browser.api
+			.get('/users/{id}', { params: { id: userId } })
+			.catch((error: unknown) => error);
+		assert.instanceOf(response, Response);
+		expect(response.status).toBe(404);
+		expect(await response.json()).toMatchObject({
+			code: 'user_not_found',
+			message: 'The user profile was not found.',
+			details: { userId },
+		});
 	});
 
 	it('updates your own profile, and nobody else’s', async ({ browser }) => {
@@ -113,6 +119,9 @@ describe('users', () => {
 		// an authorization question dressed up as routing.
 		const email = address('ada');
 		await browser.api.post('/users', { body: { name: 'Ada', email } });
+		const other = await browser.api.post('/users', {
+			body: { name: 'Grace', email: address('grace') },
+		});
 		await browser.signIn(email);
 
 		const me = await browser.api.patch('/me', {
@@ -120,5 +129,9 @@ describe('users', () => {
 		});
 
 		expect(me).toMatchObject({ name: 'Ada Lovelace', email });
+		const unchanged = await browser.api.get('/users/{id}', {
+			params: { id: other.id },
+		});
+		expect(unchanged).toEqual(other);
 	});
 });

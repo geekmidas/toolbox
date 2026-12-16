@@ -10,6 +10,7 @@ import type {
 } from 'aws-lambda';
 import { loadRls } from '../optionalPeers';
 import type { HttpMethod } from '../types';
+import type { AccessGrant } from './access';
 import { Endpoint, type EndpointSchemas, ResponseBuilder } from './Endpoint';
 import { parseRequestHeaders, VALIDATED_HEADERS } from './headers';
 import type { Telemetry } from './lambdaTelemetry';
@@ -156,7 +157,7 @@ export abstract class AmazonApiGatewayEndpoint<
 						wrappedError,
 						this.endpoint.surface?.problems,
 						this.envParser,
-						this.endpoint.surface?.id,
+						this.endpoint,
 					);
 					return;
 				}
@@ -314,7 +315,7 @@ export abstract class AmazonApiGatewayEndpoint<
 				const cookie = req.event.cookie;
 				const session = req.event.session as TSession;
 
-				const isAuthorized = await this.endpoint.authorize({
+				const access = await this.endpoint.authorizeRequest({
 					header,
 					cookie,
 					services,
@@ -331,13 +332,14 @@ export abstract class AmazonApiGatewayEndpoint<
 					}),
 				} as any);
 
-				if (!isAuthorized) {
+				if (access === false) {
 					logger.warn('Forbidden access attempt');
 					throw new ForbiddenError(
 						'Forbidden access to the endpoint',
 						'You do not have permission to access this resource.',
 					);
 				}
+				req.event.access = access;
 			},
 		};
 	}
@@ -525,6 +527,7 @@ export abstract class AmazonApiGatewayEndpoint<
 							logger: event.logger,
 							services: event.services,
 							session: event.session,
+							access: event.access,
 							auditor,
 							db,
 							...input,
@@ -756,6 +759,7 @@ export type Event<
 	header: HeaderFn;
 	cookie: CookieFn;
 	session: TSession;
+	access?: AccessGrant;
 } & TEvent &
 	InferComposableStandardSchema<TInput>;
 

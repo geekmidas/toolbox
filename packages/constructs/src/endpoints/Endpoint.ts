@@ -1,5 +1,6 @@
 import type { AuditableAction, Auditor, AuditStorage } from '@geekmidas/audit';
 import type { EnvironmentParser } from '@geekmidas/envkit';
+import { isHttpError } from '@geekmidas/errors';
 import type { Logger } from '@geekmidas/logger';
 import type { RateLimitConfig } from '@geekmidas/rate-limit';
 import type {
@@ -26,6 +27,15 @@ import type { TopicEvent } from '../publisher';
 import type { EndpointTelemetry } from '../telemetry';
 import type { HttpMethod, LowerHttpMethod, RemoveUndefined } from '../types';
 import type { Authorizer, SecurityRequirement } from './Authorizer';
+import {
+	type AccessGrant,
+	type AccessPolicy,
+	accessDenied,
+	authenticationRequired,
+	authorizeNamedAccess,
+	type NamedAuthorization,
+	NamedAuthorizationNeedsAccess,
+} from './access';
 import type { ActorExtractor, MappedAudit } from './audit';
 import { buildOpenApiCallbacks, type EndpointCallback } from './callbacks';
 import {
@@ -181,6 +191,10 @@ export class Endpoint<
 		TInput,
 		TDatabase
 	> = () => true;
+	public readonly hasAuthorization: boolean;
+	public readonly namedAuthorization?: NamedAuthorization;
+	private readonly accessPolicy?: AccessPolicy;
+
 	/** Optional rate limiting configuration */
 	public rateLimit?: RateLimitConfig;
 	/** Optional authorizer for this endpoint */
@@ -577,6 +591,7 @@ export class Endpoint<
 			header: ctx.header,
 			cookie: ctx.cookie,
 			session: ctx.session,
+			...(ctx.access ? { access: ctx.access } : {}),
 			// These are conditionally present based on configuration
 			...('auditor' in ctx && { auditor: ctx.auditor }),
 			...('db' in ctx && { db: ctx.db }),
@@ -668,9 +683,16 @@ export class Endpoint<
 					authorizer.securityScheme as OpenAPIV3_1.SecuritySchemeObject,
 				);
 			}
-			operation.security = security.map(({ authorizer, scopes }) => ({
-				[authorizer.name]: scopes,
-			}));
+			const named = this.namedAuthorization;
+			const required =
+				named?.match === 'any'
+					? named.names.map((name) => [name])
+					: [named?.names ?? []];
+			operation.security = security.flatMap(({ authorizer, scopes }) =>
+				required.map((names) => ({
+					[authorizer.name]: [...new Set([...scopes, ...names])],
+				})),
+			);
 		}
 
 		// Every refusal it can answer, beside its success.
@@ -851,6 +873,9 @@ export class Endpoint<
 		memorySize,
 		getSession,
 		authorize,
+		sessionRequired,
+		accessPolicy,
+		namedAuthorization,
 		rateLimit,
 		status = SuccessStatus.OK,
 		events,
@@ -929,13 +954,24 @@ export class Endpoint<
 			// `auth` is added here, once, rather than by each adaptor: every
 			// adaptor calls this, so every one of them hands a session callback
 			// the surface's authenticator bound to the request it is handling.
-			this.getSession = (ctx) =>
+			const read: typeof getSession = (ctx) =>
 				getSession({ ...ctx, auth: sessionAuth(surface, ctx.header) });
+			this.getSession = sessionRequired
+				? async (ctx) => {
+						const session = await read(ctx);
+						if (session == null)
+							throw authenticationRequired(surface?.problems);
+						return session;
+					}
+				: read;
 		}
 
 		if (authorize) {
 			this.authorize = authorize;
 		}
+		this.hasAuthorization = Boolean(authorize || namedAuthorization);
+		this.accessPolicy = accessPolicy;
+		this.namedAuthorization = namedAuthorization;
 
 		if (rateLimit) {
 			this.rateLimit = rateLimit;
@@ -969,6 +1005,38 @@ export class Endpoint<
 		if (rlsBypass) {
 			this.rlsBypass = rlsBypass;
 		}
+	}
+
+	/** Run this request's authorization and carry the matched grants to the handler. */
+	async authorizeRequest(
+		context: AuthorizeContext<TServices, TLogger, TSession, TInput, TDatabase>,
+	): Promise<AccessGrant | false | undefined> {
+		const problems = this.surface?.problems;
+		let authorized: boolean;
+		try {
+			authorized = await this.authorize(context);
+		} catch (error) {
+			if (
+				problems &&
+				isHttpError(error) &&
+				error.statusCode === 403 &&
+				error.code === undefined
+			) {
+				throw accessDenied(problems, error.details, error);
+			}
+			throw error;
+		}
+		if (!authorized) {
+			if (problems) throw accessDenied(problems);
+			return false;
+		}
+
+		const named = this.namedAuthorization;
+		if (!named) return undefined;
+		if (!this.accessPolicy)
+			throw new NamedAuthorizationNeedsAccess(named.names);
+
+		return authorizeNamedAccess(context, this.accessPolicy, named, problems);
 	}
 }
 
@@ -1162,6 +1230,9 @@ export interface EndpointOptions<
 	logger: TLogger;
 	/** Optional session extraction function */
 	getSession: SessionFn<TServices, TLogger, TSession, TDatabase> | undefined;
+	sessionRequired?: boolean;
+	accessPolicy?: AccessPolicy;
+	namedAuthorization?: NamedAuthorization;
 	/** Optional rate limiting configuration */
 	rateLimit?: RateLimitConfig;
 	/** Success HTTP status code */
@@ -1548,6 +1619,8 @@ type BaseEndpointContext<
 	cookie: CookieFn;
 	/** Session data extracted by getSession */
 	session: TSession;
+	/** Grants that satisfied a named authorization check for this request. */
+	access?: AccessGrant;
 };
 
 /**

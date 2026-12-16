@@ -27,7 +27,6 @@ export const api = new RestApi('Api', {
 	path: 'apps/api',
 	authorizers: ['iam'],
 	defaultAuthorizer: 'none',
-	problems: { validation: apiRefusals.validationFailed },
 	// Only what a graph cannot answer. The *origins* are not here — they are read
 	// off whatever declared an edge to this surface, which is the whole reason
 	// the edge exists.
@@ -56,4 +55,11 @@ export const api = new RestApi('Api', {
 	// `apps/api`, the code is in the conventional directories under it, and the
 	// port is assigned in a stable order. An `app` is worth writing only for a
 	// layout that differs from that, which this one does not.
-}).auth(auth);
+})
+	.auth(auth)
+	.problems({
+		fields: { message: 'message' },
+		validation: { ...apiRefusals.validationFailed, fields: true },
+		authentication: [apiRefusals.signInRequired],
+		authorization: apiRefusals.permissionMissing,
+	});

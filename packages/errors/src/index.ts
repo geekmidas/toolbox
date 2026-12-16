@@ -1,4 +1,19 @@
-// http-errors.ts - Core HTTP Error Classes and Types
+/** A named refusal whose message comes from the endpoint's declaration. */
+export interface DeclaredErrorOptions {
+	code: string;
+	details?: unknown;
+	headers?: Readonly<Record<string, string>>;
+	cause?: Error;
+}
+
+/** Uses the surface's default authorization refusal when no code is given. */
+export type ForbiddenErrorOptions = Omit<DeclaredErrorOptions, 'code'> & {
+	code?: string;
+};
+
+type RefusalSource = 'declared' | 'message';
+
+type HttpErrorInit = HttpErrorOptions & { refusalSource?: RefusalSource };
 
 /**
  * Base HTTP Error class that extends the native Error.
@@ -24,6 +39,8 @@ export class HttpError extends Error {
 	public readonly details?: any;
 	/** Application-specific error code for client-side handling */
 	public readonly code?: string;
+	/** How a named error obtained its code or message. */
+	declare readonly refusalSource?: RefusalSource;
 	/**
 	 * Headers the response that reports this error carries — a 429's
 	 * `Retry-After`, a 401's `WWW-Authenticate`. Every endpoint adaptor sets
@@ -44,22 +61,18 @@ export class HttpError extends Error {
 	 * @param options.headers - Headers the error response carries
 	 * @param options.cause - The underlying error that caused this error (ES2022)
 	 */
-	constructor(
-		statusCode: number,
-		message?: string,
-		options?: {
-			statusMessage?: string;
-			details?: any;
-			code?: string;
-			headers?: Readonly<Record<string, string>>;
-			cause?: Error;
-		},
-	) {
-		super(message || options?.statusMessage || 'HTTP Error');
+	constructor(statusCode: number, message?: string, options?: HttpErrorInit) {
+		const statusMessage =
+			options?.statusMessage || HttpError.getDefaultStatusMessage(statusCode);
+		super(
+			message ||
+				options?.statusMessage ||
+				(options?.refusalSource === 'declared' ? statusMessage : 'HTTP Error'),
+		);
 		this.name = this.constructor.name;
 		this.statusCode = statusCode;
-		this.statusMessage =
-			options?.statusMessage || this.getDefaultStatusMessage(statusCode);
+		this.statusMessage = statusMessage;
+		if (options?.refusalSource) this.refusalSource = options.refusalSource;
 		this.details = options?.details;
 		this.code = options?.code;
 		if (options?.headers) this.headers = options.headers;
@@ -93,7 +106,7 @@ export class HttpError extends Error {
 	 * @returns The standard HTTP status message or 'Unknown Error' if not found
 	 * @private
 	 */
-	private getDefaultStatusMessage(statusCode: number): string {
+	private static getDefaultStatusMessage(statusCode: number): string {
 		const statusMessages: Record<number, string> = {
 			400: 'Bad Request',
 			401: 'Unauthorized',
@@ -137,6 +150,22 @@ export class HttpError extends Error {
 	}
 }
 
+/** Shared construction of the two forms every named HTTP error accepts. */
+function namedRefusal(
+	status: number,
+	input: string | ForbiddenErrorOptions | undefined,
+	details?: unknown,
+): [status: number, message: string | undefined, options: HttpErrorInit] {
+	if (typeof input === 'object' && input !== null) {
+		return [status, undefined, { ...input, refusalSource: 'declared' }];
+	}
+	return [
+		status,
+		input,
+		{ details, ...(input ? { refusalSource: 'message' } : {}) },
+	];
+}
+
 // Client Error Classes (4xx)
 
 /**
@@ -149,10 +178,19 @@ export class HttpError extends Error {
  * ```typescript
  * throw new BadRequestError('Invalid JSON', { line: 5, column: 12 });
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(400, 'invalid_filter', { message: 'The filter is invalid.' });
+ * throw new BadRequestError({ code: 'invalid_filter' });
+ * // { status: 400, code: 'invalid_filter', message: 'The filter is invalid.' }
+ * ```
  */
 export class BadRequestError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(400, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(400, input, details));
 	}
 }
 
@@ -166,10 +204,19 @@ export class BadRequestError extends HttpError {
  * ```typescript
  * throw new UnauthorizedError('Invalid token');
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(401, 'token_expired', { message: 'Sign in again.' });
+ * throw new UnauthorizedError({ code: 'token_expired' });
+ * // { status: 401, code: 'token_expired', message: 'Sign in again.' }
+ * ```
  */
 export class UnauthorizedError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(401, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(401, input, details));
 	}
 }
 
@@ -183,10 +230,25 @@ export class UnauthorizedError extends HttpError {
  * ```typescript
  * throw new ForbiddenError('Insufficient permissions', { required: 'admin' });
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(403, 'permission_missing', { message: 'This action requires permission.' });
+ * throw new ForbiddenError({ code: 'permission_missing' });
+ * // { status: 403, code: 'permission_missing', message: 'This action requires permission.' }
+ * ```
+ *
+ * @example
+ * ```typescript
+ * throw new ForbiddenError({ details: { limit: 5 } });
+ * // An authorization rule uses the surface's configured 403 code and message.
+ * ```
  */
 export class ForbiddenError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(403, message, { details });
+	constructor(options: ForbiddenErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | ForbiddenErrorOptions, details?: any) {
+		super(...namedRefusal(403, input, details));
 	}
 }
 
@@ -200,10 +262,19 @@ export class ForbiddenError extends HttpError {
  * ```typescript
  * throw new NotFoundError('User not found', { userId: '123' });
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(404, 'article_missing', { message: 'The article was not found.' });
+ * throw new NotFoundError({ code: 'article_missing' });
+ * // { status: 404, code: 'article_missing', message: 'The article was not found.' }
+ * ```
  */
 export class NotFoundError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(404, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(404, input, details));
 	}
 }
 
@@ -217,16 +288,28 @@ export class NotFoundError extends HttpError {
  * ```typescript
  * throw new MethodNotAllowedError('DELETE not supported', ['GET', 'POST', 'PUT']);
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(405, 'cannot_delete', { message: 'This resource cannot be deleted.' });
+ * throw new MethodNotAllowedError({ code: 'cannot_delete' });
+ * // { status: 405, code: 'cannot_delete', message: 'This resource cannot be deleted.' }
+ * ```
  */
 export class MethodNotAllowedError extends HttpError {
-	/**
-	 * @param message - Optional error message
-	 * @param allowedMethods - Array of allowed HTTP methods for this resource
-	 */
-	constructor(message?: string, allowedMethods?: string[]) {
-		super(405, message, {
-			details: allowedMethods ? { allowedMethods } : undefined,
-		});
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, allowedMethods?: string[]);
+	constructor(
+		input?: string | DeclaredErrorOptions,
+		allowedMethods?: string[],
+	) {
+		super(
+			...namedRefusal(
+				405,
+				input,
+				allowedMethods ? { allowedMethods } : undefined,
+			),
+		);
 	}
 }
 
@@ -240,10 +323,19 @@ export class MethodNotAllowedError extends HttpError {
  * ```typescript
  * throw new ConflictError('Email already exists', { email: 'user@example.com' });
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(409, 'period_closed', { message: 'That period is closed.' });
+ * throw new ConflictError({ code: 'period_closed' });
+ * // { status: 409, code: 'period_closed', message: 'That period is closed.' }
+ * ```
  */
 export class ConflictError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(409, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(409, input, details));
 	}
 }
 
@@ -260,16 +352,25 @@ export class ConflictError extends HttpError {
  *   age: 'Must be 18 or older'
  * });
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(422, 'date_range_invalid', { message: 'Choose an ending date after the start.' });
+ * throw new UnprocessableEntityError({ code: 'date_range_invalid' });
+ * // { status: 422, code: 'date_range_invalid', message: 'Choose an ending date after the start.' }
+ * ```
  */
 export class UnprocessableEntityError extends HttpError {
-	/**
-	 * @param message - Optional error message
-	 * @param validationErrors - Object containing field-specific validation errors
-	 */
-	constructor(message?: string, validationErrors?: any) {
-		super(422, message, {
-			details: validationErrors ? { validationErrors } : undefined,
-		});
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, validationErrors?: any);
+	constructor(input?: string | DeclaredErrorOptions, validationErrors?: any) {
+		super(
+			...namedRefusal(
+				422,
+				input,
+				validationErrors ? { validationErrors } : undefined,
+			),
+		);
 	}
 }
 
@@ -283,34 +384,48 @@ export class UnprocessableEntityError extends HttpError {
  * ```typescript
  * throw new TooManyRequestsError('Rate limit exceeded', 60); // retry after 60 seconds
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(429, 'export_limit', { message: 'Wait before requesting another export.' });
+ * throw new TooManyRequestsError({ code: 'export_limit' });
+ * // { status: 429, code: 'export_limit', message: 'Wait before requesting another export.' }
+ * ```
  */
 export class TooManyRequestsError extends HttpError {
 	/** Seconds the client should wait before retrying, where known. */
 	public readonly retryAfter?: number;
 
-	/**
-	 * @param message - Optional error message
-	 * @param retryAfter - Number of seconds the client should wait before
-	 * retrying, sent as the `Retry-After` header
-	 * @param options.headers - Further headers the response carries, such as
-	 * a rate limiter's `X-RateLimit-*`
-	 */
+	constructor(options: DeclaredErrorOptions & { retryAfter?: number });
 	constructor(
 		message?: string,
 		retryAfter?: number,
 		options?: { headers?: Readonly<Record<string, string>> },
+	);
+	constructor(
+		input?: string | (DeclaredErrorOptions & { retryAfter?: number }),
+		retryAfter?: number,
+		options?: { headers?: Readonly<Record<string, string>> },
 	) {
+		const wait =
+			typeof input === 'object' && input !== null
+				? input.retryAfter
+				: retryAfter;
+		const [status, message, refusal] = namedRefusal(
+			429,
+			input,
+			wait !== undefined ? { retryAfter: wait } : undefined,
+		);
 		const headers = {
 			...options?.headers,
-			...(retryAfter !== undefined
-				? { 'Retry-After': String(retryAfter) }
-				: {}),
+			...refusal.headers,
+			...(wait !== undefined ? { 'Retry-After': String(wait) } : {}),
 		};
-		super(429, message, {
-			details: retryAfter !== undefined ? { retryAfter } : undefined,
+		super(status, message, {
+			...refusal,
 			...(Object.keys(headers).length > 0 ? { headers } : {}),
 		});
-		if (retryAfter !== undefined) this.retryAfter = retryAfter;
+		if (wait !== undefined) this.retryAfter = wait;
 	}
 }
 
@@ -326,10 +441,19 @@ export class TooManyRequestsError extends HttpError {
  * ```typescript
  * throw new InternalServerError('Database connection failed');
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(500, 'report_failed', { message: 'The report could not be prepared.' });
+ * throw new InternalServerError({ code: 'report_failed' });
+ * // { status: 500, code: 'report_failed', message: 'The report could not be prepared.' }
+ * ```
  */
 export class InternalServerError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(500, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(500, input, details));
 	}
 }
 
@@ -343,10 +467,19 @@ export class InternalServerError extends HttpError {
  * ```typescript
  * throw new NotImplementedError('WebSocket support not implemented');
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(501, 'format_unavailable', { message: 'This export format is unavailable.' });
+ * throw new NotImplementedError({ code: 'format_unavailable' });
+ * // { status: 501, code: 'format_unavailable', message: 'This export format is unavailable.' }
+ * ```
  */
 export class NotImplementedError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(501, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(501, input, details));
 	}
 }
 
@@ -360,10 +493,19 @@ export class NotImplementedError extends HttpError {
  * ```typescript
  * throw new BadGatewayError('Upstream server error');
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(502, 'upstream_bad_response', { message: 'The upstream service returned an invalid response.' });
+ * throw new BadGatewayError({ code: 'upstream_bad_response' });
+ * // { status: 502, code: 'upstream_bad_response', message: 'The upstream service returned an invalid response.' }
+ * ```
  */
 export class BadGatewayError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(502, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(502, input, details));
 	}
 }
 
@@ -377,16 +519,19 @@ export class BadGatewayError extends HttpError {
  * ```typescript
  * throw new ServiceUnavailableError('Maintenance in progress', 300); // retry after 5 minutes
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(503, 'maintenance', { message: 'The service is undergoing maintenance.' });
+ * throw new ServiceUnavailableError({ code: 'maintenance' });
+ * // { status: 503, code: 'maintenance', message: 'The service is undergoing maintenance.' }
+ * ```
  */
 export class ServiceUnavailableError extends HttpError {
-	/**
-	 * @param message - Optional error message
-	 * @param retryAfter - Number of seconds the client should wait before retrying
-	 */
-	constructor(message?: string, retryAfter?: number) {
-		super(503, message, {
-			details: retryAfter ? { retryAfter } : undefined,
-		});
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, retryAfter?: number);
+	constructor(input?: string | DeclaredErrorOptions, retryAfter?: number) {
+		super(...namedRefusal(503, input, retryAfter ? { retryAfter } : undefined));
 	}
 }
 
@@ -400,10 +545,19 @@ export class ServiceUnavailableError extends HttpError {
  * ```typescript
  * throw new GatewayTimeoutError('Upstream server timeout');
  * ```
+ *
+ * @example
+ * ```typescript
+ * endpoint.error(504, 'upstream_timeout', { message: 'The upstream service timed out.' });
+ * throw new GatewayTimeoutError({ code: 'upstream_timeout' });
+ * // { status: 504, code: 'upstream_timeout', message: 'The upstream service timed out.' }
+ * ```
  */
 export class GatewayTimeoutError extends HttpError {
-	constructor(message?: string, details?: any) {
-		super(504, message, { details });
+	constructor(options: DeclaredErrorOptions);
+	constructor(message?: string, details?: any);
+	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+		super(...namedRefusal(504, input, details));
 	}
 }
 
