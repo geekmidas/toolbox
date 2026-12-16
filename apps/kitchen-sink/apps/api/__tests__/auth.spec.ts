@@ -1,4 +1,4 @@
-import { describe, expect } from 'vitest';
+import { assert, describe, expect } from 'vitest';
 import { it } from '#test';
 
 /**
@@ -29,8 +29,14 @@ describe('signing in with a magic link', () => {
 	});
 
 	it('refuses a protected endpoint with no session', async ({ browser }) => {
-		await expect(browser.api.get('/notifications')).rejects.toMatchObject({
-			status: 401,
+		const response = await browser.api
+			.get('/notifications')
+			.catch((error: unknown) => error);
+		assert.instanceOf(response, Response);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({
+			code: 'sign_in_required',
+			message: 'Not signed in.',
 		});
 	});
 
@@ -54,8 +60,14 @@ describe('signing in with a magic link', () => {
 		await browser.auth.signIn.magicLink({ email });
 		await browser.visit((await mailbox(email).last()).link!);
 
-		await expect(browser.api.get('/notifications')).rejects.toMatchObject({
-			status: 403,
+		const response = await browser.api
+			.get('/notifications')
+			.catch((error: unknown) => error);
+		assert.instanceOf(response, Response);
+		expect(response.status).toBe(403);
+		expect(await response.json()).toMatchObject({
+			code: 'profile_required',
+			message: 'Create a user profile with POST /users first.',
 		});
 	});
 
@@ -68,6 +80,9 @@ describe('signing in with a magic link', () => {
 		// and the one the link proved.
 		const email = address('grace');
 		await browser.api.post('/users', { body: { name: 'Grace', email } });
+		await browser.api.post('/users', {
+			body: { name: 'Katherine', email: address('katherine') },
+		});
 
 		await browser.auth.signIn.magicLink({ email });
 		await browser.visit((await mailbox(email).last()).link!);

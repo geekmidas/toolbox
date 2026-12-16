@@ -25,8 +25,18 @@ import {
 	getSecurityScheme,
 	type SecurityScheme,
 } from './Authorizer';
+import {
+	type AccessCheck,
+	AccessNeedsSession,
+	type AccessPolicy,
+	assertAccessNames,
+	type NamedAuthorization,
+	type NamedAuthorizationArgs,
+	namedAuthorization,
+} from './access';
 import type { ActorExtractor } from './audit';
 import type {
+	AuthorizeContext,
 	AuthorizeFn,
 	EndpointSurface,
 	EndpointTag,
@@ -44,6 +54,10 @@ import type { RlsConfig } from './rls';
 
 // Re-export SecurityScheme to make the type portable in declaration files
 export type { SecurityScheme } from './Authorizer';
+
+type RequiredSession<T, TRequired extends boolean> = TRequired extends true
+	? NonNullable<T>
+	: T;
 
 export class EndpointFactory<
 	TServices extends Service[] = [],
@@ -66,6 +80,7 @@ export class EndpointFactory<
 	TRlsConfig extends
 		| RlsConfig<TServices, TSession, TLogger>
 		| undefined = undefined,
+	TAccess extends string = never,
 > {
 	private defaultServices: TServices = [] as unknown as TServices;
 	/**
@@ -93,6 +108,9 @@ export class EndpointFactory<
 		TSession,
 		TDatabase
 	>;
+	private defaultSessionRequired: boolean;
+	private accessPolicy?: AccessPolicy;
+	private namedAuthorization?: NamedAuthorization;
 	private defaultLogger: TLogger;
 	/**
 	 * The surface this factory belongs to, stamped onto everything it builds.
@@ -122,6 +140,9 @@ export class EndpointFactory<
 		defaultAuthorizeFn,
 		defaultLogger = DEFAULT_LOGGER as TLogger,
 		defaultSessionExtractor,
+		defaultSessionRequired = false,
+		accessPolicy,
+		namedAuthorization,
 		// @ts-expect-error
 		defaultServices = [] as TServices,
 		defaultConstructs = [] as string[],
@@ -159,6 +180,9 @@ export class EndpointFactory<
 		this.defaultAuthorizeFn = defaultAuthorizeFn;
 		this.defaultLogger = defaultLogger;
 		this.defaultSessionExtractor = defaultSessionExtractor;
+		this.defaultSessionRequired = defaultSessionRequired;
+		this.accessPolicy = accessPolicy;
+		this.namedAuthorization = namedAuthorization;
 		this.availableAuthorizers = availableAuthorizers;
 		this.defaultAuthorizerName = defaultAuthorizerName;
 		this.defaultAuthorizerScopes = defaultAuthorizerScopes;
@@ -223,7 +247,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		TAccess
 	> {
 		const authorizerConfigs = authorizers.map((name) => ({
 			name,
@@ -241,7 +266,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TRlsConfig
+			TRlsConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -256,6 +282,9 @@ export class EndpointFactory<
 			defaultDatabaseService: this.defaultDatabaseService,
 			defaultActorExtractor: this.defaultActorExtractor,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -292,7 +321,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes & T,
-		TRlsConfig
+		TRlsConfig,
+		TAccess
 	> {
 		return new EndpointFactory<
 			TServices,
@@ -306,7 +336,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes & T,
-			TRlsConfig
+			TRlsConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -324,6 +355,9 @@ export class EndpointFactory<
 				...this.customSecuritySchemes,
 				...schemes,
 			} as TSecuritySchemes & T,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -362,7 +396,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		TAccess
 	> {
 		// Validate that the authorizer exists in available authorizers (if authorizers() was called)
 		if (name !== 'none') {
@@ -381,7 +416,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TRlsConfig
+			TRlsConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -398,6 +434,9 @@ export class EndpointFactory<
 			defaultDatabaseService: this.defaultDatabaseService,
 			defaultActorExtractor: this.defaultActorExtractor,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -419,7 +458,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		TAccess
 	> {
 		const newBasePath = EndpointFactory.joinPaths(path, this.basePath);
 		return new EndpointFactory<
@@ -434,7 +474,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TRlsConfig
+			TRlsConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -449,15 +490,72 @@ export class EndpointFactory<
 			defaultDatabaseService: this.defaultDatabaseService,
 			defaultActorExtractor: this.defaultActorExtractor,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
 		});
 	}
 
-	// Create a new factory with authorization
+	/**
+	 * Require access names on every endpoint from this branch, or check a
+	 * request with a function. A failed check uses the surface's 403.
+	 *
+	 * @example
+	 * ```ts
+	 * const reports = router.authorize('reports.read', 'reports.export');
+	 * // A caller with read access only receives an HTTP 403 with
+	 * // details: { missing: ['reports.export'] }.
+	 * ```
+	 */
 	authorize(
-		fn: AuthorizeFn<TServices, TLogger, TSession, undefined, TDatabase>,
+		...check:
+			| [AuthorizeFn<TServices, TLogger, TSession, undefined, TDatabase>]
+			| NamedAuthorizationArgs<
+					TAccess,
+					AuthorizeContext<TServices, TLogger, TSession, undefined, TDatabase>
+			  >
+	): this {
+		if (typeof check[0] === 'function') {
+			return cloneWith(this, {
+				defaultAuthorizeFn: check[0],
+				namedAuthorization: undefined,
+			});
+		}
+		return cloneWith(this, {
+			defaultAuthorizeFn: undefined,
+			namedAuthorization: namedAuthorization(
+				this.accessPolicy,
+				check as NamedAuthorizationArgs<
+					TAccess,
+					AuthorizeContext<TServices, TLogger, TSession, undefined, TDatabase>
+				>,
+			),
+		});
+	}
+
+	/**
+	 * Give a session branch a typed catalogue and read the caller's grants.
+	 * A stand-alone rule may instead check one name on a resource with `may`.
+	 *
+	 * @example
+	 * ```ts
+	 * const reports = api.session(readSession, { required: true })
+	 *   .access(['reports.read', 'reports.export'] as const, ({ session }) => session.grants);
+	 * const assigned = reports.access(['reports.read'] as const, {
+	 *   may: ({ session }, name, on) => canAccess(session.userId, name, on),
+	 * });
+	 * // A caller without a grant gets a 403 with the names in details.missing.
+	 * ```
+	 */
+	access<const TNames extends readonly string[]>(
+		catalogue: unknown extends TSession ? never : TNames,
+		check: AccessCheck<
+			AuthorizeContext<TServices, TLogger, TSession, undefined, TDatabase>,
+			TNames[number]
+		>,
 	): EndpointFactory<
 		TServices,
 		TBasePath,
@@ -470,9 +568,18 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		TNames[number]
 	> {
-		return new EndpointFactory<
+		if (!this.defaultSessionExtractor)
+			throw new AccessNeedsSession(this.surface.id);
+		const accessPolicy = {
+			catalogue: new Set<string>(catalogue),
+			check: check as unknown as AccessPolicy['check'],
+		};
+		if (this.namedAuthorization)
+			assertAccessNames(accessPolicy, this.namedAuthorization.names);
+		return cloneWith(this, { accessPolicy }) as unknown as EndpointFactory<
 			TServices,
 			TBasePath,
 			TLogger,
@@ -484,28 +591,11 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TRlsConfig
-		>({
-			defaultServices: this.defaultServices,
-			defaultConstructs: this.defaultConstructs,
-			basePath: this.basePath,
-			defaultAuthorizeFn: fn,
-			defaultLogger: this.defaultLogger,
-			defaultSessionExtractor: this.defaultSessionExtractor,
-			availableAuthorizers: this.availableAuthorizers,
-			defaultAuthorizerName: this.defaultAuthorizerName,
-			defaultAuthorizerScopes: this.defaultAuthorizerScopes,
-			defaultAuditorStorage: this.defaultAuditorStorage,
-			defaultDatabaseService: this.defaultDatabaseService,
-			defaultActorExtractor: this.defaultActorExtractor,
-			customSecuritySchemes: this.customSecuritySchemes,
-			surface: this.surface,
-			defaultTags: this.defaultTags,
-			defaultRlsConfig: this.defaultRlsConfig,
-		});
+			TRlsConfig,
+			TNames[number]
+		>;
 	}
 
-	// Create a new factory with services
 	/**
 	 * Depend on constructs — a database, a bucket, a mail sender, a queue, a
 	 * topic.
@@ -531,7 +621,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		RlsConfig<[...ServicesOf<S>, ...TServices], TSession, TLogger> | undefined
+		RlsConfig<[...ServicesOf<S>, ...TServices], TSession, TLogger> | undefined,
+		TAccess
 	> {
 		// The services are what a handler *runs* with; the ids are what the
 		// manifest needs. Dissolving to services alone is what lost the edges —
@@ -556,7 +647,9 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			RlsConfig<[...ServicesOf<S>, ...TServices], TSession, TLogger> | undefined
+			| RlsConfig<[...ServicesOf<S>, ...TServices], TSession, TLogger>
+			| undefined,
+			TAccess
 		>;
 	}
 
@@ -574,7 +667,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		RlsConfig<[...S, ...TServices], TSession, TLogger> | undefined
+		RlsConfig<[...S, ...TServices], TSession, TLogger> | undefined,
+		TAccess
 	> {
 		return new EndpointFactory<
 			[...S, ...TServices],
@@ -588,7 +682,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			RlsConfig<[...S, ...TServices], TSession, TLogger> | undefined
+			RlsConfig<[...S, ...TServices], TSession, TLogger> | undefined,
+			TAccess
 		>({
 			defaultServices: [...services, ...this.defaultServices],
 			defaultConstructs: this.defaultConstructs,
@@ -611,6 +706,9 @@ export class EndpointFactory<
 				| ActorExtractor<[...S, ...TServices], TSession, TLogger>
 				| undefined,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig as unknown as
@@ -633,7 +731,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		RlsConfig<TServices, TSession, L> | undefined
+		RlsConfig<TServices, TSession, L> | undefined,
+		TAccess
 	> {
 		return new EndpointFactory<
 			TServices,
@@ -647,7 +746,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			RlsConfig<TServices, TSession, L> | undefined
+			RlsConfig<TServices, TSession, L> | undefined,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -676,6 +776,9 @@ export class EndpointFactory<
 				L
 			>,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig as unknown as
@@ -684,13 +787,24 @@ export class EndpointFactory<
 		});
 	}
 
-	session<T>(
+	/**
+	 * Read a session before checking access. With `required: true`, a callback
+	 * that returns null or undefined sends the surface's first 401 refusal.
+	 *
+	 * @example
+	 * ```ts
+	 * const signedIn = api.session(({ auth }) => auth.getSession(), { required: true });
+	 * // A request without a session receives 401. The handler's session is non-nullable.
+	 * ```
+	 */
+	session<T, const TRequired extends boolean = false>(
 		session: SessionFn<TServices, TLogger, T, TDatabase>,
+		options?: { required?: TRequired },
 	): EndpointFactory<
 		TServices,
 		TBasePath,
 		TLogger,
-		T,
+		RequiredSession<T, TRequired>,
 		TAuthorizers,
 		TAuditStorage,
 		TAuditStorageServiceName,
@@ -698,13 +812,14 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		RlsConfig<TServices, T, TLogger> | undefined
+		RlsConfig<TServices, RequiredSession<T, TRequired>, TLogger> | undefined,
+		never
 	> {
 		return new EndpointFactory<
 			TServices,
 			TBasePath,
 			TLogger,
-			T,
+			RequiredSession<T, TRequired>,
 			TAuthorizers,
 			TAuditStorage,
 			TAuditStorageServiceName,
@@ -712,7 +827,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			RlsConfig<TServices, T, TLogger> | undefined
+			RlsConfig<TServices, RequiredSession<T, TRequired>, TLogger> | undefined,
+			never
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -720,10 +836,16 @@ export class EndpointFactory<
 			defaultAuthorizeFn: this.defaultAuthorizeFn as unknown as AuthorizeFn<
 				TServices,
 				TLogger,
-				T
+				RequiredSession<T, TRequired>
 			>,
 			defaultLogger: this.defaultLogger,
-			defaultSessionExtractor: session,
+			defaultSessionExtractor: session as SessionFn<
+				TServices,
+				TLogger,
+				RequiredSession<T, TRequired>,
+				TDatabase
+			>,
+			defaultSessionRequired: options?.required,
 			availableAuthorizers: this.availableAuthorizers,
 			defaultAuthorizerName: this.defaultAuthorizerName,
 			defaultAuthorizerScopes: this.defaultAuthorizerScopes,
@@ -732,14 +854,14 @@ export class EndpointFactory<
 			defaultActorExtractor: this
 				.defaultActorExtractor as unknown as ActorExtractor<
 				TServices,
-				T,
+				RequiredSession<T, TRequired>,
 				TLogger
 			>,
 			customSecuritySchemes: this.customSecuritySchemes,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig as unknown as
-				| RlsConfig<TServices, T, TLogger>
+				| RlsConfig<TServices, RequiredSession<T, TRequired>, TLogger>
 				| undefined,
 		});
 	}
@@ -762,7 +884,8 @@ export class EndpointFactory<
 		T,
 		TName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		never
 	> {
 		const service = serviceOf(source);
 
@@ -778,7 +901,8 @@ export class EndpointFactory<
 			T,
 			TName,
 			TSecuritySchemes,
-			TRlsConfig
+			TRlsConfig,
+			never
 		>({
 			defaultServices: this.defaultServices,
 			// The database is an edge like any `.dependsOn()`: without its id here an
@@ -804,6 +928,7 @@ export class EndpointFactory<
 			defaultAuditorStorage: this.defaultAuditorStorage,
 			defaultDatabaseService: service,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -829,7 +954,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		TAccess
 	> {
 		return new EndpointFactory<
 			TServices,
@@ -843,7 +969,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TRlsConfig
+			TRlsConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -863,6 +990,9 @@ export class EndpointFactory<
 				TLogger
 			>,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -887,7 +1017,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TRlsConfig
+		TRlsConfig,
+		TAccess
 	> {
 		return new EndpointFactory<
 			TServices,
@@ -901,7 +1032,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TRlsConfig
+			TRlsConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -916,6 +1048,9 @@ export class EndpointFactory<
 			defaultDatabaseService: this.defaultDatabaseService,
 			defaultActorExtractor: extractor,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -954,7 +1089,8 @@ export class EndpointFactory<
 		TDatabase,
 		TDatabaseServiceName,
 		TSecuritySchemes,
-		TConfig
+		TConfig,
+		TAccess
 	> {
 		return new EndpointFactory<
 			TServices,
@@ -968,7 +1104,8 @@ export class EndpointFactory<
 			TDatabase,
 			TDatabaseServiceName,
 			TSecuritySchemes,
-			TConfig
+			TConfig,
+			TAccess
 		>({
 			defaultServices: this.defaultServices,
 			defaultConstructs: this.defaultConstructs,
@@ -983,6 +1120,9 @@ export class EndpointFactory<
 			defaultDatabaseService: this.defaultDatabaseService,
 			defaultActorExtractor: this.defaultActorExtractor,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: this.defaultTags,
 			defaultRlsConfig: config,
@@ -1015,6 +1155,9 @@ export class EndpointFactory<
 			defaultDatabaseService: this.defaultDatabaseService,
 			defaultActorExtractor: this.defaultActorExtractor,
 			customSecuritySchemes: this.customSecuritySchemes,
+			defaultSessionRequired: this.defaultSessionRequired,
+			accessPolicy: this.accessPolicy,
+			namedAuthorization: this.namedAuthorization,
 			surface: this.surface,
 			defaultTags: withTag(this.defaultTags, { name, description }),
 			defaultRlsConfig: this.defaultRlsConfig,
@@ -1064,7 +1207,8 @@ export class EndpointFactory<
 		TAuditStorageServiceName,
 		TAuditAction,
 		TDatabase,
-		TDatabaseServiceName
+		TDatabaseServiceName,
+		TAccess
 	> {
 		const fullPath = EndpointFactory.joinPaths(path, this.basePath);
 		const builder = new EndpointBuilder<
@@ -1080,7 +1224,8 @@ export class EndpointFactory<
 			TAuditStorageServiceName,
 			TAuditAction,
 			TDatabase,
-			TDatabaseServiceName
+			TDatabaseServiceName,
+			TAccess
 		>(fullPath, method);
 
 		if (this.defaultAuthorizeFn) {
@@ -1101,6 +1246,9 @@ export class EndpointFactory<
 		}
 
 		builder._surface = this.surface;
+		builder._sessionRequired = this.defaultSessionRequired;
+		builder._accessPolicy = this.accessPolicy;
+		builder._namedAuthorization = this.namedAuthorization;
 		if (this.defaultTags.length) builder._tagList = [...this.defaultTags];
 
 		if (this.defaultSessionExtractor) {
@@ -1234,6 +1382,9 @@ export interface EndpointFactoryOptions<
 	>;
 	defaultLogger?: TLogger;
 	defaultSessionExtractor?: SessionFn<TServices, TLogger, TSession, TDatabase>;
+	defaultSessionRequired?: boolean;
+	accessPolicy?: AccessPolicy;
+	namedAuthorization?: NamedAuthorization;
 	availableAuthorizers?: Authorizer[];
 	defaultAuthorizerName?: TAuthorizers[number];
 	/** The scopes `defaultAuthorizerName` must grant, from `.authorizer(name, { scopes })`. */

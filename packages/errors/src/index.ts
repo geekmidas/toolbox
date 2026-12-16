@@ -6,6 +6,11 @@ export interface DeclaredErrorOptions {
 	cause?: Error;
 }
 
+/** Uses the surface's default authorization refusal when no code is given. */
+export type ForbiddenErrorOptions = Omit<DeclaredErrorOptions, 'code'> & {
+	code?: string;
+};
+
 type RefusalSource = 'declared' | 'message';
 
 type HttpErrorInit = HttpErrorOptions & { refusalSource?: RefusalSource };
@@ -148,7 +153,7 @@ export class HttpError extends Error {
 /** Shared construction of the two forms every named HTTP error accepts. */
 function namedRefusal(
 	status: number,
-	input: string | DeclaredErrorOptions | undefined,
+	input: string | ForbiddenErrorOptions | undefined,
 	details?: unknown,
 ): [status: number, message: string | undefined, options: HttpErrorInit] {
 	if (typeof input === 'object' && input !== null) {
@@ -232,11 +237,17 @@ export class UnauthorizedError extends HttpError {
  * throw new ForbiddenError({ code: 'permission_missing' });
  * // { status: 403, code: 'permission_missing', message: 'This action requires permission.' }
  * ```
+ *
+ * @example
+ * ```typescript
+ * throw new ForbiddenError({ details: { limit: 5 } });
+ * // An authorization rule uses the surface's configured 403 code and message.
+ * ```
  */
 export class ForbiddenError extends HttpError {
-	constructor(options: DeclaredErrorOptions);
+	constructor(options: ForbiddenErrorOptions);
 	constructor(message?: string, details?: any);
-	constructor(input?: string | DeclaredErrorOptions, details?: any) {
+	constructor(input?: string | ForbiddenErrorOptions, details?: any) {
 		super(...namedRefusal(403, input, details));
 	}
 }

@@ -22,6 +22,12 @@ export {
 	type SecurityRequirement,
 	type SecurityScheme,
 } from './Authorizer';
+export {
+	type AccessCheck,
+	type AccessGrant,
+	type AccessResource,
+	anyOf,
+} from './access';
 export type { ActorExtractor, MappedAudit } from './audit';
 export {
 	CallbackDeclaredTwice,

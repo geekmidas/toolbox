@@ -31,6 +31,11 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { edgeTo } from '../construct-interface';
 import type { StaticSite } from '../site';
+import {
+	type AccessEndpoint,
+	type AccessRefusal,
+	accessRefusals,
+} from './access';
 import type { EndpointSurface } from './Endpoint';
 import { RequestHeadersInvalid } from './headers';
 
@@ -81,6 +86,28 @@ export interface ProblemOptions {
 	 * ```
 	 */
 	fields?: { message: 'message' };
+	/**
+	 * The 401 refusals a session callback may throw. A required session that
+	 * returns no identity uses the first refusal.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ authentication: [{ code: 'signed_out', message: 'Sign in.' }] });
+	 * // A request with no required session gets 401 with code "signed_out".
+	 * ```
+	 */
+	authentication?: readonly AccessRefusal[];
+	/**
+	 * The 403 refusal for a missing grant or a custom rule that declines.
+	 *
+	 * @example
+	 * ```ts
+	 * api.problems({ authorization: { code: 'grant_missing', message: 'Request access.' } });
+	 * // A missing grant yields 403 with code "grant_missing" and details.missing.
+	 * ```
+	 */
+	authorization?: AccessRefusal;
+
 	/**
 	 * Status, code and issue format for input validation failures.
 	 *
@@ -269,17 +296,23 @@ interface MessageProblem extends Pick<Problem, 'type' | 'status' | 'details'> {
 	fields?: ProblemField[];
 }
 
-interface RefusalEndpoint {
-	method: string;
-	route: string;
+interface EndpointRefusals extends AccessEndpoint {
 	surface?: EndpointSurface;
 	errors?: readonly EndpointError[];
+	input?: unknown;
 }
 
-function declaredEndpointErrors(
-	endpoint: Pick<RefusalEndpoint, 'surface' | 'errors'>,
-) {
-	return mergeEndpointErrors(endpoint.surface?.refusals, endpoint.errors);
+interface RefusalEndpoint extends EndpointRefusals {
+	method: string;
+	route: string;
+}
+
+function declaredEndpointErrors(endpoint: EndpointRefusals) {
+	return mergeEndpointErrors(
+		accessRefusals(endpoint),
+		endpoint.surface?.refusals,
+		endpoint.errors,
+	);
 }
 
 /** A code thrown for a status the endpoint does not declare it under. */
@@ -642,11 +675,7 @@ function reasonPhrase(status: number): string {
  * The refusals an endpoint documents: each it declared, and on a problem
  * surface, the 422 its input schemas answer with.
  */
-export function documentedErrors(endpoint: {
-	surface?: EndpointSurface;
-	errors?: readonly EndpointError[];
-	input?: unknown;
-}): EndpointError[] {
+export function documentedErrors(endpoint: EndpointRefusals): EndpointError[] {
 	const declared = declaredEndpointErrors(endpoint);
 	const input = endpoint.input as Record<string, unknown> | undefined;
 	const options = endpoint.surface?.problems;
@@ -689,11 +718,7 @@ export function errorsByStatus(
  */
 export async function addErrorResponses(
 	operation: OpenAPIV3_1.OperationObject,
-	endpoint: {
-		surface?: EndpointSurface;
-		errors?: readonly EndpointError[];
-		input?: unknown;
-	},
+	endpoint: EndpointRefusals,
 	collector?: ComponentCollector,
 	envParser?: EnvironmentParser<{}>,
 ): Promise<void> {

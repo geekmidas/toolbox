@@ -1,11 +1,10 @@
 import { NotFoundError } from '@geekmidas/errors';
-import { auth } from '@kitchen-sink/constructs/auth.js';
+import { apiRefusals } from '@kitchen-sink/constructs/api-problems.js';
 import { sessions } from '@kitchen-sink/constructs/cache.js';
 import { users } from '@kitchen-sink/constructs/topics.js';
 import { z } from 'zod';
 import { emailsQueue } from '../queues/emails.js';
-import { router } from './router.js';
-import { requireUser } from './session.js';
+import { router, signedInRouter } from './router.js';
 
 export const UserSchema = z
 	.object({
@@ -17,6 +16,7 @@ export const UserSchema = z
 	.meta({ id: 'User' });
 
 const USERS_CACHE_KEY = 'users:all';
+const { userNotFound } = apiRefusals;
 
 /**
  * List users — demonstrates the cache service: serve from cache when warm,
@@ -113,30 +113,27 @@ export const createUser = router
 		};
 	});
 
-/**
- * Get a user by id — the session gate, actually closed.
- *
- * `.authorizer('iam')` is the deployed half; `requireUser` is the half that
- * runs everywhere, including here. Before, this endpoint called `getSession`
- * and threw the answer away, which reads as protected and is not.
- */
-export const getUser = router
+/** Get a user by ID as a signed-in member. */
+export const getUser = signedInRouter
 	.get('/users/:id')
-	// `requireUser` asks the auth server, so this endpoint names it.
-	.dependsOn([auth])
-	.params(z.object({ id: z.string().uuid() }))
+	.params(z.object({ id: z.uuid() }))
 	.authorizer('iam')
+	.authorize('users.read')
+	.error(userNotFound.status, userNotFound.code, userNotFound)
 	.output(UserSchema)
-	.handle(async ({ params, services, auditor, db, header }) => {
-		await requireUser({ services, header, db });
-
+	.handle(async ({ params, auditor, db }) => {
 		const user = await db
 			.selectFrom('users')
 			.selectAll()
 			.where('id', '=', params.id)
 			.executeTakeFirst();
 
-		if (!user) throw new NotFoundError(`No user ${params.id}`);
+		if (!user) {
+			throw new NotFoundError({
+				code: userNotFound.code,
+				details: { userId: params.id },
+			});
+		}
 
 		auditor.audit('user.viewed', { userId: user.id });
 
@@ -160,18 +157,18 @@ export const getUser = router
  * id in the URL would be an authorization question ("may I edit that one?")
  * dressed up as routing.
  */
-export const updateMe = router
+export const updateMe = signedInRouter
 	.patch('/me')
-	.dependsOn([auth, sessions])
+	.authorize('profile.update')
+	.error(userNotFound.status, userNotFound.code, userNotFound)
+	.dependsOn([sessions])
 	.body(z.object({ name: z.string().min(1) }))
 	.output(UserSchema)
 	.event(users, {
 		type: 'user.updated',
 		payload: (r) => ({ userId: r.id, changes: ['name'] }),
 	})
-	.handle(async ({ body, services, auditor, db, header }) => {
-		const session = await requireUser({ services, header, db });
-
+	.handle(async ({ body, services, auditor, db, session }) => {
 		const user = await db
 			.updateTable('users')
 			.set({ name: body.name, updated_at: new Date() })
@@ -179,7 +176,12 @@ export const updateMe = router
 			.returningAll()
 			.executeTakeFirst();
 
-		if (!user) throw new NotFoundError('Signed in as a user that is not here');
+		if (!user) {
+			throw new NotFoundError({
+				code: userNotFound.code,
+				details: { userId: session.id },
+			});
+		}
 
 		auditor.audit('user.viewed', { userId: user.id });
 
@@ -200,9 +202,9 @@ export const updateMe = router
  * This is what makes the topic a feature rather than a demonstration: an
  * endpoint whose contents exist only because a subscriber ran.
  */
-export const listNotifications = router
+export const listNotifications = signedInRouter
 	.get('/notifications')
-	.dependsOn([auth])
+	.authorize('notifications.read')
 	.output(
 		z.object({
 			notifications: z
@@ -215,9 +217,7 @@ export const listNotifications = router
 				.array(),
 		}),
 	)
-	.handle(async ({ services, db, header }) => {
-		const session = await requireUser({ services, header, db });
-
+	.handle(async ({ db, session }) => {
 		const rows = await db
 			.selectFrom('notifications')
 			.selectAll()

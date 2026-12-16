@@ -49,6 +49,7 @@ export default defineConfig({
           { text: 'Project Structure', link: '/guide/project-structure' },
           { text: 'CLI Reference', link: '/guide/cli-reference' },
           { text: 'Workspaces', link: '/guide/workspaces' },
+          { text: 'Surface Access', link: '/guide/surface-access' },
           { text: 'Typed API Client', link: '/guide/openapi-typescript' },
           { text: 'File Server Processors', link: '/guide/file-server-processors' },
           { text: 'Object Events', link: '/guide/object-events' },
