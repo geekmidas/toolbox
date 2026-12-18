@@ -19,16 +19,10 @@
  */
 
 import { GkmError } from '../errors';
+import type { StageBackupsConfig } from '../workspace/types';
 
 /** What one stage's entry may be. */
-export type StageBackupsEntry =
-	| false
-	| {
-			every?: string;
-			cron?: string;
-			keep?: string;
-			pitr?: true | { keep?: string; base?: string };
-	  };
+export type StageBackupsEntry = StageBackupsConfig;
 
 /** The default: every day at 02:00 UTC, kept 30 days. */
 export const DEFAULT_EVERY = '1d';
@@ -37,6 +31,9 @@ export const DEFAULT_KEEP = '30d';
 /** `pitr: true`: a base backup every day, a restore reaching back 14 days. */
 export const DEFAULT_PITR_KEEP = '14d';
 export const DEFAULT_PITR_BASE = '1d';
+
+/** The WAL-G release built by default into both PITR images. */
+export const WALG_VERSION = 'v3.0.11';
 
 /** Where an `every` schedule is counted from: 02:00 UTC. */
 export const EVERY_ANCHOR_SECONDS = 2 * 60 * 60;
@@ -133,6 +130,8 @@ export type BackupSchedule = CronSchedule | IntervalSchedule;
 
 /** A stage's point-in-time recovery, as the stack runs it. */
 export interface StagePitr {
+	/** The WAL-G release built into both images. */
+	walGVersion: string;
 	/** How many days a base backup is kept: how far back a restore reaches. */
 	keepDays: number;
 	/** How often a base backup is taken. */
@@ -217,12 +216,12 @@ function checkPitr(
 		throw new BackupsEntryInvalid(
 			stage,
 			entry,
-			'has a pitr that is neither true nor { keep, base }',
+			'has a pitr that is neither true nor { keep, base, walGVersion }',
 		);
 	}
 	const pitr = (value === true ? {} : value) as Record<string, unknown>;
 	const unknown = Object.keys(pitr).filter(
-		(key) => !['keep', 'base'].includes(key),
+		(key) => !['keep', 'base', 'walGVersion'].includes(key),
 	);
 	if (unknown.length > 0) {
 		throw new BackupsEntryInvalid(
@@ -240,6 +239,18 @@ function checkPitr(
 			);
 		}
 	}
+	const walGVersion =
+		pitr.walGVersion === undefined ? WALG_VERSION : pitr.walGVersion;
+	if (
+		typeof walGVersion !== 'string' ||
+		!/^v\d+\.\d+\.\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?$/.test(walGVersion)
+	) {
+		throw new BackupsEntryInvalid(
+			stage,
+			entry,
+			`has a pitr.walGVersion that is not a WAL-G release tag (e.g. '${WALG_VERSION}')`,
+		);
+	}
 	const keepDays = parseRetention(
 		stage,
 		(pitr.keep as string | undefined) ?? DEFAULT_PITR_KEEP,
@@ -251,6 +262,7 @@ function checkPitr(
 		'pitr.base',
 	);
 	return {
+		walGVersion,
 		keepDays,
 		base: { kind: 'every', seconds, offset: EVERY_ANCHOR_SECONDS },
 		walKeepDays: keepDays + Math.ceil(seconds / 86_400),

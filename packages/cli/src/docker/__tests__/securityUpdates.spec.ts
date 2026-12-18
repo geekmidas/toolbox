@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WALG_VERSION } from '../../backups/schedule';
 import * as backups from '../../backups/service';
 import { SECURITY_UPDATES_ARG } from '../securityUpdates';
 import * as apps from '../templates';
@@ -20,12 +21,18 @@ describe('generated Dockerfile security updates', () => {
 		...Object.entries(apps)
 			.filter(([name]) => /^generate.*Dockerfile$/.test(name))
 			.map(([name, generate]) => [name, generate(appOptions)] as const),
-		...Object.entries(backups)
-			.filter(([name]) => name.endsWith('Dockerfile'))
-			.flatMap(([name, generate]) => [
-				[name, generate('postgres:18-alpine')] as const,
-				[`${name} with PITR`, generate('postgres:18-alpine', true)] as const,
-			]),
+		[
+			'backupsDockerfile',
+			backups.backupsDockerfile('postgres:18-alpine'),
+		] as const,
+		[
+			'backupsDockerfile with PITR',
+			backups.backupsDockerfile('postgres:18-alpine', WALG_VERSION),
+		] as const,
+		[
+			'pitrPostgresDockerfile',
+			backups.pitrPostgresDockerfile('postgres:18-alpine', WALG_VERSION),
+		] as const,
 	];
 
 	it.each(

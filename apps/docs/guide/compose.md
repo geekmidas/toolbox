@@ -2413,6 +2413,14 @@ base backup is taken — a number and a unit, counted from 02:00 UTC, at least
 hourly. A shorter `base` means less WAL to replay on a restore, and more base
 backups stored.
 
+`pitr.walGVersion` optionally selects a WAL-G release tag for that stage, for
+example `pitr: { walGVersion: 'v3.0.11' }`. Both the Postgres and backups images
+are built using the selected release, and changing the tag changes both image
+names. With `pitr: true` or without the version
+override, gkm builds its patched default (WAL-G v3.0.11 with
+`golang.org/x/net` v0.64.0). Selecting another release uses that release's
+dependencies. The images are still scanned before deployment.
+
 **The stack's Postgres archives its WAL.** Its `postgres` service is built on
 the server from the stack's own Postgres image with [WAL-G](https://github.com/wal-g/wal-g)
 added — compiled from source in a build stage, linked statically, so it runs on

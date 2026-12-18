@@ -22,7 +22,10 @@ import { isStackKey } from '../../secrets/stackKeys';
 import { initStageSecrets } from '../../secrets/storage';
 import type { StageSecrets } from '../../secrets/types';
 import { WorkspaceConfigSchema } from '../../workspace/schema';
-import type { NormalizedWorkspace } from '../../workspace/types';
+import type {
+	NormalizedWorkspace,
+	StageBackupsConfig,
+} from '../../workspace/types';
 import {
 	backupExpiries,
 	intoDatabase,
@@ -35,6 +38,7 @@ import {
 	BackupRetentionInvalid,
 	BackupsEntryInvalid,
 	checkStageBackups,
+	WALG_VERSION,
 } from '../schedule';
 import {
 	BACKUPS_SERVICE,
@@ -43,6 +47,7 @@ import {
 	PITR_KEY,
 	PitrKeyMissing,
 	POSTGRES_SERVICE,
+	walgStage,
 } from '../service';
 
 const WITH_DATABASE = {
@@ -70,6 +75,7 @@ describe('deploy.backups.<stage>.pitr', () => {
 		const backups = checkStageBackups('prod', { pitr: true });
 		if (!backups) return expect.unreachable();
 		expect(backups.pitr).toMatchObject({
+			walGVersion: WALG_VERSION,
 			keepDays: 14,
 			base: { kind: 'every', seconds: 86_400, offset: 7_200 },
 			walKeepDays: 15,
@@ -90,6 +96,7 @@ describe('deploy.backups.<stage>.pitr', () => {
 		});
 		if (!sixHourly) return expect.unreachable();
 		expect(sixHourly.pitr).toMatchObject({
+			walGVersion: WALG_VERSION,
 			keepDays: 7,
 			base: { seconds: 6 * 3600 },
 			walKeepDays: 8,
@@ -97,6 +104,54 @@ describe('deploy.backups.<stage>.pitr', () => {
 		const weekly = checkStageBackups('prod', { pitr: { base: '7d' } });
 		if (!weekly) return expect.unreachable();
 		expect(weekly.pitr?.walKeepDays).toBe(14 + 7);
+	});
+
+	it('resolves a release per stage through the workspace config', () => {
+		const entries = {
+			prod: { pitr: { walGVersion: 'v3.0.12' } },
+			staging: { pitr: { walGVersion: 'v3.1.0-rc.1' } },
+		} satisfies Record<string, StageBackupsConfig>;
+		const parsed = WorkspaceConfigSchema.safeParse({
+			apps: {},
+			stages: { local: 'dev', deployed: ['prod', 'staging'] },
+			deploy: { backups: entries },
+		});
+		expect(parsed.success).toBe(true);
+		const ws = workspace(entries);
+		for (const stage of ['prod', 'staging'] as const) {
+			const choice = stageBackups(ws, WITH_DATABASE, stage);
+			if (choice.mode !== 'on') return expect.unreachable();
+			expect(choice.backups.pitr?.walGVersion).toBe(
+				entries[stage].pitr.walGVersion,
+			);
+		}
+	});
+
+	it.each([
+		'',
+		'main',
+		'3.0.11',
+		'--help',
+		'v3.0.11; echo unsafe',
+		'v3.0.11\nRUN echo unsafe',
+		'v3.0.11\n',
+		'v3.0.11/other',
+		'v3.0.11$(id)',
+		null,
+		11,
+	])('refuses unsafe WAL-G version %j through both config paths', (walGVersion) => {
+		const entry = { pitr: { walGVersion } };
+		expect(() => checkStageBackups('prod', entry)).toThrow(BackupsEntryInvalid);
+		const parsed = WorkspaceConfigSchema.safeParse({
+			apps: {},
+			stages: { local: 'dev', deployed: ['prod'] },
+			deploy: { backups: { prod: entry } },
+		});
+		expect(parsed.success).toBe(false);
+		expect(JSON.stringify(parsed.error?.issues)).toContain(
+			'deploy.backups.prod',
+		);
+		expect(JSON.stringify(parsed.error?.issues)).toContain('pitr.walGVersion');
 	});
 
 	it.each([
@@ -228,14 +283,15 @@ describe("a stage with point-in-time recovery's stack", () => {
 	function stack(
 		stage = 'production',
 		custom: Record<string, string> = { BACKUPS_URL, PITR_KEY: KEY },
-		options: { buildOnly?: boolean } = {},
+		options: { buildOnly?: boolean; workspace?: NormalizedWorkspace } = {},
 	): ComposeStack {
+		const workspace = options.workspace ?? ws;
 		return composeStack({
-			workspace: ws,
+			workspace,
 			manifest,
 			background,
 			stage,
-			identity: deployIdentity(ws, stage),
+			identity: deployIdentity(workspace, stage),
 			images: { mode: 'pull', tag: 'v1' },
 			secrets: secrets(custom),
 			localCredentials: TEST_CREDENTIALS,
@@ -279,17 +335,56 @@ describe("a stage with point-in-time recovery's stack", () => {
 
 		const dockerfile = s.backups?.pitr?.postgres.files.Dockerfile ?? '';
 		expect(dockerfile).toContain('FROM golang:1-alpine AS wal-g');
-		expect(dockerfile).toContain('--branch v3.0.10');
+		expect(dockerfile).toContain(`--branch ${WALG_VERSION}`);
+		expect(dockerfile).toContain('RUN go get golang.org/x/net@v0.64.0');
 		expect(dockerfile).toContain('-tags libsodium');
 		// Stamped with its release, not a v0.0.0 pseudo-version scanners
 		// match against advisories fixed in WAL-G 1.1.
 		expect(dockerfile).toContain('go build -buildvcs=false');
 		expect(dockerfile).toContain(
-			'-X github.com/wal-g/wal-g/cmd/pg.walgVersion=v3.0.10',
+			`-X github.com/wal-g/wal-g/cmd/pg.walgVersion=${WALG_VERSION}`,
 		);
 		expect(dockerfile).toContain('FROM postgres:18-alpine');
 		expect(dockerfile).toContain(
 			'COPY --from=wal-g /wal-g /usr/local/bin/wal-g',
+		);
+	});
+
+	it('uses the same selected release in both images and changes their identity', () => {
+		const defaultStack = stack();
+		const workspace: NormalizedWorkspace = {
+			...ws,
+			deploy: {
+				...ws.deploy,
+				backups: {
+					production: { pitr: { walGVersion: 'v3.0.12' } },
+					staging: { pitr: { walGVersion: 'v3.1.0-rc.1' } },
+				},
+			},
+		};
+		const production = stack('production', undefined, { workspace });
+		const staging = stack('staging', undefined, { workspace });
+		for (const [s, version] of [
+			[defaultStack, WALG_VERSION],
+			[production, 'v3.0.12'],
+			[staging, 'v3.1.0-rc.1'],
+		] as const) {
+			const backups = s.backups!;
+			expect(backups.files.Dockerfile).toContain(walgStage(version));
+			expect(backups.pitr?.postgres.files.Dockerfile).toContain(
+				walgStage(version),
+			);
+			expect(backups.files.Dockerfile).toContain(`--branch ${version}`);
+			expect(backups.pitr?.postgres.files.Dockerfile).toContain(
+				`-X github.com/wal-g/wal-g/cmd/pg.walgVersion=${version}`,
+			);
+		}
+		expect(defaultStack.backups?.image).not.toBe(production.backups?.image);
+		expect(defaultStack.backups?.pitr?.postgres.image).not.toBe(
+			production.backups?.pitr?.postgres.image,
+		);
+		expect(production.backups?.files.Dockerfile).not.toContain(
+			'go get golang.org/x/net@',
 		);
 	});
 

@@ -464,6 +464,8 @@ export interface StagePitrConfig {
 	keep?: string;
 	/** How often a base backup is taken, counted from 02:00 UTC: `'1d'`. At least `'1h'`. */
 	base?: string;
+	/** WAL-G release tag to build for this stage. Defaults to Toolbox's patched release. */
+	walGVersion?: string;
 }
 
 /** `objects: { provider: 's3' }` — a bucket per construct in the stage's account. */
