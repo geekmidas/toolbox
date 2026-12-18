@@ -1,5 +1,25 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.223
+
+### Patch Changes
+
+- 🐛 [`f4e29bb`](https://github.com/geekmidas/toolbox/commit/f4e29bb34629ba803305e888e5a5bdd34f51890b) Thanks [@geekmidas](https://github.com/geekmidas)! - Build WAL-G v3.0.11 with golang.org/x/net v0.64.0 to fix CVE-2026-97044 and CVE-2026-97047 in both PITR images. Allow a stage to select its own WAL-G release through `deploy.backups.<stage>.pitr.walGVersion`.
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.223
+  - @geekmidas/constructs@10.0.0-alpha.223
+  - @geekmidas/db@10.0.0-alpha.223
+  - @geekmidas/edge@10.0.0-alpha.223
+  - @geekmidas/envkit@10.0.0-alpha.223
+  - @geekmidas/errors@10.0.0-alpha.223
+  - @geekmidas/logger@10.0.0-alpha.223
+  - @geekmidas/manifest@10.0.0-alpha.223
+  - @geekmidas/schema@10.0.0-alpha.223
+  - @geekmidas/services@10.0.0-alpha.223
+  - @geekmidas/storage@10.0.0-alpha.223
+  - @geekmidas/telescope@10.0.0-alpha.223
+
 ## 10.0.0-alpha.222
 
 ### Patch Changes

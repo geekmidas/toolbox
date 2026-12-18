@@ -1,5 +1,27 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.223
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/audit@10.0.0-alpha.223
+  - @geekmidas/auth@10.0.0-alpha.223
+  - @geekmidas/cache@10.0.0-alpha.223
+  - @geekmidas/db@10.0.0-alpha.223
+  - @geekmidas/emailkit@10.0.0-alpha.223
+  - @geekmidas/envkit@10.0.0-alpha.223
+  - @geekmidas/errors@10.0.0-alpha.223
+  - @geekmidas/events@10.0.0-alpha.223
+  - @geekmidas/logger@10.0.0-alpha.223
+  - @geekmidas/manifest@10.0.0-alpha.223
+  - @geekmidas/rate-limit@10.0.0-alpha.223
+  - @geekmidas/schema@10.0.0-alpha.223
+  - @geekmidas/services@10.0.0-alpha.223
+  - @geekmidas/storage@10.0.0-alpha.223
+  - @geekmidas/telescope@10.0.0-alpha.223
+  - @geekmidas/testkit@10.0.0-alpha.223
+
 ## 10.0.0-alpha.222
 
 ### Patch Changes

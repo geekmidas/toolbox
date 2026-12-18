@@ -1,5 +1,13 @@
 # @geekmidas/audit
 
+## 10.0.0-alpha.223
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.223
+  - @geekmidas/schema@10.0.0-alpha.223
+
 ## 10.0.0-alpha.222
 
 ### Patch Changes

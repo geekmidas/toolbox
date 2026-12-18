@@ -1,5 +1,15 @@
 # @geekmidas/testkit
 
+## 10.0.0-alpha.223
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/emailkit@10.0.0-alpha.223
+  - @geekmidas/envkit@10.0.0-alpha.223
+  - @geekmidas/logger@10.0.0-alpha.223
+  - @geekmidas/services@10.0.0-alpha.223
+
 ## 10.0.0-alpha.222
 
 ### Patch Changes

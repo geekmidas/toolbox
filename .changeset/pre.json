@@ -259,6 +259,7 @@
     "owner-creates-extensions",
     "patch-pitr-postgres-image",
     "patched-node-image",
+    "patched-walg-per-stage",
     "pin-floci",
     "ports-avoid-bound",
     "postgres-pitr",

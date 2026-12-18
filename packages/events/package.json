@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/events",
-	"version": "10.0.0-alpha.222",
+	"version": "10.0.0-alpha.223",
 	"type": "module",
 	"exports": {
 		".": {
