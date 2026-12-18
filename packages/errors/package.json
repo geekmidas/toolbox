@@ -1,6 +1,6 @@
 {
 	"name": "@geekmidas/errors",
-	"version": "10.0.0-alpha.221",
+	"version": "10.0.0-alpha.222",
 	"type": "module",
 	"exports": {
 		".": {

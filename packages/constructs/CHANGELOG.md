@@ -1,5 +1,46 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.222
+
+### Patch Changes
+
+- [#674](https://github.com/geekmidas/toolbox/pull/674) [`786f571`](https://github.com/geekmidas/toolbox/commit/786f5711f3cbbc0a0e21159b8ad6b5276a1727c1) Thanks [@geekmidas](https://github.com/geekmidas)! - Webhooks refuse an IPv4 address written inside IPv6
+
+  A webhook URL such as `https://[::ffff:127.0.0.1]/` was accepted and
+  delivered to. A URL writes that host as `::ffff:7f00:1`, and the address check
+  only recognised the dotted spelling, so loopback, the private ranges and the
+  cloud metadata address (`169.254.169.254`) could all be reached by spelling
+  them in IPv6. A name whose AAAA record held such an address got through the
+  same way at delivery.
+
+  IPv6 addresses are now read by their groups rather than their spelling. One
+  that carries an IPv4 address is judged by the address it reaches: mapped
+  (`::ffff:0:0/96`, either spelling), IPv4-compatible (`::/96`), NAT64
+  (`64:ff9b::/96`) and 6to4 (`2002::/16`). Teredo, local-use NAT64, site-local
+  (`fec0::/10`), discard and documentation ranges are refused outright.
+
+  `isPrivateAddress` reads the hex spelling of a mapped address too, so the
+  proxies a REST API, an auth server or a WebSocket API trusts are recognised
+  however their address is written.
+
+- Updated dependencies []:
+  - @geekmidas/audit@10.0.0-alpha.222
+  - @geekmidas/auth@10.0.0-alpha.222
+  - @geekmidas/cache@10.0.0-alpha.222
+  - @geekmidas/db@10.0.0-alpha.222
+  - @geekmidas/emailkit@10.0.0-alpha.222
+  - @geekmidas/envkit@10.0.0-alpha.222
+  - @geekmidas/errors@10.0.0-alpha.222
+  - @geekmidas/events@10.0.0-alpha.222
+  - @geekmidas/logger@10.0.0-alpha.222
+  - @geekmidas/manifest@10.0.0-alpha.222
+  - @geekmidas/rate-limit@10.0.0-alpha.222
+  - @geekmidas/schema@10.0.0-alpha.222
+  - @geekmidas/services@10.0.0-alpha.222
+  - @geekmidas/storage@10.0.0-alpha.222
+  - @geekmidas/telescope@10.0.0-alpha.222
+  - @geekmidas/testkit@10.0.0-alpha.222
+
 ## 10.0.0-alpha.221
 
 ### Patch Changes
