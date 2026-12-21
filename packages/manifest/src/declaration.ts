@@ -1454,12 +1454,18 @@ export interface ProvidesByKind {
 	 * (`apiKey`), a site's (`browserKey`, by referrer), a mobile app's on
 	 * Android and on iOS. Each caller holds a key of its own under its role's
 	 * name (`mapsEnvironment`, `mapsKeyOf`).
+	 *
+	 * `androidCert` is no key: it is the SHA-1 signing certificate an Android
+	 * app sends beside its key (`X-Android-Cert`) when it calls a web service
+	 * itself, since an app cannot read its own signature. Kept per caller as
+	 * a key is, and optional: an unrestricted key needs none.
 	 */
 	maps: {
 		apiKey: string;
 		browserKey: string;
 		androidKey: string;
 		iosKey: string;
+		androidCert: string;
 	};
 	/** The value itself. A secret has no address to hand out instead. */
 	secret: { value: string };

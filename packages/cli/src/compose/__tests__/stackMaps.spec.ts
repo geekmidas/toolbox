@@ -244,3 +244,46 @@ describe('the local stage', () => {
 		}).toEqual({ api: 'by-hand', jobs: 'by-hand' });
 	});
 });
+
+describe('a phone that calls Maps', () => {
+	const withPhone = (): ConstructManifest => ({
+		...manifest,
+		App: {
+			kind: 'mobile-app',
+			id: 'App',
+			variant: 'expo',
+			app: { path: 'apps/app' },
+			android: { package: 'com.acme.app' },
+			dependencies: [edge],
+			environment: {
+				client: mapsEnvironment('Maps', {
+					construct: 'App',
+					side: 'client',
+					relation: 'caller',
+					mobile: ['android'],
+				}),
+			},
+		} as unknown as Declaration,
+	});
+	const values = (custom: Record<string, string>) =>
+		stack(
+			'production',
+			{ ...OWN, MAPS_ANDROID_KEY_APP: 'app-own', ...custom },
+			{ manifest: withPhone() },
+		).mobileApps.find((app) => app.name === 'app')?.values;
+
+	it('hands it its own key and the certificate the key allows', () => {
+		expect(values({ MAPS_ANDROID_CERT_APP: 'ABCDEF' })).toMatchObject({
+			EXPO_PUBLIC_MAPS_ANDROID_KEY: 'app-own',
+			EXPO_PUBLIC_MAPS_ANDROID_CERT: 'ABCDEF',
+		});
+	});
+
+	it('builds without a certificate the stage does not hold', () => {
+		const built = values({});
+		expect({
+			key: built?.EXPO_PUBLIC_MAPS_ANDROID_KEY,
+			cert: built && 'EXPO_PUBLIC_MAPS_ANDROID_CERT' in built,
+		}).toEqual({ key: 'app-own', cert: false });
+	});
+});

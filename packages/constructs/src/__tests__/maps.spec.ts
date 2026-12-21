@@ -7,7 +7,7 @@ import { MobileApp } from '../mobile-app';
 describe('Maps', () => {
 	const maps = new Maps('Maps', { apis: ['places', 'maps', 'places'] });
 
-	it('declares its APIs, once each, and a key for every kind of caller', () => {
+	it('declares its APIs, once each, a key for every kind of caller, and the Android certificate', () => {
 		expect(maps.declare()).toEqual([
 			{
 				kind: 'maps',
@@ -18,6 +18,7 @@ describe('Maps', () => {
 					'MAPS_BROWSER_KEY',
 					'MAPS_ANDROID_KEY',
 					'MAPS_IOS_KEY',
+					'MAPS_ANDROID_CERT',
 				],
 			},
 		]);

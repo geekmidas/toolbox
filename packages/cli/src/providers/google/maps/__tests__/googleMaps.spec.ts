@@ -365,6 +365,7 @@ describe('the google provider for maps', () => {
 		await provider.ensure(run.ctx);
 
 		expect(Object.keys(run.secrets).sort()).toEqual([
+			'MAPS_ANDROID_CERT_APP',
 			'MAPS_ANDROID_KEY_APP',
 			'MAPS_API_KEY_GEOCODE',
 			'MAPS_BROWSER_KEY_WEB',
@@ -742,6 +743,7 @@ describe('the google provider for maps', () => {
 			'MAPS_API_KEY_GEOCODE',
 			'MAPS_BROWSER_KEY_WEB',
 			'MAPS_ANDROID_KEY_APP',
+			'MAPS_ANDROID_CERT_APP',
 			'MAPS_IOS_KEY_APP',
 		]);
 	});
@@ -1143,7 +1145,7 @@ describe('a mobile app that declares one platform or neither', () => {
 		[
 			'only Android',
 			{ android: { package: 'com.shop.app' } },
-			['MAPS_ANDROID_KEY_APP'],
+			['MAPS_ANDROID_CERT_APP', 'MAPS_ANDROID_KEY_APP'],
 		],
 		[
 			'only iOS',
@@ -1433,6 +1435,58 @@ describe("an Android key's signing certificates", () => {
 		});
 	});
 
+	it('hands the app the configured certificate before EAS’s, as the header takes it', async () => {
+		const run = stage({ manifest: androidApp() });
+
+		await withEas.ensure(run.ctx);
+
+		expect(run.secrets.MAPS_ANDROID_CERT_APP).toBe(SHA1.replace(/:/g, ''));
+	});
+
+	it('hands the app EAS’s certificate on a stage that configures none', async () => {
+		const run = stage({
+			manifest: androidApp(),
+			config: { android: { sha1: [] } },
+		});
+
+		await withEas.ensure(run.ctx);
+
+		expect(run.secrets.MAPS_ANDROID_CERT_APP).toBe(EAS_SHA1.replace(/:/g, ''));
+	});
+
+	it('hands the app its certificate beside a key the stage set by hand', async () => {
+		const run = stage({
+			manifest: androidApp(false),
+			secrets: { MAPS_ANDROID_KEY_APP: 'AIza-by-hand' },
+		});
+
+		await provider.ensure(run.ctx);
+
+		expect({ created: google.created, secrets: run.secrets }).toEqual({
+			created: 0,
+			secrets: {
+				MAPS_ANDROID_KEY_APP: 'AIza-by-hand',
+				MAPS_ANDROID_CERT_APP: SHA1.replace(/:/g, ''),
+			},
+		});
+	});
+
+	it('writes the certificate again when the configured one changes', async () => {
+		const first = stage({ manifest: androidApp(false) });
+		await provider.ensure(first.ctx);
+		const OTHER = SHA1.replace('AB:CD', '12:34');
+		const after = stage({
+			manifest: androidApp(false),
+			secrets: first.secrets,
+			records: first.records,
+			config: { android: { sha1: [OTHER] } },
+		});
+
+		await provider.ensure(after.ctx);
+
+		expect(after.secrets.MAPS_ANDROID_CERT_APP).toBe(OTHER.replace(/:/g, ''));
+	});
+
 	it('names where the SHA-1 goes', () => {
 		expect(
 			new MapsAndroidKeyUnsigned('Maps', 'App', STAGE, false).message,
@@ -1552,6 +1606,25 @@ describe('a key nothing holds any more', () => {
 			record: false,
 			change: "delete the Web's browser key, which nothing holds",
 		});
+	});
+
+	it('deletes the certificate of an Android caller that left the graph', async () => {
+		const first = stage({});
+		await provider.ensure(first.ctx);
+		const { App: _app, ...withoutApp } = everyCaller as Record<string, unknown>;
+
+		const after = stage({
+			manifest: withoutApp as unknown as ConstructManifest,
+			secrets: first.secrets,
+			records: first.records,
+			retireOldKeys: true,
+		});
+		await provider.ensure(after.ctx);
+
+		expect(Object.keys(after.secrets).sort()).toEqual([
+			'MAPS_API_KEY_GEOCODE',
+			'MAPS_BROWSER_KEY_WEB',
+		]);
 	});
 
 	it('deletes the keys of a construct nothing calls now', async () => {

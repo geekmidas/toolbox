@@ -212,6 +212,51 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 		});
 	});
 
+	it('hands a mobile app its own Android certificate beside its key', () => {
+		const env = processEnv(
+			manifest,
+			{ app: 'app' },
+			{
+				MAPS_ANDROID_KEY_APP: 'app-own',
+				MAPS_ANDROID_CERT_APP: 'ABCDEF',
+				MAPS_ANDROID_CERT: 'by-hand',
+			},
+			{},
+		);
+
+		expect({
+			key: env.EXPO_PUBLIC_MAPS_ANDROID_KEY,
+			cert: env.EXPO_PUBLIC_MAPS_ANDROID_CERT,
+		}).toEqual({ key: 'app-own', cert: 'ABCDEF' });
+	});
+
+	it('hands a mobile app no certificate where the stage holds none', () => {
+		const env = processEnv(
+			manifest,
+			{ app: 'app' },
+			{ MAPS_ANDROID_KEY: 'unrestricted' },
+			{},
+		);
+
+		expect({
+			key: env.EXPO_PUBLIC_MAPS_ANDROID_KEY,
+			cert: 'EXPO_PUBLIC_MAPS_ANDROID_CERT' in env,
+		}).toEqual({ key: 'unrestricted', cert: false });
+	});
+
+	it('lists no holder for the certificate: nothing is made for it', () => {
+		expect(
+			mapsHolders(manifest).filter((holder) => holder.caller === 'App'),
+		).toEqual([
+			{
+				maps: 'Maps',
+				role: 'androidKey',
+				caller: 'App',
+				key: 'MAPS_ANDROID_KEY',
+			},
+		]);
+	});
+
 	it('hands a site its own browser key, and no one’s server key', () => {
 		const env = processEnv(manifest, { app: 'web' }, stored, {});
 

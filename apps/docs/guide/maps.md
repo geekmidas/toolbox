@@ -25,7 +25,7 @@ and reads it under the role's name:
 |---|---|---|
 | a server process — an API, a worker, a function no worker runs | `MAPS_API_KEY`, as `services.maps.apiKey` | the declared web services, and the stage's server address where it runs on one |
 | a site | `MAPS_BROWSER_KEY`, inlined as `VITE_`/`NEXT_PUBLIC_MAPS_BROWSER_KEY` | the APIs, and that site's host as referrer |
-| a mobile app | `MAPS_ANDROID_KEY` and `MAPS_IOS_KEY`, inlined as `EXPO_PUBLIC_…` | the APIs, and that app's Android package and signing certificates, or its iOS bundle id |
+| a mobile app | `MAPS_ANDROID_KEY` and `MAPS_IOS_KEY`, inlined as `EXPO_PUBLIC_…`, and on Android `MAPS_ANDROID_CERT` | the APIs, and that app's Android package and signing certificates, or its iOS bundle id |
 
 Two sites that call Maps get two browser keys, each allowed only from its own
 host; two apps, two Android keys. The code is the same in each — it reads
@@ -93,20 +93,56 @@ cover.
 
 ## On a phone
 
-`react-native-maps` reads its keys from native config (the Android manifest
-and the iOS plist), not from JavaScript. The construct's config plugin puts
-the `EXPO_PUBLIC_` keys the app is handed there:
+gkm hands a mobile app its keys and what Google checks them against, and
+leaves the map library to the app. The app reads, inlined:
+
+| Name | What |
+|---|---|
+| `EXPO_PUBLIC_MAPS_ANDROID_KEY` | its Android key |
+| `EXPO_PUBLIC_MAPS_IOS_KEY` | its iOS key |
+| `EXPO_PUBLIC_MAPS_ANDROID_CERT` | on Android, the SHA-1 of the signing certificate its key allows, hex with no colons — optional |
+
+A map SDK reads its key from native config (the Android manifest, the iOS
+plist), so the app hands the keys to its own library's config plugin.
+`mobileMapsKeys()` names them — `mobileMapsKeys('Places')` for a construct
+with another name:
 
 ```ts
 // apps/app/app.config.ts
-plugins: ['@geekmidas/constructs/maps/expo'],
-// a construct with another name:
-plugins: [['@geekmidas/constructs/maps/expo', { maps: 'Places' }]],
+import { mobileMapsKeys } from '@geekmidas/constructs/maps/expo';
+
+const keys = mobileMapsKeys();
+
+export default {
+  plugins: [
+    [
+      'react-native-maps',
+      {
+        iosGoogleMapsApiKey: process.env[keys.ios],
+        androidGoogleMapsApiKey: process.env[keys.android],
+      },
+    ],
+  ],
+};
 ```
 
-`gkm eas:sync`, and so `gkm publish`, refuses with `MapsKeysNotInNativeConfig`
-an app that depends on a `Maps` and never hands the keys over, since its store
-build would ship a map that never loads.
+A web service the app calls itself over HTTP — Places, Geocoding — checks
+a restricted key by headers: Android sends `X-Android-Package` (its
+package) and `X-Android-Cert` (`EXPO_PUBLIC_MAPS_ANDROID_CERT`), iOS
+`X-Ios-Bundle-Identifier` (its bundle id). An app cannot read its own signing
+certificate from JavaScript, so the stage hands it over: the google provider
+writes it beside the app's Android key (`MAPS_ANDROID_CERT_APP`). On a stage
+with no provider it is set by hand, like the keys, or left out for an
+unrestricted key.
+
+Only one certificate is handed over: the first the Android key allows — the
+stage's configured ones (`deploy.maps.<stage>.android.sha1`, Play's
+app-signing certificate) before the keystores EAS signs with. A stage shipped
+through Play sends Play's, one built by EAS alone EAS's. A build signed with
+another certificate the key allows, such as an EAS-signed internal build on
+a stage that lists Play's, still sends that first one — and Google accepts
+it, since it checks the header against the key's allowed list, not the
+signature of the app that sent it.
 
 ## Locally
 
@@ -218,7 +254,10 @@ signing certificate, from Play Console → Test and release → App integrity �
 that ships the app through Google Play (`deploy.mobile.<stage>` is
 `google-play`) needs Play's; any other stage needs one or the other. With
 none, the deploy stops with `MapsAndroidKeyUnsigned` rather than make a key
-anyone who unpacks the app could use. **iOS** keys are restricted to the
+anyone who unpacks the app could use. Beside each Android key the deploy
+writes the first of those certificates, `android.sha1`'s before EAS's, as
+the app's `MAPS_ANDROID_CERT_APP` — what the app sends as `X-Android-Cert`
+(see [On a phone](#on-a-phone)). **iOS** keys are restricted to the
 `MobileApp`'s `ios.bundleIdentifier`. A platform the `MobileApp` does not
 declare gets no key, and the app reads none.
 

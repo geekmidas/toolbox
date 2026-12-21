@@ -49,8 +49,9 @@ import {
 	EDGE_TOKEN_KEY,
 	type EnvironmentVariable,
 	inboxDomain,
+	isMapsRole,
 	isWildcardSite,
-	MAPS_ROLES,
+	MAPS_VALUES,
 	mapsCredentialValue,
 	mapsHolderFor,
 	mapsKeyOf,
@@ -1205,9 +1206,9 @@ export function composeStack(input: StackInput): ComposeStack {
 				resource,
 			);
 		}
-		// Every key a `Maps` construct hands out is its own, whichever role.
+		// Every value a `Maps` construct hands out is its own, whichever role.
 		if (resource.kind === 'maps') {
-			for (const role of MAPS_ROLES) {
+			for (const role of MAPS_VALUES) {
 				owners.set(providedKeyFor(resource.id, resource.kind, role), resource);
 			}
 		}
@@ -1657,7 +1658,8 @@ export function composeStack(input: StackInput): ComposeStack {
 			holder.caller,
 			custom,
 		);
-		if (value === undefined) {
+		// The certificate is optional: an unrestricted key needs none.
+		if (value === undefined && isMapsRole(holder.role)) {
 			throw new StageSecretMissing(
 				app.name,
 				mapsKeyOf(holder.maps, holder.role, holder.caller),
