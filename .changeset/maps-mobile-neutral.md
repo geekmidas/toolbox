@@ -32,11 +32,16 @@ plugin (`MapsKeysNotInNativeConfig` is gone).
 **The Android certificate.** A web service an app calls over HTTP with an
 Android-restricted key needs `X-Android-Package` and `X-Android-Cert`, and
 an app cannot read its own signature. A mobile app built for Android is now
-also handed `MAPS_ANDROID_CERT` (`EXPO_PUBLIC_MAPS_ANDROID_CERT`): the SHA-1
-of the first certificate its key allows, hex without colons — the stage's
-`deploy.maps.<stage>.android.sha1` (Play's) before EAS's. The google
-provider writes it beside the app's key (`MAPS_ANDROID_CERT_APP`); a stage
-with no provider sets it by hand, or not at all, as it is optional.
+also handed `MAPS_ANDROID_CERT` (`EXPO_PUBLIC_MAPS_ANDROID_CERT`): the
+first certificate the stage's `deploy.maps.<stage>.android.sha1` names, as
+uppercase hex without colons. It is never stored — the config already
+declares it — and is read by `mapsAndroidCert` wherever a mobile app is
+handed its environment (`gkm dev`, `gkm exec`, `gkm compose`,
+`gkm eas:sync`). It is required: on a stage whose `deploy.maps.<stage>`
+names a provider, an Android app holding a key where `android.sha1` names
+none stops with `MapsAndroidCertMissing`. A stage whose keys are set by
+hand declares no certificate, and hands none. Only an Android app is handed
+one; a site, a server and an iOS app never are.
 
 Only one certificate is handed over. A build signed with another the key
 allows still sends the first one, which Google accepts: it checks the

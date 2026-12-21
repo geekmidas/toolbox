@@ -3,6 +3,7 @@ import type { ConstructManifest, PublicDeclaration } from '../declaration';
 import { publicEnvFor } from '../derive';
 import {
 	isMapsCallerKey,
+	mapsAndroidCert,
 	mapsCallerOf,
 	mapsCredentialValue,
 	mapsEnvironment,
@@ -137,7 +138,7 @@ describe("who holds a Maps construct's keys", () => {
 		);
 	});
 
-	it('hands an Android app the certificate beside its key, as optional', () => {
+	it('hands an Android app the certificate beside its key, its rule the stage config’s', () => {
 		const android = mapsEnvironment('Maps', {
 			construct: 'App',
 			side: 'client',
@@ -172,7 +173,7 @@ describe("who holds a Maps construct's keys", () => {
 		).toEqual(['MAPS_IOS_KEY']);
 	});
 
-	it("reads an app's certificate as its own, then the stage's", () => {
+	it('never reads the certificate from the stage’s secrets', () => {
 		const read = app.environment!.client!.MAPS_ANDROID_CERT!;
 		expect(mapsHolderFor(manifest, read)).toEqual({
 			maps: 'Maps',
@@ -180,20 +181,30 @@ describe("who holds a Maps construct's keys", () => {
 			caller: 'App',
 			key: 'MAPS_ANDROID_CERT',
 		});
-		expect(mapsKeyOf('Maps', 'androidCert', 'App')).toBe(
-			'MAPS_ANDROID_CERT_APP',
-		);
 		expect(
 			mapsCredentialValue('Maps', 'androidCert', 'App', {
-				MAPS_ANDROID_CERT_APP: 'own',
-				MAPS_ANDROID_CERT: 'shared',
+				MAPS_ANDROID_CERT_APP: 'stored',
+				MAPS_ANDROID_CERT: 'stored',
 			}),
-		).toBe('own');
-		expect(
-			mapsCredentialValue('Maps', 'androidCert', 'App', {
-				MAPS_ANDROID_CERT: 'shared',
-			}),
-		).toBe('shared');
+		).toBeUndefined();
+	});
+
+	it.each([
+		[
+			['10:00:F8:E3:84:13:6B:CF:D6:CC:1F:FE:7B:D0:5D:B1:42:EA:92:57'],
+			'1000F8E384136BCFD6CC1FFE7BD05DB142EA9257',
+		],
+		[
+			[
+				'ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01',
+				'10:00:F8:E3:84:13:6B:CF:D6:CC:1F:FE:7B:D0:5D:B1:42:EA:92:57',
+			],
+			'ABCDEF0123456789ABCDEF0123456789ABCDEF01',
+		],
+		[[], undefined],
+		[undefined, undefined],
+	])('hands over the first of %j as %s', (sha1, certificate) => {
+		expect(mapsAndroidCert(sha1)).toBe(certificate);
 	});
 
 	it.for([
@@ -209,7 +220,7 @@ describe("who holds a Maps construct's keys", () => {
 	it.for([
 		['MAPS_BROWSER_KEY_WEB', true],
 		['MAPS_API_KEY_JOBS', true],
-		['MAPS_ANDROID_CERT_APP', true],
+		['MAPS_ANDROID_CERT_APP', false],
 		['MAPS_ANDROID_CERT', false],
 		['MAPS_API_KEY', false],
 		['MAPS_API_KEY_', false],
@@ -223,7 +234,7 @@ describe("who holds a Maps construct's keys", () => {
 		['MAPS_BROWSER_KEY_WEB', { role: 'browserKey', caller: 'WEB' }],
 		['MAPS_API_KEY_ADMIN_APP', { role: 'apiKey', caller: 'ADMIN_APP' }],
 		['MAPS_ANDROID_KEY_APP', { role: 'androidKey', caller: 'APP' }],
-		['MAPS_ANDROID_CERT_APP', { role: 'androidCert', caller: 'APP' }],
+		['MAPS_ANDROID_CERT_APP', undefined],
 		['MAPS_API_KEY', undefined],
 		['MAPS_API_KEYRING', undefined],
 	] as const)('reads %s against the role names exactly', ([key, expected]) => {

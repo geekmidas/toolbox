@@ -10,8 +10,10 @@
  *   signing certificates;
  * - `EXPO_PUBLIC_MAPS_IOS_KEY`, restricted to its iOS bundle id;
  * - `EXPO_PUBLIC_MAPS_ANDROID_CERT`, on Android, the SHA-1 of the signing
- *   certificate its Android key allows, hex with no colons — optional, as
- *   an unrestricted key set by hand needs none.
+ *   certificate its Android key is restricted to, uppercase hex with no
+ *   colons — the first of the stage's `deploy.maps.<stage>.android.sha1`,
+ *   never stored, and required wherever a provider makes the key
+ *   (`MapsAndroidCertMissing`).
  *
  * A map SDK reads its key from native config, so the app hands the keys to
  * its own library's config plugin — `react-native-maps`', for one:
@@ -40,15 +42,13 @@
  * bundle id). An app cannot read its own signing certificate from
  * JavaScript, so the stage hands it over.
  *
- * **One certificate.** The stage hands over only the first certificate the
- * Android key allows: the stage's configured ones
- * (`deploy.maps.<stage>.android.sha1`, Play's app-signing certificate)
- * before the keystores EAS signs with. A stage shipped through Play sends
- * Play's, one built by EAS alone EAS's. A build signed with another
- * certificate the key allows — an EAS-signed internal build on a stage that
- * lists Play's — still sends that first one, and Google accepts it: it
- * checks the header against the key's allowed list, not against the
- * signature of the app that sent it.
+ * **One certificate.** The stage hands over only the first certificate
+ * `deploy.maps.<stage>.android.sha1` names — Play's app-signing certificate
+ * on a stage shipped through Play. A build signed with another certificate
+ * the key allows — an EAS-signed internal build on a stage that lists
+ * Play's first — still sends that one, and Google accepts it: it checks the
+ * header against the key's allowed list, not against the signature of the
+ * app that sent it.
  */
 
 export { mobileMapsKeys } from '@geekmidas/manifest';

@@ -19,15 +19,16 @@
  * certificate its Android key is restricted to, which it sends as
  * `X-Android-Cert` (with its package as `X-Android-Package`) when it calls
  * a web service — Places, Geocoding — over HTTP itself. An app cannot read
- * its own signature from JavaScript, so the stage hands it over. It is a
- * value, not a key: nothing is made for it, it is kept per caller as a key
- * is (`MAPS_ANDROID_CERT_APP`), and it is optional — an unrestricted key,
- * set by hand on a laptop, needs none.
+ * its own signature from JavaScript, so the stage hands it over. It is no
+ * key and is never stored: it is the stage's own declaration,
+ * `deploy.maps.<stage>.android.sha1`, read by `mapsAndroidCert`. Only an
+ * Android app is handed one: a site's key is restricted to its host, a
+ * server's to its address or its APIs, an iOS app's to its bundle id, and
+ * none of those is checked against a certificate.
  *
- * Only one certificate is handed over: the first the key allows, the
- * stage's configured ones (Play's app-signing certificate) before EAS's.
- * A build signed with another the key also allows — an EAS-signed internal
- * build on a stage that lists Play's too — still sends that first one, and
+ * Only one certificate is handed over: the first `android.sha1` names. A
+ * build signed with another the key also allows — an EAS-signed internal
+ * build on a stage that lists Play's first — still sends that one, and
  * Google accepts it: it checks the header against the key's allowed list,
  * not against the signature of the app that sent it.
  */
@@ -96,8 +97,12 @@ export function mapsEnvironment(maps: string, reader: Reader): Environment {
 			const name = providedKeyFor(maps, 'maps', role);
 			const variable: EnvironmentVariable = {
 				name,
-				// A key is needed to call anything; the certificate only where
-				// the key is restricted to the app's signature.
+				// A key is read from the stage's secrets, and a stage without it
+				// is refused here. The certificate is read from the stage's
+				// config instead, and its rule is the config's: required on a
+				// stage whose provider restricts the key (`MapsAndroidCertMissing`
+				// where `android.sha1` names none), and left out where the keys
+				// are set by hand, as nothing declares one there.
 				required: isMapsRole(role),
 				public: reader.side === 'client',
 				source: 'provisioned',
@@ -128,28 +133,44 @@ const CALLER_SEPARATOR = '_';
 
 /**
  * Where the stage's secrets keep the key `caller` holds of the `Maps`
- * construct `maps` in `role` — `MAPS_BROWSER_KEY_WEB` for the site `Web`,
- * `MAPS_ANDROID_CERT_APP` for the app `App`'s certificate.
+ * construct `maps` in `role` — `MAPS_BROWSER_KEY_WEB` for the site `Web`.
  */
 export function mapsKeyOf(
 	maps: string,
-	role: MapsValue,
+	role: MapsRole,
 	caller: string,
 ): string {
 	return `${providedKeyFor(maps, 'maps', role)}${CALLER_SEPARATOR}${environmentCase(caller)}`;
 }
 
-/** Look up a caller's credential, then the shared value for the same role. */
+/**
+ * Look up a caller's credential, then the shared value for the same role.
+ * The certificate is never stored, so it is never found here: it is
+ * `mapsAndroidCert`'s, from the stage's config.
+ */
 export function mapsCredentialValue(
 	maps: string,
 	role: MapsValue,
 	caller: string,
 	stored: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
+	if (!isMapsRole(role)) return undefined;
 	return (
 		stored[mapsKeyOf(maps, role, caller)] ??
 		stored[providedKeyFor(maps, 'maps', role)]
 	);
+}
+
+/**
+ * The certificate an Android app sends as `X-Android-Cert`, from its stage's
+ * `deploy.maps.<stage>.android.sha1`: the first one named — Play's
+ * app-signing certificate on a stage shipped through Play — as Google takes
+ * the header, uppercase hex with no colons. `undefined` when none is named.
+ */
+export function mapsAndroidCert(
+	sha1: readonly string[] | undefined,
+): string | undefined {
+	return sha1?.[0]?.replace(/:/g, '').toUpperCase();
 }
 
 /** The value `key` names of the `Maps` construct `maps`, as its callers read it. */
@@ -166,8 +187,8 @@ export function mapsRoleOf(maps: string, key: string): MapsValue | undefined {
 export function mapsCallerOf(
 	maps: string,
 	key: string,
-): { role: MapsValue; caller: string } | undefined {
-	for (const role of MAPS_VALUES) {
+): { role: MapsRole; caller: string } | undefined {
+	for (const role of MAPS_ROLES) {
 		const prefix = `${providedKeyFor(maps, 'maps', role)}${CALLER_SEPARATOR}`;
 		if (key.startsWith(prefix) && key.length > prefix.length) {
 			return { role, caller: key.slice(prefix.length) };

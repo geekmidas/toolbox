@@ -166,6 +166,7 @@ export {
 	MAPS_VALUES,
 	type MapsRole,
 	type MapsValue,
+	mapsAndroidCert,
 	mapsCallerOf,
 	mapsCredentialValue,
 	mapsEnvironment,

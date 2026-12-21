@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { processEnv, processServerEnvironment } from '../apps';
 import { appCaller, mapsHolders } from '../mapsKeys';
+import { MapsAndroidCertMissing } from '../mapsStage';
 
 /**
  * Who holds each `Maps` key, and what one of them reads: every caller its
@@ -24,6 +25,8 @@ const mapsFor = (
 		...(mobile ? { mobile } : {}),
 	});
 const edge = { target: 'Maps', kind: 'maps' };
+const PLAY = '10:00:F8:E3:84:13:6B:CF:D6:CC:1F:FE:7B:D0:5D:B1:42:EA:92:57';
+const EAS = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01';
 const site = (id: string) => ({
 	kind: 'site',
 	id,
@@ -212,36 +215,74 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 		});
 	});
 
-	it('hands a mobile app its own Android certificate beside its key', () => {
+	it('hands an Android app the first certificate its stage’s config names', () => {
 		const env = processEnv(
 			manifest,
 			{ app: 'app' },
-			{
-				MAPS_ANDROID_KEY_APP: 'app-own',
-				MAPS_ANDROID_CERT_APP: 'ABCDEF',
-				MAPS_ANDROID_CERT: 'by-hand',
-			},
+			{ MAPS_ANDROID_KEY_APP: 'app-own', MAPS_ANDROID_CERT: 'stored' },
 			{},
+			{ stage: 'staging', provider: true, androidSha1: [PLAY, EAS] },
 		);
 
 		expect({
 			key: env.EXPO_PUBLIC_MAPS_ANDROID_KEY,
 			cert: env.EXPO_PUBLIC_MAPS_ANDROID_CERT,
-		}).toEqual({ key: 'app-own', cert: 'ABCDEF' });
+		}).toEqual({
+			key: 'app-own',
+			cert: '1000F8E384136BCFD6CC1FFE7BD05DB142EA9257',
+		});
 	});
 
-	it('hands a mobile app no certificate where the stage holds none', () => {
+	it('refuses an Android app on a provider’s stage whose config names no certificate', () => {
+		expect(() =>
+			processEnv(
+				manifest,
+				{ app: 'app' },
+				{ MAPS_ANDROID_KEY_APP: 'app-own' },
+				{},
+				{ stage: 'staging', provider: true, androidSha1: [] },
+			),
+		).toThrow(
+			expect.objectContaining({
+				constructor: MapsAndroidCertMissing,
+				stage: 'staging',
+				app: 'App',
+				message: expect.stringContaining('deploy.maps.staging.android.sha1'),
+			}),
+		);
+	});
+
+	it('hands no certificate on a stage whose keys are set by hand', () => {
 		const env = processEnv(
 			manifest,
 			{ app: 'app' },
-			{ MAPS_ANDROID_KEY: 'unrestricted' },
+			{ MAPS_ANDROID_KEY: 'by-hand', MAPS_ANDROID_CERT: 'stored' },
 			{},
+			{ stage: 'development', provider: false, androidSha1: [] },
 		);
 
 		expect({
 			key: env.EXPO_PUBLIC_MAPS_ANDROID_KEY,
 			cert: 'EXPO_PUBLIC_MAPS_ANDROID_CERT' in env,
-		}).toEqual({ key: 'unrestricted', cert: false });
+		}).toEqual({ key: 'by-hand', cert: false });
+	});
+
+	it('hands a site no certificate, whatever its stage names', () => {
+		const env = processEnv(
+			manifest,
+			{ app: 'web' },
+			stored,
+			{},
+			{
+				stage: 'staging',
+				provider: true,
+				androidSha1: [PLAY],
+			},
+		);
+
+		expect(
+			Object.keys(env).filter((key) => key.includes('MAPS_ANDROID_CERT')),
+		).toEqual([]);
 	});
 
 	it('lists no holder for the certificate: nothing is made for it', () => {

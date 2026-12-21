@@ -1457,8 +1457,8 @@ export interface ProvidesByKind {
 	 *
 	 * `androidCert` is no key: it is the SHA-1 signing certificate an Android
 	 * app sends beside its key (`X-Android-Cert`) when it calls a web service
-	 * itself, since an app cannot read its own signature. Kept per caller as
-	 * a key is, and optional: an unrestricted key needs none.
+	 * itself, since an app cannot read its own signature. Never stored: it
+	 * is the stage's `deploy.maps.<stage>.android.sha1` (`mapsAndroidCert`).
 	 */
 	maps: {
 		apiKey: string;

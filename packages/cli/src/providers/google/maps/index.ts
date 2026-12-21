@@ -18,10 +18,7 @@
  *   mobile app's to its Android package and signing certificates or its iOS
  *   bundle id — and write it into the stage's secrets as the caller's own
  *   (`MAPS_BROWSER_KEY_WEB`), which the caller reads as `MAPS_BROWSER_KEY`.
- *   A key's restrictions follow the graph on every deploy;
- * - beside each Android key, write the certificate the app sends with it
- *   (`MAPS_ANDROID_CERT_APP`, read as `MAPS_ANDROID_CERT`): the first the
- *   key allows (`androidCertificate`).
+ *   A key's restrictions follow the graph on every deploy.
  *
  * A key the stage's secrets hold that gkm did not make is used as it is, and
  * nothing is made for it: a caller's own, or the role's name — one key for
@@ -435,9 +432,9 @@ function referrer(ctx: Ctx, maps: string, site: string): string {
 }
 
 /**
- * The SHA-1s an Android key is restricted to for `app`, in order: the
- * stage's configured ones — Play's app-signing certificate — then each
- * keystore EAS signs its builds with.
+ * The SHA-1s an Android key is restricted to for `app`: the stage's
+ * configured ones — Play's app-signing certificate — and each keystore EAS
+ * signs its builds with.
  *
  * @throws {MapsAndroidKeyUnsigned} when there are none, or when the stage
  *   ships the app through Play and names none of Play's.
@@ -460,25 +457,7 @@ async function signingCertificates(
 	if (configured.length === 0 && (play || fromEas.length === 0)) {
 		throw new MapsAndroidKeyUnsigned(maps, app, ctx.stage, play);
 	}
-	return [...new Set([...configured, ...fromEas])];
-}
-
-/**
- * The certificate an Android app sends as `X-Android-Cert` when it calls a
- * web service with its key: the first of `certificates` — the stage's
- * configured one before EAS's, so a stage shipped through Play hands over
- * Play's app-signing certificate, and one built by EAS alone EAS's — as the
- * header takes it, hex with no colons.
- *
- * Only one is handed over. A build signed with another certificate the key
- * also allows still sends this one, and Google accepts it: it checks the
- * header against the key's allowed list, not the signature of the app that
- * sent it.
- */
-export function androidCertificate(
-	certificates: readonly string[],
-): string | undefined {
-	return certificates[0]?.replace(/:/g, '');
+	return [...new Set([...configured, ...fromEas])].sort();
 }
 
 /** EAS with the environment's `EXPO_TOKEN`, where there is one. */
@@ -500,15 +479,14 @@ function serverAddresses(ctx: Ctx): string[] {
 
 /**
  * What `holder`'s key is restricted to: the declared APIs it can call, and
- * the one caller that holds it — and, for an Android key, the certificate
- * its app sends with it.
+ * the one caller that holds it.
  */
 async function restrictionsOf(
 	ctx: Ctx,
 	deps: GoogleMapsDeps,
 	maps: MapsDeclaration,
 	holder: MapsHolder,
-): Promise<{ restrictions: KeyRestrictions; certificate?: string }> {
+): Promise<KeyRestrictions> {
 	const apiTargets = servicesFor(maps.apis, holder.role).map((service) => ({
 		service,
 	}));
@@ -516,20 +494,15 @@ async function restrictionsOf(
 	switch (holder.role) {
 		case 'apiKey': {
 			const allowedIps = serverAddresses(ctx);
-			return {
-				restrictions:
-					allowedIps.length > 0
-						? { apiTargets, serverKeyRestrictions: { allowedIps } }
-						: { apiTargets },
-			};
+			return allowedIps.length > 0
+				? { apiTargets, serverKeyRestrictions: { allowedIps } }
+				: { apiTargets };
 		}
 		case 'browserKey':
 			return {
-				restrictions: {
-					apiTargets,
-					browserKeyRestrictions: {
-						allowedReferrers: [referrer(ctx, maps.id, holder.caller)],
-					},
+				apiTargets,
+				browserKeyRestrictions: {
+					allowedReferrers: [referrer(ctx, maps.id, holder.caller)],
 				},
 			};
 		case 'androidKey': {
@@ -544,28 +517,22 @@ async function restrictionsOf(
 				holder.caller,
 				{ package: packageName, ...(projectId ? { projectId } : {}) },
 			);
-			const certificate = androidCertificate(sha1s);
 			return {
-				restrictions: {
-					apiTargets,
-					androidKeyRestrictions: {
-						allowedApplications: [...sha1s].sort().map((sha1Fingerprint) => ({
-							packageName,
-							sha1Fingerprint,
-						})),
-					},
+				apiTargets,
+				androidKeyRestrictions: {
+					allowedApplications: sha1s.map((sha1Fingerprint) => ({
+						packageName,
+						sha1Fingerprint,
+					})),
 				},
-				...(certificate ? { certificate } : {}),
 			};
 		}
 		case 'iosKey': {
 			const ios = app?.kind === 'mobile-app' ? app.ios : undefined;
 			return {
-				restrictions: {
-					apiTargets,
-					iosKeyRestrictions: {
-						allowedBundleIds: ios ? [ios.bundleIdentifier] : [],
-					},
+				apiTargets,
+				iosKeyRestrictions: {
+					allowedBundleIds: ios ? [ios.bundleIdentifier] : [],
 				},
 			};
 		}
@@ -740,28 +707,6 @@ async function ensureKey(
 	);
 }
 
-/**
- * The certificate an Android caller is handed beside its key, written into
- * the stage's secrets as the caller's own (`MAPS_ANDROID_CERT_APP`) when it
- * is not what they hold — whether gkm made the key or the stage set it.
- */
-async function ensureCertificate(
-	ctx: Ctx,
-	holder: MapsHolder,
-	certificate: string,
-): Promise<void> {
-	const secret = mapsKeyOf(holder.maps, 'androidCert', holder.caller);
-	if (ctx.secrets[secret] === certificate) return;
-	await ctx.change(
-		{
-			construct: holder.maps,
-			resource: secret,
-			change: `hand ${holder.caller} the certificate its Android key allows`,
-		},
-		() => ctx.writeSecrets({ [secret]: certificate }),
-	);
-}
-
 /** Whether the stage has been deployed since `at`. */
 function hasRunSince(ctx: Ctx, at: string | undefined): boolean {
 	return (
@@ -844,13 +789,7 @@ async function retireStaleKeys(
 			},
 			async () => {
 				for (const id of keys) await deleteKey(client, id);
-				await ctx.writeSecrets({
-					[secret]: null,
-					// The certificate an Android caller was handed beside it.
-					...(made.caller && made.role === 'androidKey'
-						? { [mapsKeyOf(made.maps, 'androidCert', made.caller)]: null }
-						: {}),
-				});
+				await ctx.writeSecrets({ [secret]: null });
 				await ctx.state.forget(key);
 			},
 		);
@@ -964,11 +903,7 @@ export function createGoogleMapsProvider(
 		const declarations = new Map(
 			mapsConstructs(ctx.manifest).map((maps) => [maps.id, maps]),
 		);
-		const wanted: {
-			holder: MapsHolder;
-			restrictions: KeyRestrictions;
-			certificate?: string;
-		}[] = [];
+		const wanted: { holder: MapsHolder; restrictions: KeyRestrictions }[] = [];
 		for (const holder of holders) {
 			const maps = declarations.get(holder.maps)!;
 			if (
@@ -984,7 +919,7 @@ export function createGoogleMapsProvider(
 			}
 			wanted.push({
 				holder,
-				...(await restrictionsOf(ctx, deps, maps, holder)),
+				restrictions: await restrictionsOf(ctx, deps, maps, holder),
 			});
 		}
 		if (
@@ -1043,9 +978,8 @@ export function createGoogleMapsProvider(
 		);
 		if (!billing.billingEnabled) throw new MapsBillingDisabled(project);
 
-		for (const { holder, restrictions, certificate } of wanted) {
+		for (const { holder, restrictions } of wanted) {
 			await ensureKey(ctx, deps, client, { project, holder, restrictions });
-			if (certificate) await ensureCertificate(ctx, holder, certificate);
 		}
 		await retireStaleKeys(
 			ctx,
@@ -1088,12 +1022,7 @@ export function createGoogleMapsProvider(
 		runtimeKeys(manifest, only) {
 			return mapsHolders(manifest)
 				.filter((holder) => selects(only, holder.maps))
-				.flatMap((holder) => [
-					mapsKeyOf(holder.maps, holder.role, holder.caller),
-					...(holder.role === 'androidKey'
-						? [mapsKeyOf(holder.maps, 'androidCert', holder.caller)]
-						: []),
-				]);
+				.map((holder) => mapsKeyOf(holder.maps, holder.role, holder.caller));
 		},
 		ensure,
 		verify,

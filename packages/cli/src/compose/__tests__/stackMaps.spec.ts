@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
 import { deployIdentity } from '../../deploy/identity';
 import { TEST_CREDENTIALS } from '../../reconcile/__tests__/__helpers__/credentials';
+import { MapsAndroidCertMissing } from '../../reconcile/mapsStage';
 import { initStageSecrets } from '../../secrets/storage';
 import type { NormalizedWorkspace } from '../../workspace/types';
 import {
@@ -265,25 +266,71 @@ describe('a phone that calls Maps', () => {
 			},
 		} as unknown as Declaration,
 	});
-	const values = (custom: Record<string, string>) =>
+	const PLAY = '10:00:F8:E3:84:13:6B:CF:D6:CC:1F:FE:7B:D0:5D:B1:42:EA:92:57';
+	const EAS = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01';
+	const google = (sha1: string[]) =>
+		({
+			...workspace,
+			deploy: {
+				...workspace.deploy,
+				maps: {
+					production: {
+						provider: 'google',
+						project: 'acme-maps',
+						android: { sha1 },
+					},
+				},
+			},
+		}) as NormalizedWorkspace;
+	const values = (overrides: Partial<StackInput> = {}) =>
 		stack(
 			'production',
-			{ ...OWN, MAPS_ANDROID_KEY_APP: 'app-own', ...custom },
-			{ manifest: withPhone() },
+			{ ...OWN, MAPS_ANDROID_KEY_APP: 'app-own', MAPS_ANDROID_CERT: 'stored' },
+			{ manifest: withPhone(), ...overrides },
 		).mobileApps.find((app) => app.name === 'app')?.values;
 
-	it('hands it its own key and the certificate the key allows', () => {
-		expect(values({ MAPS_ANDROID_CERT_APP: 'ABCDEF' })).toMatchObject({
+	it('hands it its own key and the first certificate the stage’s config names', () => {
+		expect(values({ workspace: google([PLAY, EAS]) })).toMatchObject({
 			EXPO_PUBLIC_MAPS_ANDROID_KEY: 'app-own',
-			EXPO_PUBLIC_MAPS_ANDROID_CERT: 'ABCDEF',
+			EXPO_PUBLIC_MAPS_ANDROID_CERT: '1000F8E384136BCFD6CC1FFE7BD05DB142EA9257',
 		});
 	});
 
-	it('builds without a certificate the stage does not hold', () => {
-		const built = values({});
+	it('refuses it on a provider’s stage whose config names no certificate', () => {
+		expect(() => values({ workspace: google([]) })).toThrow(
+			expect.objectContaining({
+				constructor: MapsAndroidCertMissing,
+				stage: 'production',
+				message: expect.stringContaining('deploy.maps.production.android.sha1'),
+			}),
+		);
+	});
+
+	it('hands it no certificate where the keys are set by hand', () => {
+		const built = values();
 		expect({
 			key: built?.EXPO_PUBLIC_MAPS_ANDROID_KEY,
 			cert: built && 'EXPO_PUBLIC_MAPS_ANDROID_CERT' in built,
 		}).toEqual({ key: 'app-own', cert: false });
+	});
+
+	it('hands the site no certificate', () => {
+		const s = stack(
+			'production',
+			{ ...OWN, MAPS_ANDROID_KEY_APP: 'app-own' },
+			{
+				manifest: withPhone(),
+				workspace: google([PLAY]),
+				images: {
+					mode: 'build',
+					tag: 'v1.4.0',
+					registry: 'registry.example.com/acme',
+				},
+			},
+		);
+
+		expect(
+			Object.keys(s.apps.find((a) => a.name === 'web')?.build?.args ?? {}),
+		).not.toContainEqual(expect.stringContaining('MAPS_ANDROID_CERT'));
 	});
 });
