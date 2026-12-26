@@ -225,6 +225,7 @@
     "maps-client",
     "maps-construct",
     "maps-key-per-caller",
+    "maps-mobile-neutral",
     "memory-adapter-conformance",
     "minio-image",
     "minio-object-events",

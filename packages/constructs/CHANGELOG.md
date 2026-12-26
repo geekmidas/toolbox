@@ -1,5 +1,72 @@
 # @geekmidas/constructs
 
+## 10.0.0-alpha.224
+
+### Minor Changes
+
+- [#677](https://github.com/geekmidas/toolbox/pull/677) [`710cc7c`](https://github.com/geekmidas/toolbox/commit/710cc7ce62283ff80b76b0603b78a308505d49c6) Thanks [@geekmidas](https://github.com/geekmidas)! - A phone is handed its Maps keys and its Android certificate, and wires its own map library
+
+  **No native config.** `@geekmidas/constructs/maps/expo` no longer exports
+  a config plugin: writing `ios.config.googleMapsApiKey` set off Expo's own
+  iOS Maps step, which adds a `react-native-google-maps` pod that
+  `react-native-maps` no longer ships, so `pod install` failed. gkm now hands
+  over keys and what Google checks them against, and the app hands them to
+  its own library's plugin:
+
+  ```ts
+  // apps/app/app.config.ts
+  import { mobileMapsKeys } from '@geekmidas/constructs/maps/expo';
+
+  const keys = mobileMapsKeys();
+  plugins: [
+    ['react-native-maps', {
+      iosGoogleMapsApiKey: process.env[keys.ios],
+      androidGoogleMapsApiKey: process.env[keys.android],
+    }],
+  ],
+  ```
+
+  `gkm eas:sync` no longer refuses an app whose config does not name the
+  plugin (`MapsKeysNotInNativeConfig` is gone).
+
+  **The Android certificate.** A web service an app calls over HTTP with an
+  Android-restricted key needs `X-Android-Package` and `X-Android-Cert`, and
+  an app cannot read its own signature. A mobile app built for Android is now
+  also handed `MAPS_ANDROID_CERT` (`EXPO_PUBLIC_MAPS_ANDROID_CERT`): the
+  first certificate the stage's `deploy.maps.<stage>.android.sha1` names, as
+  uppercase hex without colons. It is never stored — the config already
+  declares it — and is read by `mapsAndroidCert` wherever a mobile app is
+  handed its environment (`gkm dev`, `gkm exec`, `gkm compose`,
+  `gkm eas:sync`). It is required: on a stage whose `deploy.maps.<stage>`
+  names a provider, an Android app holding a key where `android.sha1` names
+  none stops with `MapsAndroidCertMissing`. A stage whose keys are set by
+  hand declares no certificate, and hands none. Only an Android app is handed
+  one; a site, a server and an iOS app never are.
+
+  Only one certificate is handed over. A build signed with another the key
+  allows still sends the first one, which Google accepts: it checks the
+  header against the key's allowed list, not the app's signature.
+
+### Patch Changes
+
+- Updated dependencies [[`710cc7c`](https://github.com/geekmidas/toolbox/commit/710cc7ce62283ff80b76b0603b78a308505d49c6)]:
+  - @geekmidas/manifest@10.0.0-alpha.224
+  - @geekmidas/audit@10.0.0-alpha.224
+  - @geekmidas/auth@10.0.0-alpha.224
+  - @geekmidas/cache@10.0.0-alpha.224
+  - @geekmidas/db@10.0.0-alpha.224
+  - @geekmidas/emailkit@10.0.0-alpha.224
+  - @geekmidas/envkit@10.0.0-alpha.224
+  - @geekmidas/errors@10.0.0-alpha.224
+  - @geekmidas/events@10.0.0-alpha.224
+  - @geekmidas/logger@10.0.0-alpha.224
+  - @geekmidas/rate-limit@10.0.0-alpha.224
+  - @geekmidas/schema@10.0.0-alpha.224
+  - @geekmidas/services@10.0.0-alpha.224
+  - @geekmidas/storage@10.0.0-alpha.224
+  - @geekmidas/telescope@10.0.0-alpha.224
+  - @geekmidas/testkit@10.0.0-alpha.224
+
 ## 10.0.0-alpha.223
 
 ### Patch Changes
