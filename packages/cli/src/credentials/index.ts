@@ -439,11 +439,13 @@ export async function prepareEntryCredentials(options: {
 		// drift this replaces.
 		if (options.scoped && appName) {
 			const { appProcess, processEnv } = await import('../reconcile/apps.js');
+			const { mapsStageOf } = await import('../reconcile/mapsStage.js');
 			const own = processEnv(
 				result.manifest,
 				appProcess(workspace, result.manifest, result.background, appName),
 				{ ...credentials },
 				result.env,
+				mapsStageOf(workspace, stage ?? workspace.stages.local),
 			);
 			for (const key of Object.keys(credentials)) delete credentials[key];
 			Object.assign(credentials, own, portEnvironment);

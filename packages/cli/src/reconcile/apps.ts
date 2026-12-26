@@ -27,7 +27,6 @@ import {
 	imageOrigins,
 	imageOriginsFor,
 	isPublicDeclaration,
-	mapsCredentialValue,
 	mapsHolderFor,
 	mergeEnvironmentReads,
 	PUBLIC_PREFIX,
@@ -52,6 +51,7 @@ import type { ComposeService } from './compose.js';
 import { portKeys, portsOf } from './containers.js';
 import { type EnvOptions, envFor, LOCAL_CA_KEY, stageEnv } from './env.js';
 import type { LocalCredentials } from './localCredentials.js';
+import { type MapsStage, mapsValueFor } from './mapsStage.js';
 import { type Plan, type PlanOptions, planFor } from './plan.js';
 import { backendsOf, surfaceAddresses } from './workspace.js';
 
@@ -240,12 +240,17 @@ export function processServerEnvironment(
 	);
 }
 
-/** Resolve the server and any frontend build sharing this local process. */
+/**
+ * Resolve the server and any frontend build sharing this local process.
+ * `maps` is the stage's Maps config (`mapsStageOf`), which an Android app's
+ * certificate is read from; without it, the app is handed none.
+ */
 export function processEnv(
 	manifest: ConstructManifest,
 	units: ProcessUnits,
 	stored: Readonly<Record<string, string>>,
 	resolved: Readonly<Record<string, string>>,
+	maps?: MapsStage,
 ): Record<string, string> {
 	const env = stageEnv(stored, resolved);
 	const server = processServerEnvironment(manifest, units);
@@ -258,13 +263,7 @@ export function processEnv(
 		alias?: string,
 	): string | undefined => {
 		const holder = mapsHolderFor(manifest, variable);
-		if (holder)
-			return mapsCredentialValue(
-				holder.maps,
-				holder.role,
-				holder.caller,
-				stored,
-			);
+		if (holder) return mapsValueFor(holder, stored, maps);
 		return (
 			(alias ? resolved[alias] : undefined) ??
 			(Object.hasOwn(env, variable.name) ? env[variable.name] : undefined)

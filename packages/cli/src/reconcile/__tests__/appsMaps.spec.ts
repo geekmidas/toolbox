@@ -90,10 +90,12 @@ describe("a Maps construct's keys in each caller's environment", () => {
 		]);
 	});
 
-	it('hands a mobile app its Android and iOS keys', () => {
+	it('hands a mobile app its Android and iOS keys, and its Android certificate', () => {
 		expect(mapsKeys('app').sort()).toEqual([
+			'EXPO_PUBLIC_MAPS_ANDROID_CERT',
 			'EXPO_PUBLIC_MAPS_ANDROID_KEY',
 			'EXPO_PUBLIC_MAPS_IOS_KEY',
+			'MAPS_ANDROID_CERT',
 			'MAPS_ANDROID_KEY',
 			'MAPS_IOS_KEY',
 		]);

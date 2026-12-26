@@ -13,14 +13,36 @@
  * key of its own, kept in the stage's secrets as `<name>_<CALLER>`
  * (`MAPS_BROWSER_KEY_WEB`, `MAPS_BROWSER_KEY_ADMIN`): restricted to that
  * caller alone, rotated alone, and counted alone in Cloud Console.
+ *
+ * **An Android app's certificate beside its key.** A mobile app built for
+ * Android is also handed `MAPS_ANDROID_CERT`: the SHA-1 of the signing
+ * certificate its Android key is restricted to, which it sends as
+ * `X-Android-Cert` (with its package as `X-Android-Package`) when it calls
+ * a web service — Places, Geocoding — over HTTP itself. An app cannot read
+ * its own signature from JavaScript, so the stage hands it over. It is no
+ * key and is never stored: it is the stage's own declaration,
+ * `deploy.maps.<stage>.android.sha1`, read by `mapsAndroidCert`. Only an
+ * Android app is handed one: a site's key is restricted to its host, a
+ * server's to its address or its APIs, an iOS app's to its bundle id, and
+ * none of those is checked against a certificate.
+ *
+ * Only one certificate is handed over: the first `android.sha1` names. A
+ * build signed with another the key also allows — an EAS-signed internal
+ * build on a stage that lists Play's first — still sends that one, and
+ * Google accepts it: it checks the header against the key's allowed list,
+ * not against the signature of the app that sent it.
  */
 
 import type { ConstructManifest, Provides } from './declaration';
+import { PUBLIC_PREFIX } from './derive';
 import type { Environment, EnvironmentVariable, Reader } from './environment';
 import { environmentCase, providedKeyFor } from './naming';
 
+/** Every value a `Maps` construct hands a caller: its keys, and the certificate. */
+export type MapsValue = keyof Provides<'maps'>;
+
 /** A `Maps` key's role: whose it is. */
-export type MapsRole = keyof Provides<'maps'>;
+export type MapsRole = Exclude<MapsValue, 'androidCert'>;
 
 /** Every role, in the order a provider creates them. */
 export const MAPS_ROLES: readonly MapsRole[] = [
@@ -30,16 +52,44 @@ export const MAPS_ROLES: readonly MapsRole[] = [
 	'iosKey',
 ];
 
+/** Every value a caller can be handed: each key's role, then the certificate. */
+export const MAPS_VALUES: readonly MapsValue[] = [...MAPS_ROLES, 'androidCert'];
+
+/** Whether `value` is a key — one a provider makes — rather than the certificate. */
+export function isMapsRole(value: MapsValue): value is MapsRole {
+	return value !== 'androidCert';
+}
+
+/**
+ * The names a mobile app reads `maps`'s values under, inlined
+ * (`EXPO_PUBLIC_MAPS_ANDROID_KEY`, `EXPO_PUBLIC_MAPS_IOS_KEY`,
+ * `EXPO_PUBLIC_MAPS_ANDROID_CERT`) — for an app's own config to hand to its
+ * map library, and for its own web-service calls.
+ */
+export function mobileMapsKeys(maps = 'Maps'): {
+	android: string;
+	ios: string;
+	androidCert: string;
+} {
+	const name = (value: MapsValue) =>
+		`${PUBLIC_PREFIX.expo}${providedKeyFor(maps, 'maps', value)}`;
+	return {
+		android: name('androidKey'),
+		ios: name('iosKey'),
+		androidCert: name('androidCert'),
+	};
+}
+
 /** Credentials a Maps dependency gives one caller. */
 export function mapsEnvironment(maps: string, reader: Reader): Environment {
 	if (reader.relation !== 'caller') return {};
 
-	const roles: readonly MapsRole[] =
+	const roles: readonly MapsValue[] =
 		reader.side === 'server'
 			? ['apiKey']
 			: reader.mobile
-				? reader.mobile.map((platform) =>
-						platform === 'android' ? 'androidKey' : 'iosKey',
+				? reader.mobile.flatMap((platform): MapsValue[] =>
+						platform === 'android' ? ['androidKey', 'androidCert'] : ['iosKey'],
 					)
 				: ['browserKey'];
 	return Object.fromEntries(
@@ -47,7 +97,13 @@ export function mapsEnvironment(maps: string, reader: Reader): Environment {
 			const name = providedKeyFor(maps, 'maps', role);
 			const variable: EnvironmentVariable = {
 				name,
-				required: true,
+				// A key is read from the stage's secrets, and a stage without it
+				// is refused here. The certificate is read from the stage's
+				// config instead, and its rule is the config's: required on a
+				// stage whose provider restricts the key (`MapsAndroidCertMissing`
+				// where `android.sha1` names none), and left out where the keys
+				// are set by hand, as nothing declares one there.
+				required: isMapsRole(role),
 				public: reader.side === 'client',
 				source: 'provisioned',
 				holder: { construct: reader.construct, side: reader.side },
@@ -87,22 +143,39 @@ export function mapsKeyOf(
 	return `${providedKeyFor(maps, 'maps', role)}${CALLER_SEPARATOR}${environmentCase(caller)}`;
 }
 
-/** Look up a caller's credential, then the shared value for the same role. */
+/**
+ * Look up a caller's credential, then the shared value for the same role.
+ * The certificate is never stored, so it is never found here: it is
+ * `mapsAndroidCert`'s, from the stage's config.
+ */
 export function mapsCredentialValue(
 	maps: string,
-	role: MapsRole,
+	role: MapsValue,
 	caller: string,
 	stored: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
+	if (!isMapsRole(role)) return undefined;
 	return (
 		stored[mapsKeyOf(maps, role, caller)] ??
 		stored[providedKeyFor(maps, 'maps', role)]
 	);
 }
 
-/** The role `key` names of the `Maps` construct `maps`, as its callers read it. */
-export function mapsRoleOf(maps: string, key: string): MapsRole | undefined {
-	return MAPS_ROLES.find((role) => providedKeyFor(maps, 'maps', role) === key);
+/**
+ * The certificate an Android app sends as `X-Android-Cert`, from its stage's
+ * `deploy.maps.<stage>.android.sha1`: the first one named — Play's
+ * app-signing certificate on a stage shipped through Play — as Google takes
+ * the header, uppercase hex with no colons. `undefined` when none is named.
+ */
+export function mapsAndroidCert(
+	sha1: readonly string[] | undefined,
+): string | undefined {
+	return sha1?.[0]?.replace(/:/g, '').toUpperCase();
+}
+
+/** The value `key` names of the `Maps` construct `maps`, as its callers read it. */
+export function mapsRoleOf(maps: string, key: string): MapsValue | undefined {
+	return MAPS_VALUES.find((role) => providedKeyFor(maps, 'maps', role) === key);
 }
 
 /**

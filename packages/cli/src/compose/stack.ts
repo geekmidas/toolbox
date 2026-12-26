@@ -49,9 +49,9 @@ import {
 	EDGE_TOKEN_KEY,
 	type EnvironmentVariable,
 	inboxDomain,
+	isMapsRole,
 	isWildcardSite,
-	MAPS_ROLES,
-	mapsCredentialValue,
+	MAPS_VALUES,
 	mapsHolderFor,
 	mapsKeyOf,
 	providedKeyFor,
@@ -140,6 +140,7 @@ import {
 	type LocalCredentials,
 	postgresSuperuser,
 } from '../reconcile/localCredentials.js';
+import { mapsStageOf, mapsValueFor } from '../reconcile/mapsStage.js';
 import {
 	minioWebhookEnv,
 	type ObjectWebhook,
@@ -1205,9 +1206,9 @@ export function composeStack(input: StackInput): ComposeStack {
 				resource,
 			);
 		}
-		// Every key a `Maps` construct hands out is its own, whichever role.
+		// Every value a `Maps` construct hands out is its own, whichever role.
 		if (resource.kind === 'maps') {
-			for (const role of MAPS_ROLES) {
+			for (const role of MAPS_VALUES) {
 				owners.set(providedKeyFor(resource.id, resource.kind, role), resource);
 			}
 		}
@@ -1645,19 +1646,17 @@ export function composeStack(input: StackInput): ComposeStack {
 		return outside[key];
 	};
 
+	const maps = mapsStageOf(workspace, stage);
 	const lookupProvisioned = (
 		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
 		variable: Extract<EnvironmentVariable, { source: 'provisioned' }>,
 	): string | undefined => {
 		const holder = mapsHolderFor(manifest, variable);
 		if (!holder) return valueFor(app, variable.name, owners.get(variable.name));
-		const value = mapsCredentialValue(
-			holder.maps,
-			holder.role,
-			holder.caller,
-			custom,
-		);
-		if (value === undefined) {
+		const value = mapsValueFor(holder, custom, maps);
+		// A key the stage lacks is a secret to set; the certificate is the
+		// config's, and `mapsValueFor` says what is missing from it.
+		if (value === undefined && isMapsRole(holder.role)) {
 			throw new StageSecretMissing(
 				app.name,
 				mapsKeyOf(holder.maps, holder.role, holder.caller),

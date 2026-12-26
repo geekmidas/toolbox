@@ -161,14 +161,19 @@ export {
 } from './inbox';
 export {
 	isMapsCallerKey,
+	isMapsRole,
 	MAPS_ROLES,
+	MAPS_VALUES,
 	type MapsRole,
+	type MapsValue,
+	mapsAndroidCert,
 	mapsCallerOf,
 	mapsCredentialValue,
 	mapsEnvironment,
 	mapsHolderFor,
 	mapsKeyOf,
 	mapsRoleOf,
+	mobileMapsKeys,
 } from './maps';
 export {
 	DATABASE_FOLDERS,

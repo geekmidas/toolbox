@@ -15,10 +15,15 @@
  *   google provider makes and restricts to that caller;
  * - and, where the stage holds none, the role's name — one key set by hand
  *   for every caller, on a stage with no provider.
+ *
+ * An Android app's certificate (`MAPS_ANDROID_CERT`) is no key: no holder
+ * is listed for it, nothing is made or stored for it, and it is read from
+ * the stage's config (`mapsValueFor`).
  */
 
 import {
 	type ConstructManifest,
+	isMapsRole,
 	MAPS_ROLES,
 	type MapsRole,
 	mapsHolderFor,
@@ -54,8 +59,11 @@ export function mapsHolders(
 			...Object.values(environment.client ?? {}),
 		]) {
 			const holder = mapsHolderFor(manifest, value);
-			if (holder && (maps === undefined || holder.maps === maps))
-				holders.push(holder);
+			// The certificate an Android app is handed is no key: nothing is
+			// made for it (`mapsValueFor`).
+			if (!holder || !isMapsRole(holder.role)) continue;
+			if (maps === undefined || holder.maps === maps)
+				holders.push({ ...holder, role: holder.role });
 		}
 	}
 

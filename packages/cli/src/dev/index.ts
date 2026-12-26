@@ -47,6 +47,7 @@ import {
 	type ServiceAddress,
 } from '../reconcile/containers.js';
 import { LOCAL_CA_KEY, stageEnv } from '../reconcile/env.js';
+import { mapsStageOf } from '../reconcile/mapsStage.js';
 import { TELEMETRY_CONTAINER } from '../reconcile/plan.js';
 import { describeLogins } from '../reconcile/serviceLogins.js';
 import {
@@ -465,6 +466,7 @@ export async function devCommand(options: DevOptions): Promise<void> {
 			),
 			{ ...appSecrets },
 			reconciled.env,
+			mapsStageOf(workspace, workspace.stages.local),
 		);
 		for (const key of Object.keys(appSecrets)) delete appSecrets[key];
 		Object.assign(appSecrets, processValues);

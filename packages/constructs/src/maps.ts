@@ -13,7 +13,8 @@
  * new Site('Web', { path: 'apps/web' }).dependsOn([api, maps]);
  *
  * // a mobile app: EXPO_PUBLIC_MAPS_ANDROID_KEY and EXPO_PUBLIC_MAPS_IOS_KEY,
- * // restricted to its package and its bundle id
+ * // restricted to its package and its bundle id — and, on Android,
+ * // EXPO_PUBLIC_MAPS_ANDROID_CERT, the certificate it sends as X-Android-Cert
  * new MobileApp('App', { path: 'apps/app' }).dependsOn([api, maps]);
  * ```
  *
@@ -34,7 +35,7 @@ import {
 	canonicalId,
 	type Declaration,
 	type Environment,
-	MAPS_ROLES,
+	MAPS_VALUES,
 	type MapsApi,
 	mapsEnvironment,
 	providedKeyFor,
@@ -160,7 +161,7 @@ export class Maps<
 				kind: 'maps',
 				id: this.id,
 				apis: [...new Set(this.options.apis)].sort(),
-				provides: MAPS_ROLES.map((role) =>
+				provides: MAPS_VALUES.map((role) =>
 					providedKeyFor(this.id, 'maps', role),
 				),
 			},
