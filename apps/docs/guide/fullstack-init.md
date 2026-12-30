@@ -115,12 +115,13 @@ my-app/
 │   │   │   ├── router.ts          # router → memberRouter → staffRouter
 │   │   │   ├── access.ts          # can('users.view')
 │   │   │   ├── users/members.ts   # the users row and permissions of whoever signed in
-│   │   │   ├── endpoints/         # health, profiles/me, admin/users
-│   │   │   └── __tests__/signing-in.spec.ts
-│   │   └── test/                  # transaction-wrapped example
+│   │   │   └── endpoints/         # health, profiles/me, admin/users
+│   │   │       ├── profiles/__tests__/me.spec.ts
+│   │   │       └── admin/__tests__/users.spec.ts
+│   │   └── test/                  # transaction wrapper
 │   ├── auth/                      # BetterAuth — no src/, the entry is generated
 │   ├── web/                       # Next.js or TanStack Start
-│   │   └── src/                   # login, signing-in, home; auth/, lib/auth-client.ts
+│   │   └── src/                   # login, signing-in, home and account
 │   ├── admin/                     # same framework — login, signing-in, staff gate, dashboard
 │   ├── app/                       # (mobile app) Expo: (auth)/continue, check-email,
 │   │                              #   signing-in, +native-intent, lib/auth-client.ts
@@ -134,7 +135,8 @@ my-app/
 │   └── seeds/                     # permissions, system roles, admins
 ├── packages/
 │   ├── auth/                      # @<name>/auth — server, client, magic-link (, reviewers)
-│   └── models/                    # @<name>/models — common, user, access, profile
+│   ├── models/                    # @<name>/models — common, user, access, profile
+│   └── ui/                        # shared components, Storybook and site providers
 ├── test/factories/database.ts     # the database's test factory
 ├── docker-compose.constructs.yml  # written by gkm from the constructs (gitignored)
 ├── .gkm/secrets/                  # encrypted local secrets
@@ -257,7 +259,7 @@ The API is the `Api` construct (`constructs/api.ts`), built with `.auth(auth)` s
 - `memberRouter` — someone signed in. Their first request makes their `users` row (linked to the auth server's user by `authUserId`) and gives them the Member role; handlers get `session.member` and `session.permissions`.
 - `staffRouter` — a member whose roles grant `admin.access`, else a 403 with the code `staff_required`. Staff endpoints add `.authorize(can(…))`.
 
-`GET /profiles/me` returns who is signed in and their permissions — what every frontend reads first. `GET /admin/users` is the admin panel's first page. `src/__tests__/signing-in.spec.ts` signs in through a real emailed link and checks the gate.
+`GET /profiles/me` returns who is signed in and their permissions — what every frontend reads first. `GET /admin/users` is the admin panel's first page. `profiles/__tests__/me.spec.ts` signs in through a real emailed link. `admin/__tests__/users.spec.ts` checks the gate using the shared database factory.
 
 ### 7. Generate Auth App (`apps/auth`)
 
@@ -303,22 +305,19 @@ Expo SDK 57 with expo-router and NativeWind. `constructs/app.ts` depends on the 
 
 The sign-in flow: `(auth)/continue` asks for the address, `(auth)/check-email` waits; the link opens in the phone's browser, the auth server's Expo plugin redirects back into the app with the session, `+native-intent.tsx` keeps the link exactly as it arrived, and `signing-in.tsx` stores the session in the secure store. An expired link offers to send a new one.
 
-### 9. shadcn/ui Components in the Web App
+### 9. Shared UI and Storybook
 
-The web app (Next.js or TanStack Start) gets shadcn/ui components written into
-its own source — `apps/web/src/components/ui/` — rather than a shared package.
-shadcn is copy-in by design: the components are yours to edit, and more come
-from `npx shadcn@latest add <component>` run in `apps/web`, which reads the
-generated `components.json`.
+The web and admin apps import components from `packages/ui`. The package
+also holds the sign-in screens, providers, clients, Tailwind theme and
+`cn()` helper. Each site supplies its title to the shared layout.
 
-**Includes:**
-- Button, Card, Input, Label, Badge, Separator, Tabs, Tooltip, Dialog
-- Radix UI primitives for accessibility, Lucide React icons
-- `cn()` in `src/lib/utils.ts` (clsx + tailwind-merge)
-- Tailwind v4 with the theme's CSS variables in the app's global stylesheet
-  (`src/app/globals.css` for Next.js, `src/styles/globals.css` for TanStack Start)
+Run `npx shadcn@latest add <component>` in `packages/ui` and add a story
+beside the new component. Preview the nine starter components with
+`pnpm --dir packages/ui storybook`.
 
-**Key dependencies:** `@radix-ui/*`, `tailwindcss`, `lucide-react`, `class-variance-authority`
+Keep specs in `__tests__/` beside their routes and put data setup in
+`test/factories/database.ts`. CI runs `pnpm lint` to check these conventions
+and detect copied code with jscpd.
 
 ::: info `@geekmidas/ui` is gone
 Toolbox no longer publishes a component library. Projects scaffolded before

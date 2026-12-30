@@ -421,13 +421,13 @@ describe('generateSiteFiles - TanStack Start', () => {
 		expect(paths).toContain('apps/web/src/router.tsx');
 		expect(paths).toContain('apps/web/src/routes/__root.tsx');
 		expect(paths).toContain('apps/web/src/routes/index.tsx');
-		expect(paths).toContain('apps/web/src/config/client.ts');
+		expect(paths).toContain('packages/ui/src/config.ts');
 	});
 
 	it('uses VITE_ prefix in client config, not NEXT_PUBLIC_', () => {
 		const files = generateSiteFiles(fullstackOptions);
 		const clientConfig = files.find(
-			(f) => f.path === 'apps/web/src/config/client.ts',
+			(f) => f.path === 'packages/ui/src/config.ts',
 		);
 		expect(clientConfig).toBeDefined();
 		expect(clientConfig!.content).toContain('VITE_API_URL');
@@ -973,7 +973,7 @@ describe('what a workspace runs its tools with', () => {
 	it('gives the example test the fixture testkit provides', () => {
 		const files = generateTestFiles(options, apiTemplate);
 
-		expect(file(files, 'test/example.spec.ts')).toContain('async ({ trx })');
+		expect(files.some((f) => f.path.endsWith('.spec.ts'))).toBe(false);
 		// The root construct, not a client of its own: the workspace's API has no
 		// hand-rolled database service to import one from.
 		const config = file(files, 'test/config.ts');
@@ -1034,6 +1034,7 @@ describe('the API, in a workspace', () => {
 		const paths = apiTemplate.files(options(structure)).map((f) => f.path);
 
 		expect(paths).toContain(path);
+		expect(paths).toContain(path.replace('me.ts', '__tests__/me.spec.ts'));
 	});
 
 	it('lists people only to staff, never publicly', () => {
@@ -1041,7 +1042,12 @@ describe('the API, in a workspace', () => {
 		const paths = files.map((f) => f.path);
 
 		expect(paths).not.toContainEqual(expect.stringContaining('users/list'));
-		expect(paths).toContain('src/__tests__/signing-in.spec.ts');
+		expect(paths).toContain('src/endpoints/admin/__tests__/users.spec.ts');
+		expect(
+			files.find(
+				(f) => f.path === 'src/endpoints/admin/__tests__/users.spec.ts',
+			)!.content,
+		).toContain("factory.seed('superAdmin'");
 		const users = files.find(
 			(f) => f.path === 'src/endpoints/admin/users.ts',
 		)!.content;
@@ -1322,7 +1328,7 @@ describe('generateModelsPackage', () => {
 	});
 });
 
-describe('shadcn components in the web app', () => {
+describe('shared shadcn components', () => {
 	const fullstackOptions: TemplateOptions = {
 		...baseOptions,
 		template: 'fullstack',
@@ -1347,54 +1353,67 @@ describe('shadcn components in the web app', () => {
 			framework: 'Next.js',
 			generate: (options: TemplateOptions) =>
 				generateSiteFiles({ ...options, frontendFramework: 'nextjs' }),
-			css: 'src/app/globals.css',
 			rsc: true,
 		},
 		{
 			framework: 'TanStack Start',
 			generate: (options: TemplateOptions) =>
 				generateSiteFiles({ ...options, frontendFramework: 'tanstack-start' }),
-			css: 'src/styles/globals.css',
 			rsc: false,
 		},
-	])('$framework', ({ generate, css, rsc }) => {
+	])('$framework', ({ generate, rsc }) => {
 		const files = () => generate(fullstackOptions);
 		const content = (path: string) =>
 			files().find((f) => f.path === path)?.content;
 
-		it('writes the components into the app, not a workspace package', () => {
+		it('writes one component and story per primitive', () => {
 			const paths = files().map((f) => f.path);
 
 			for (const name of COMPONENTS) {
-				expect(paths).toContain(`apps/web/src/components/ui/${name}.tsx`);
+				expect(paths).toContain(`packages/ui/src/components/${name}.tsx`);
 			}
-			expect(paths).toContain('apps/web/src/lib/utils.ts');
-			expect(paths.some((p) => p.startsWith('packages/ui/'))).toBe(false);
+			expect(paths).toContain('packages/ui/src/lib/utils.ts');
+			expect(
+				paths.some(
+					(p) =>
+						p.startsWith('apps/') &&
+						(p.includes('components/ui/') || p.endsWith('lib/utils.ts')),
+				),
+			).toBe(false);
+			for (const name of COMPONENTS) {
+				expect(paths).toContain(
+					`packages/ui/src/components/${name}.stories.tsx`,
+				);
+			}
 		});
 
-		it('installs what the components import, and no ui package', () => {
-			const pkg = JSON.parse(content('apps/web/package.json')!);
-
-			expect(pkg.dependencies['@test-project/ui']).toBeUndefined();
+		it('installs the component dependencies in the UI package', () => {
+			const pkg = JSON.parse(content('packages/ui/package.json')!);
+			expect(pkg.devDependencies['@storybook/react-vite']).toBeDefined();
+			for (const app of ['web', 'admin']) {
+				const site = JSON.parse(content(`apps/${app}/package.json`)!);
+				expect(site.dependencies['@test-project/ui']).toBe('workspace:*');
+				expect(site.dependencies['tailwind-merge']).toBeUndefined();
+			}
 			expect(pkg.dependencies['@radix-ui/react-slot']).toBeDefined();
 			expect(pkg.dependencies['class-variance-authority']).toBeDefined();
 			expect(pkg.dependencies['tailwind-merge']).toBeDefined();
 		});
 
-		it('points the shadcn CLI at the app', () => {
-			const config = JSON.parse(content('apps/web/components.json')!);
+		it('points the shadcn CLI at the UI package', () => {
+			const config = JSON.parse(content('packages/ui/components.json')!);
 
-			expect(config.tailwind.css).toBe(css);
+			expect(config.tailwind.css).toBe('src/globals.css');
 			expect(config.rsc).toBe(rsc);
-			expect(config.aliases.ui).toBe('~/components/ui');
+			expect(config.aliases.ui).toBe('~/components');
 		});
 
 		it('carries the theme in the stylesheet the app imports', () => {
-			const styles = content(`apps/web/${css}`)!;
+			const styles = content('packages/ui/src/globals.css')!;
 
 			expect(styles).toContain('@import "tailwindcss"');
 			expect(styles).toContain('--color-primary');
-			expect(styles).not.toContain('/ui/styles');
+			expect(styles).toContain('apps/admin/src');
 		});
 
 		it('resolves `~` to the app alone', () => {
@@ -1409,20 +1428,20 @@ describe('shadcn components in the web app', () => {
 		});
 	});
 
-	it("builds the Next.js home page from the app's own components", () => {
+	it('builds the Next.js home page from the shared components', () => {
 		const page = generateSiteFiles({
 			...fullstackOptions,
 			frontendFramework: 'nextjs',
 		}).find((f) => f.path === 'apps/web/src/app/page.tsx')!.content;
 
-		expect(page).toContain("from '~/components/ui/card.tsx'");
+		expect(page).toContain("from '@test-project/ui/components/card'");
 	});
 
 	it('marks the radix-based components as client components', () => {
 		const dialog = generateSiteFiles({
 			...fullstackOptions,
 			frontendFramework: 'nextjs',
-		}).find((f) => f.path === 'apps/web/src/components/ui/dialog.tsx')!.content;
+		}).find((f) => f.path === 'packages/ui/src/components/dialog.tsx')!.content;
 
 		expect(dialog.startsWith("'use client';")).toBe(true);
 	});
@@ -1442,7 +1461,7 @@ describe('generateTestFiles', () => {
 		const files = generateTestFiles(baseOptions, minimalTemplate);
 		const paths = files.map((f) => f.path);
 		expect(paths).toContain('test/config.ts');
-		expect(paths).toContain('test/example.spec.ts');
+		expect(paths).toContain('src/constructs/__tests__/database.spec.ts');
 		// The factory is the project's, not the app's.
 		expect(paths.filter((path) => path.includes('factor'))).toEqual([]);
 	});
@@ -1493,6 +1512,7 @@ describe('generateTestFiles', () => {
 			monorepo: true,
 			apiPath: 'apps/api',
 		})[0]!.content;
+		expect(fullstack).toContain('superAdmin: KyselyFactory.createSeed');
 		expect(fullstack).toContain(
 			`from '@${baseOptions.name}/constructs/database.ts'`,
 		);
@@ -1517,9 +1537,11 @@ describe('generateTestFiles', () => {
 
 	it('should generate example spec with transaction-wrapped it', () => {
 		const files = generateTestFiles(baseOptions, minimalTemplate);
-		const exampleSpec = files.find((f) => f.path === 'test/example.spec.ts');
+		const exampleSpec = files.find(
+			(f) => f.path === 'src/constructs/__tests__/database.spec.ts',
+		);
 		expect(exampleSpec).toBeDefined();
-		expect(exampleSpec!.content).toContain("from './config.ts'");
+		expect(exampleSpec!.content).toContain("from '../../../test/config.ts'");
 		expect(exampleSpec!.content).toContain('{ trx }');
 	});
 

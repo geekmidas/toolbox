@@ -18,6 +18,7 @@ import { Function as GkmFunction } from '@geekmidas/constructs/functions';
 import { Subscriber } from '@geekmidas/constructs/subscribers';
 import { type Environment, mergeEnvironmentReads } from '@geekmidas/manifest';
 import fg from 'fast-glob';
+import { constructFileOptions } from '../constructFiles.js';
 
 // Get args from command line
 const appPathArg = process.argv[2];
@@ -59,6 +60,7 @@ async function sniff(): Promise<void> {
 	try {
 		// Find all route files matching the pattern
 		const files = await fg(routesPattern, {
+			...constructFileOptions,
 			cwd: appPath,
 			absolute: true,
 		});

@@ -51,6 +51,7 @@ import {
 } from '@geekmidas/manifest';
 import fg from 'fast-glob';
 import { z } from 'zod';
+import { constructFileOptions } from '../constructFiles.js';
 import { sniffEntryFile } from '../deploy/sniffer';
 import { NonPublicEnvironmentVariable } from '../environment/index';
 import { GkmError } from '../errors';
@@ -393,7 +394,11 @@ export async function discover(
 	const seen = new WeakSet<object>();
 
 	const globs = Array.isArray(patterns) ? [...patterns] : [patterns as string];
-	const files = fg.stream(globs, { cwd, absolute: true });
+	const files = fg.stream(globs, {
+		...constructFileOptions,
+		cwd,
+		absolute: true,
+	});
 
 	/** Matched files, for the diagnostic below. */
 	let matched = 0;

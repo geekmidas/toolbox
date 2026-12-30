@@ -1,4 +1,3 @@
-import { DEPENDENCY_VERSIONS, EXPO_VERSIONS } from '../dependencies.js';
 import type { GeneratedFile, TemplateOptions } from '../templates/index.js';
 
 /**
@@ -19,49 +18,25 @@ export interface SiteApp {
 	title: (options: TemplateOptions) => string;
 }
 
-/**
- * `src/lib/auth-client.ts`: Better Auth as this site talks to it — the auth
- * server at the URL the build inlined, with the magic link's client plugin.
- * Handed to `<AuthProvider>`, which every page's hooks read it from.
- */
-export function authClientSource(configImport: string): string {
-	return `import { magicLinkClient } from 'better-auth/client/plugins';
-import { createAuthClient } from 'better-auth/react';
-import { clientConfig } from '${configImport}';
-
-export const authClient = createAuthClient({
-  baseURL: clientConfig.authUrl,
-  plugins: [magicLinkClient()],
-});
-`;
-}
-
-/**
- * The sign-in screens every site shares, as components with no framework in
- * them: `src/auth/*.tsx`. A page — Next's or TanStack's — renders one and
- * says where to go next, which is the only part that differs.
- */
-export function authComponentFiles(
-	options: TemplateOptions,
-	app: SiteApp,
-	clientDirective: boolean,
-): GeneratedFile[] {
+/** Shared sign-in screens and the app-specific views that use them. */
+export function authComponentFiles(options: TemplateOptions): GeneratedFile[] {
+	const directive = "'use client';\n\n";
+	const ui = `@${options.name}/ui`;
 	const auth = `@${options.name}/auth`;
-	const directive = clientDirective ? `'use client';\n\n` : '';
 
 	const loginForm = `${directive}import { EmailSchema, MAGIC_LINK_MINUTES } from '${auth}/magic-link';
 import { useRequestSignInLink } from '${auth}/client';
 import { type FormEvent, useState } from 'react';
-import { Button } from '~/components/ui/button.tsx';
+import { Button } from './components/button.tsx';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '~/components/ui/card.tsx';
-import { Input } from '~/components/ui/input.tsx';
-import { Label } from '~/components/ui/label.tsx';
+} from './components/card.tsx';
+import { Input } from './components/input.tsx';
+import { Label } from './components/label.tsx';
 
 /** Where an emailed link brings the browser back: this site's own page. */
 function callbackURL() {
@@ -114,7 +89,7 @@ export function LoginForm({ email: initial = '' }: { email?: string }) {
   return (
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <CardTitle>Sign in to ${app.title(options)}</CardTitle>
+        <CardTitle>Sign in to ${options.name} admin</CardTitle>
         <CardDescription>We'll email you a link to sign in.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -195,7 +170,7 @@ function Landing({
 `;
 
 	const signOutButton = `${directive}import { useSignOut } from '${auth}/client';
-import { Button } from '~/components/ui/button.tsx';
+import { Button } from './components/button.tsx';
 
 /** Sign out here and on the auth server. */
 export function SignOutButton({ onSignedOut }: { onSignedOut?: () => void }) {
@@ -216,17 +191,14 @@ export function SignOutButton({ onSignedOut }: { onSignedOut?: () => void }) {
 }
 `;
 
-	const files: GeneratedFile[] = [
-		{ path: `${app.dir}/src/auth/login-form.tsx`, content: loginForm },
-		{ path: `${app.dir}/src/auth/signing-in.tsx`, content: signingIn },
-		{ path: `${app.dir}/src/auth/sign-out-button.tsx`, content: signOutButton },
-	];
-
-	if (app.key === 'web') {
-		files.push({
-			path: `${app.dir}/src/auth/account.tsx`,
+	return [
+		{ path: 'packages/ui/src/login-form.tsx', content: loginForm },
+		{ path: 'packages/ui/src/signing-in.tsx', content: signingIn },
+		{ path: 'packages/ui/src/sign-out-button.tsx', content: signOutButton },
+		{
+			path: `apps/web/src/auth/account.tsx`,
 			content: `${directive}import { useSession } from '${auth}/client';
-import { SignOutButton } from './sign-out-button.tsx';
+import { SignOutButton } from '${ui}/sign-out-button';
 
 /** Who is signed in, or the way to sign in. */
 export function Account() {
@@ -251,18 +223,14 @@ export function Account() {
   );
 }
 `,
-		});
-	}
-
-	if (app.key === 'admin') {
-		files.push(
-			{
-				path: `${app.dir}/src/auth/staff-gate.tsx`,
-				content: `${directive}import { useSession } from '${auth}/client';
+		},
+		{
+			path: `apps/admin/src/auth/staff-gate.tsx`,
+			content: `${directive}import { useSession } from '${auth}/client';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
-import { api } from '~/api/index.ts';
-import { SignOutButton } from './sign-out-button.tsx';
+import { api } from '${ui}/api';
+import { SignOutButton } from '${ui}/sign-out-button';
 
 /**
  * The admin panel's door: signed in, and holding \`admin.access\`.
@@ -310,19 +278,19 @@ export function StaffGate({
   return children;
 }
 `,
-			},
-			{
-				path: `${app.dir}/src/admin/dashboard.tsx`,
-				content: `${directive}import { useQuery } from '@tanstack/react-query';
-import { api } from '~/api/index.ts';
-import { SignOutButton } from '~/auth/sign-out-button.tsx';
+		},
+		{
+			path: `apps/admin/src/admin/dashboard.tsx`,
+			content: `${directive}import { useQuery } from '@tanstack/react-query';
+import { api } from '${ui}/api';
+import { SignOutButton } from '${ui}/sign-out-button';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '~/components/ui/card.tsx';
+} from '${ui}/components/card';
 
 /** The panel's first page: who has signed up. */
 export function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
@@ -335,7 +303,7 @@ export function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     <main className="min-h-screen bg-background p-8">
       <div className="mx-auto max-w-4xl space-y-8">
         <header className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold tracking-tight">${app.title(options)}</h1>
+          <h1 className="text-3xl font-bold tracking-tight">${options.name} admin</h1>
           <SignOutButton onSignedOut={onSignedOut} />
         </header>
 
@@ -364,9 +332,6 @@ export function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   );
 }
 `,
-			},
-		);
-	}
-
-	return files;
+		},
+	];
 }

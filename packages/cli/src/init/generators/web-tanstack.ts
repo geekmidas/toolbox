@@ -4,18 +4,10 @@ import { GEEKMIDAS_VERSIONS } from '../versions.js';
 import {
 	workspaceReact,
 	workspaceReactDom,
+	workspaceReactDomTypes,
 	workspaceReactTypes,
 } from './react.js';
-import {
-	SHADCN_DEPENDENCIES,
-	SHADCN_GLOBALS_CSS,
-	shadcnFiles,
-} from './shadcn.js';
-import {
-	authClientSource,
-	authComponentFiles,
-	type SiteApp,
-} from './site-auth.js';
+import type { SiteApp } from './site-auth.js';
 
 /**
  * One of the fullstack template's sites — the web site or the admin panel —
@@ -28,7 +20,7 @@ export function tanstackSiteFiles(
 ): GeneratedFile[] {
 	const packageName = `@${options.name}/${app.key}`;
 	const modelsPackage = `@${options.name}/models`;
-	const authPackage = `@${options.name}/auth`;
+	const ui = `@${options.name}/ui`;
 
 	const packageJson = {
 		name: packageName,
@@ -43,14 +35,12 @@ export function tanstackSiteFiles(
 		},
 		dependencies: {
 			[modelsPackage]: 'workspace:*',
-			[authPackage]: 'workspace:*',
-			...SHADCN_DEPENDENCIES,
-			'@geekmidas/client': GEEKMIDAS_VERSIONS['@geekmidas/client'],
-			'@geekmidas/envkit': GEEKMIDAS_VERSIONS['@geekmidas/envkit'],
+			[ui]: 'workspace:*',
+			[`@${options.name}/auth`]: 'workspace:*',
 			'@tanstack/react-query': DEPENDENCY_VERSIONS['@tanstack/react-query'],
+			'@geekmidas/envkit': GEEKMIDAS_VERSIONS['@geekmidas/envkit'],
 			'@tanstack/react-router': DEPENDENCY_VERSIONS['@tanstack/react-router'],
 			'@tanstack/react-start': DEPENDENCY_VERSIONS['@tanstack/react-start'],
-			'better-auth': DEPENDENCY_VERSIONS['better-auth'],
 			react: workspaceReact(options),
 			'react-dom': workspaceReactDom(options),
 		},
@@ -60,7 +50,7 @@ export function tanstackSiteFiles(
 			'@tanstack/router-plugin': DEPENDENCY_VERSIONS['@tanstack/router-plugin'],
 			'@types/node': DEPENDENCY_VERSIONS['@types/node'],
 			'@types/react': workspaceReactTypes(options),
-			'@types/react-dom': DEPENDENCY_VERSIONS['@types/react-dom'],
+			'@types/react-dom': workspaceReactDomTypes(options),
 			'@vitejs/plugin-react': TOOLCHAIN_VERSIONS['@vitejs/plugin-react'],
 			tailwindcss: DEPENDENCY_VERSIONS['tailwindcss'],
 			tsx: TOOLCHAIN_VERSIONS['tsx'],
@@ -69,26 +59,7 @@ export function tanstackSiteFiles(
 		},
 	};
 
-	const viteConfig = `import { Credentials } from '@geekmidas/envkit/credentials';
-import tailwindcss from '@tailwindcss/vite';
-import { tanstackStart } from '@tanstack/react-start/plugin/vite';
-import viteReact from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
-
-export default defineConfig({
-  // Vite resolves tsconfig \`paths\` itself; no plugin needed.
-  resolve: { tsconfigPaths: true },
-  server: {
-    port: Number(Credentials.PORT ?? 3001),
-  },
-  // VITE_* vars are inlined automatically; no manual loadEnv needed.
-  envPrefix: 'VITE_',
-  plugins: [
-    tailwindcss(),
-    tanstackStart(),
-    viteReact(),
-  ],
-});
+	const viteConfig = `export { siteConfig as default } from '${ui}/lib/vite';
 `;
 
 	const tsConfig = {
@@ -120,85 +91,10 @@ export default defineConfig({
 		exclude: ['node_modules', '.output', '.vinxi', 'dist'],
 	};
 
-	const queryClientTs = `import { QueryClient } from '@tanstack/react-query';
-
-function makeQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        staleTime: 60 * 1000,
-      },
-    },
-  });
-}
-
-let browserQueryClient: QueryClient | undefined = undefined;
-
-export function getQueryClient() {
-  if (typeof window === 'undefined') {
-    return makeQueryClient();
-  }
-  if (!browserQueryClient) browserQueryClient = makeQueryClient();
-  return browserQueryClient;
-}
-`;
-
-	const clientConfigTs = `import { EnvironmentParser } from '@geekmidas/envkit';
-
-// Client config - VITE_* vars are inlined at build time.
-const envParser = new EnvironmentParser({
-  VITE_API_URL: import.meta.env.VITE_API_URL,
-  VITE_AUTH_URL: import.meta.env.VITE_AUTH_URL,
-});
-
-export const clientConfig = envParser
-  .create((get) => ({
-    apiUrl: get('VITE_API_URL').string(),
-    authUrl: get('VITE_AUTH_URL').string(),
-  }))
-  .parse();
-`;
-
-	const serverConfigTs = `import { EnvironmentParser } from '@geekmidas/envkit';
-
-// Server config - all env vars (server-side only, not exposed to browser).
-// Access these only in TanStack Start server functions / server routes.
-const envParser = new EnvironmentParser({ ...process.env });
-
-export const serverConfig = envParser
-  .create((_get) => ({
-    // Add server-only secrets here
-    // Example: stripeSecretKey: _get('STRIPE_SECRET_KEY').string(),
-  }))
-  .parse();
-`;
-
-	const apiIndexTs = `import { createApi } from '@${options.name}/client/api';
-import { clientConfig } from '~/config/client.ts';
-import { getQueryClient } from '~/lib/query-client.ts';
-
-export function createAppApi(options?: { headers?: Record<string, string> }) {
-  return createApi({
-    baseURL: clientConfig.apiUrl,
-    queryClient: getQueryClient(),
-    headers: options?.headers,
-    onRequest: (config) => ({ ...config, credentials: 'include' }),
-  });
-}
-
-export const api = createAppApi();
-`;
-
-	const routerTs = `import { createRouter } from '@tanstack/react-router';
+	const routerTs = `import { createSiteRouter } from '${ui}/lib/router';
 import { routeTree } from './routeTree.gen.ts';
 
-export function getRouter() {
-  return createRouter({
-    routeTree,
-    scrollRestoration: true,
-    defaultPreload: 'intent',
-  });
-}
+export const getRouter = () => createSiteRouter(routeTree);
 
 declare module '@tanstack/react-router' {
   interface Register {
@@ -308,65 +204,12 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 `;
 
-	const rootRouteTsx = `/// <reference types="vite/client" />
-import '~/styles/globals.css';
+	const rootRouteTsx = `import { createSiteRoot } from '${ui}/layout';
 
-import { AuthProvider } from '${authPackage}/client';
-import { QueryClientProvider } from '@tanstack/react-query';
-import {
-  HeadContent,
-  Outlet,
-  Scripts,
-  createRootRoute,
-} from '@tanstack/react-router';
-import type { ReactNode } from 'react';
-import { authClient } from '~/lib/auth-client.ts';
-import { getQueryClient } from '~/lib/query-client.ts';
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: '${app.title(options)}' },
-    ],
-  }),
-  component: RootComponent,
-});
-
-function RootComponent() {
-  const queryClient = getQueryClient();
-  return (
-    <RootDocument>
-      <AuthProvider client={authClient}>
-        <QueryClientProvider client={queryClient}>
-          <Outlet />
-        </QueryClientProvider>
-      </AuthProvider>
-    </RootDocument>
-  );
-}
-
-function RootDocument({ children }: { children: ReactNode }) {
-  return (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  );
-}
+export const Route = createSiteRoot('${app.title(options)}');
 `;
 
 	const routes = app.key === 'admin' ? adminRoutes() : webRoutes(options);
-
-	const globalsCss = `${SHADCN_GLOBALS_CSS}
-@source "../..";
-`;
 
 	const gitignore = `.output/
 .vinxi/
@@ -386,69 +229,32 @@ src/routeTree.gen.ts
 			path: `${app.dir}/tsconfig.json`,
 			content: `${JSON.stringify(tsConfig, null, 2)}\n`,
 		},
-		{ path: `${app.dir}/src/lib/query-client.ts`, content: queryClientTs },
-		{
-			path: `${app.dir}/src/lib/auth-client.ts`,
-			content: authClientSource('~/config/client.ts'),
-		},
-		{ path: `${app.dir}/src/config/client.ts`, content: clientConfigTs },
-		{ path: `${app.dir}/src/config/server.ts`, content: serverConfigTs },
-		{ path: `${app.dir}/src/api/index.ts`, content: apiIndexTs },
 		{ path: `${app.dir}/src/router.tsx`, content: routerTs },
 		{ path: `${app.dir}/src/routeTree.gen.ts`, content: routeTreeGen },
 		{ path: `${app.dir}/src/routes/__root.tsx`, content: rootRouteTsx },
-		...routes.map(({ path, content }) => ({
+		...[...routes, ...signInRoutes(ui)].map(({ path, content }) => ({
 			path: `${app.dir}/src/routes/${path}`,
 			content,
 		})),
-		...authComponentFiles(options, app, false),
-		{ path: `${app.dir}/src/styles/globals.css`, content: globalsCss },
-		...shadcnFiles(app.dir, 'src/styles/globals.css', { rsc: false }),
+
 		{ path: `${app.dir}/.gitignore`, content: gitignore },
 	];
 }
 
 /** `/login` and `/signing-in`, the same on both sites. */
-const signInRoutes: GeneratedFile[] = [
-	{
-		path: 'login.tsx',
-		content: `import { createFileRoute } from '@tanstack/react-router';
-import { LoginForm } from '~/auth/login-form.tsx';
+function signInRoutes(ui: string): GeneratedFile[] {
+	return ['login', 'signing-in'].map((path) => {
+		const page = path === 'login' ? 'LoginPage' : 'SigningInPage';
+		return {
+			path: `${path}.tsx`,
+			content: `import { createFileRoute } from '@tanstack/react-router';
+import { ${page} } from '${ui}/pages';
 
-export const Route = createFileRoute('/login')({
-  component: LoginPage,
-});
-
-function LoginPage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-8">
-      <LoginForm />
-    </main>
-  );
-}
+export const Route = createFileRoute('/${path}')({ component: ${page} });
 `,
-	},
-	{
-		path: 'signing-in.tsx',
-		content: `import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { SigningIn } from '~/auth/signing-in.tsx';
-
-export const Route = createFileRoute('/signing-in')({
-  component: SigningInPage,
-});
-
-function SigningInPage() {
-  const navigate = useNavigate();
-
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-8">
-      <SigningIn onSignedIn={() => navigate({ to: '/', replace: true })} />
-    </main>
-  );
+		};
+	});
 }
-`,
-	},
-];
 
 /** The web site's routes: its home, and signing in. */
 function webRoutes(options: TemplateOptions): GeneratedFile[] {
@@ -456,7 +262,7 @@ function webRoutes(options: TemplateOptions): GeneratedFile[] {
 		{
 			path: 'index.tsx',
 			content: `import { createFileRoute } from '@tanstack/react-router';
-import { api } from '~/api/index.ts';
+import { api } from '@${options.name}/ui/api';
 import { Account } from '~/auth/account.tsx';
 
 export const Route = createFileRoute('/')({
@@ -497,7 +303,6 @@ function HomeComponent() {
 }
 `,
 		},
-		...signInRoutes,
 	];
 }
 
@@ -526,6 +331,5 @@ function AdminHome() {
 }
 `,
 		},
-		...signInRoutes,
 	];
 }

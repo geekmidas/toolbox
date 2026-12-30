@@ -505,6 +505,7 @@ describe('initCommand', () => {
 				'apps/web/src/app/signing-in/page.tsx',
 				'apps/app/app/signing-in.tsx',
 				'apps/reviewer/package.json',
+				'packages/ui/src/components/button.stories.tsx',
 				'packages/auth/src/client/index.ts',
 				'packages/auth/src/server/index.ts',
 				'constructs/admin.ts',
@@ -925,7 +926,11 @@ describe('initCommand', () => {
 			expect(existsSync(join(projectDir, 'test/factories/database.ts'))).toBe(
 				true,
 			);
-			expect(existsSync(join(projectDir, 'test/example.spec.ts'))).toBe(true);
+			expect(
+				existsSync(
+					join(projectDir, 'src/constructs/__tests__/database.spec.ts'),
+				),
+			).toBe(true);
 			expect(existsSync(join(projectDir, 'vitest.config.ts'))).toBe(true);
 		});
 
@@ -952,6 +957,36 @@ describe('initCommand', () => {
 
 			const apiDir = join(tempDir, 'my-fullstack', 'apps/api');
 			expect(existsSync(join(apiDir, 'test/config.ts'))).toBe(true);
+			expect(existsSync(join(apiDir, 'test/example.spec.ts'))).toBe(false);
+			expect(existsSync(join(apiDir, 'src/__tests__'))).toBe(false);
+			expect(
+				existsSync(join(apiDir, 'src/endpoints/profiles/__tests__/me.spec.ts')),
+			).toBe(true);
+			const root = join(tempDir, 'my-fullstack');
+			const pkg = JSON.parse(
+				await readFile(join(root, 'package.json'), 'utf-8'),
+			);
+			expect(pkg.scripts.lint).toContain('jscpd .');
+			const workspace = await readFile(
+				join(root, 'pnpm-workspace.yaml'),
+				'utf-8',
+			);
+			expect(workspace).toContain("overrides:\n  '@types/react':");
+			const biome = JSON.parse(
+				await readFile(join(root, 'biome.json'), 'utf-8'),
+			);
+			for (const plugin of biome.plugins) {
+				expect(existsSync(join(root, plugin.path))).toBe(true);
+			}
+			const copies = JSON.parse(
+				await readFile(join(root, '.jscpd.json'), 'utf-8'),
+			);
+			expect(copies.threshold).toBe(0);
+			expect(copies.ignore).toContain('**/migrations/**');
+			const agents = await readFile(join(root, 'AGENTS.md'), 'utf-8');
+			expect(agents).toContain('packages/ui');
+			expect(agents).toContain('routes/__tests__/me.spec.ts');
+			expect(agents).toContain('factory builder or seed');
 			expect(existsSync(join(apiDir, 'test/globalSetup.ts'))).toBe(false);
 			// The project's factory, at the root — every app's tests get it.
 			expect(existsSync(join(apiDir, 'test/factories'))).toBe(false);

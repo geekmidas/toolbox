@@ -1,6 +1,6 @@
 import { DEPENDENCY_VERSIONS, TOOLCHAIN_VERSIONS } from '../dependencies.js';
 import type { GeneratedFile, TemplateOptions } from '../templates/index.js';
-import { workspaceReact } from './react.js';
+import { workspaceReact, workspaceReactTypes } from './react.js';
 
 /**
  * `packages/auth`: signing in, written once and shared.
@@ -45,7 +45,7 @@ export function generateAuthPackage(options: TemplateOptions): GeneratedFile[] {
 			react: workspaceReact(options),
 		},
 		devDependencies: {
-			'@types/react': DEPENDENCY_VERSIONS['@types/react'],
+			'@types/react': workspaceReactTypes(options),
 			react: workspaceReact(options),
 			typescript: TOOLCHAIN_VERSIONS.typescript,
 		},

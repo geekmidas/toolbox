@@ -42,7 +42,7 @@ const layout = {
 			`${dir}/src/app/login/page.tsx`,
 			`${dir}/src/app/signing-in/page.tsx`,
 		],
-		providers: (dir: string) => `${dir}/src/app/providers.tsx`,
+		providers: (dir: string) => `${dir}/src/app/layout.tsx`,
 		variant: "variant: 'next'",
 	},
 	'tanstack-start': {
@@ -88,21 +88,21 @@ describe('generateSiteFiles', () => {
 			for (const page of layout[framework].pages(dir)) {
 				expect(paths).toContain(page);
 			}
-			expect(paths).toContain(`${dir}/src/auth/login-form.tsx`);
-			expect(paths).toContain(`${dir}/src/auth/signing-in.tsx`);
+			expect(paths).toContain('packages/ui/src/login-form.tsx');
+			expect(paths).toContain('packages/ui/src/signing-in.tsx');
 		});
 
 		it.each([
 			'apps/web',
 			'apps/admin',
-		])('wraps %s in the shared AuthProvider, with its own auth client', (dir) => {
+		])('wraps %s in the shared providers', (dir) => {
 			const root = contentOf(files, layout[framework].providers(dir));
-			expect(root).toContain(
-				"import { AuthProvider } from '@shop/auth/client'",
-			);
-			expect(root).toContain('<AuthProvider client={authClient}>');
-
-			const client = contentOf(files, `${dir}/src/lib/auth-client.ts`);
+			expect(root).toContain("from '@shop/ui/layout'");
+			const client = contentOf(files, 'packages/ui/src/providers.tsx');
+			expect(client).toContain('<AuthProvider client={authClient}>');
+			expect(client).toContain('getQueryClient()');
+			expect(paths).not.toContain(`${dir}/src/lib/auth-client.ts`);
+			expect(paths).not.toContain(`${dir}/src/lib/query-client.ts`);
 			expect(client).toContain('magicLinkClient()');
 
 			const pkg = JSON.parse(contentOf(files, `${dir}/package.json`));
@@ -110,11 +110,11 @@ describe('generateSiteFiles', () => {
 		});
 
 		it('asks for a link that comes back to the site it was asked from', () => {
-			const form = contentOf(files, 'apps/admin/src/auth/login-form.tsx');
+			const form = contentOf(files, 'packages/ui/src/login-form.tsx');
 
 			expect(form).toContain('useRequestSignInLink');
 			expect(form).toContain('/signing-in');
-			expect(contentOf(files, 'apps/web/src/auth/signing-in.tsx')).toContain(
+			expect(contentOf(files, 'packages/ui/src/signing-in.tsx')).toContain(
 				'useSignInLinkResult',
 			);
 		});
@@ -141,10 +141,15 @@ describe('generateSiteFiles', () => {
 			[true, EXPO_VERSIONS.react],
 		])('runs the workspace React (mobile app: %s)', (mobileApp, react) => {
 			const sites = generateSiteFiles(options(framework, mobileApp));
-			for (const dir of ['apps/web', 'apps/admin']) {
+			for (const dir of ['apps/web', 'apps/admin', 'packages/ui']) {
 				const pkg = JSON.parse(contentOf(sites, `${dir}/package.json`));
 				expect(pkg.dependencies.react).toBe(react);
 				expect(pkg.dependencies['react-dom']).toBe(react);
+				expect(pkg.devDependencies['@types/react-dom']).toBe(
+					mobileApp
+						? EXPO_VERSIONS['@types/react-dom']
+						: DEPENDENCY_VERSIONS['@types/react-dom'],
+				);
 			}
 		});
 	});
@@ -155,7 +160,7 @@ describe('generateSiteFiles', () => {
 		for (const dir of ['apps/web', 'apps/admin']) {
 			const config = contentOf(files, `${dir}/next.config.ts`);
 			expect(config).toContain(
-				"transpilePackages: ['@shop/models', '@shop/auth']",
+				"transpilePackages: ['@shop/models', '@shop/auth', '@shop/ui']",
 			);
 		}
 	});
@@ -163,7 +168,7 @@ describe('generateSiteFiles', () => {
 	it('sends the session cookie with every API request', () => {
 		for (const framework of ['nextjs', 'tanstack-start'] as const) {
 			const files = generateSiteFiles(options(framework));
-			expect(contentOf(files, 'apps/admin/src/api/index.ts')).toContain(
+			expect(contentOf(files, 'packages/ui/src/api.ts')).toContain(
 				"credentials: 'include'",
 			);
 		}

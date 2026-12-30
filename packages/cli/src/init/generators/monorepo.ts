@@ -159,7 +159,9 @@ export function generateMonorepoFiles(
 			test: isFullstack ? 'gkm test' : 'turbo test',
 			'test:once': isFullstack ? 'gkm test --run' : 'turbo test:once',
 			typecheck: 'turbo typecheck',
-			lint: 'biome lint .',
+			lint: isFullstack
+				? 'biome lint . && node scripts/check-ui.mjs && jscpd .'
+				: 'biome lint .',
 			fmt: 'biome format . --write',
 			'fmt:check': 'biome format .',
 			...deploy.scripts,
@@ -174,6 +176,7 @@ export function generateMonorepoFiles(
 			...deploy.dependencies,
 		},
 		devDependencies: {
+			...(isFullstack ? { jscpd: DEPENDENCY_VERSIONS.jscpd } : {}),
 			'@biomejs/biome': DEPENDENCY_VERSIONS['@biomejs/biome'],
 			'@geekmidas/cli': GEEKMIDAS_VERSIONS['@geekmidas/cli'],
 			esbuild: TOOLCHAIN_VERSIONS['esbuild'],
@@ -193,14 +196,32 @@ export function generateMonorepoFiles(
 	const apiPathParts = options.apiPath.split('/');
 	const appsFolder = apiPathParts[0] || 'apps';
 
+	// Better Auth's React types are a peer of a peer of the test harness.
+	// A second version makes pnpm install two copies of constructs, so
+	// the harness can no longer recognise the workspace's database.
 	const pnpmWorkspace = `packages:
   - '${appsFolder}/*'
   - 'packages/*'
-`;
+${
+	isFullstack
+		? `overrides:
+  '@types/react': '${workspaceReactTypes(options)}'
+`
+		: ''
+}`;
 
 	// Root biome.json
 	const biomeConfig = {
 		$schema: BIOME_SCHEMA,
+		...(isFullstack && {
+			plugins: [
+				{ path: './lint/spec-helpers.grit', includes: ['**/*.spec.{ts,tsx}'] },
+				{
+					path: './lint/app-cn.grit',
+					includes: ['**/apps/**/*.{ts,tsx,js,jsx}'],
+				},
+			],
+		}),
 		vcs: {
 			enabled: true,
 			clientKind: 'git',
@@ -513,6 +534,8 @@ export default defineConfig({
 		...generateDeployFiles(options),
 	];
 
+	if (isFullstack) files.push(...lintFiles());
+
 	// Add workspace config for fullstack template
 	if (isFullstack) {
 		files.push({
@@ -709,4 +732,68 @@ export const cache = new Cache('${kv.id}');
 	}
 
 	return files;
+}
+
+function lintFiles(): GeneratedFile[] {
+	const copies = {
+		threshold: 0,
+		format: ['typescript', 'tsx', 'javascript', 'jsx'],
+		ignore: [
+			'**/node_modules/**',
+			'**/dist/**',
+			'**/coverage/**',
+			'**/.gkm/**',
+			'**/.next/**',
+			'**/.output/**',
+			'**/.expo/**',
+			'**/.sst/**',
+			'**/storybook-static/**',
+			'**/migrations/**',
+			'**/*.gen.ts',
+			'**/generated/**',
+			'**/*.generated.ts',
+			'**/*.d.ts',
+		],
+	};
+	return [
+		{
+			path: '.jscpd.json',
+			content: `${JSON.stringify(copies, null, 2)}\n`,
+		},
+		{
+			path: 'lint/spec-helpers.grit',
+			content: `or {
+  function_declaration(),
+  \`const $name = $fn\` where { $fn <: or { arrow_function(), \`function($args) { $body }\` } },
+  \`let $name = $fn\` where { $fn <: or { arrow_function(), \`function($args) { $body }\` } }
+} as $helper where {
+  register_diagnostic(span=$helper, message="Move data setup into a factory and shared helpers into a module.", severity="error")
+}
+`,
+		},
+		{
+			path: 'lint/app-cn.grit',
+			content: `or {
+  \`function cn($args) { $body }\`,
+  \`const cn = $value\`,
+  \`let cn = $value\`,
+  \`var cn = $value\`
+} as $helper where {
+  register_diagnostic(span=$helper, message="Import cn from the shared UI package.", severity="error")
+}
+`,
+		},
+		{
+			path: 'scripts/check-ui.mjs',
+			content: `import { globSync } from 'node:fs';
+
+for (const folder of globSync('apps/**/components/ui', {
+  exclude: ['**/node_modules', '**/.next', '**/.output', '**/dist'],
+})) {
+  console.error(folder, 'Add components to packages/ui instead.');
+  process.exitCode = 1;
+}
+`,
+		},
+	];
 }

@@ -60,6 +60,8 @@ export const DEPENDENCY_VERSIONS = {
 	'tailwind-merge': '~3.7.0',
 
 	// Tooling
+	jscpd: '~5.5.0',
+	storybook: '~10.6.11',
 	'@biomejs/biome': '~2.5.14',
 	// What `@geekmidas/testkit` itself depends on, so factories share one copy.
 	'@faker-js/faker': '~10.6.0',
@@ -118,6 +120,7 @@ export const EXPO_VERSIONS = {
 	'@react-navigation/native': '^7.1.0',
 	'@babel/core': '^7.25.0',
 	'@types/react': '~19.2.2',
+	'@types/react-dom': '~19.2.0',
 	nativewind: '~4.2.0',
 	// NativeWind 4 is built on Tailwind 3.
 	tailwindcss: '~3.4.0',

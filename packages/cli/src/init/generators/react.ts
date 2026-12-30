@@ -27,3 +27,10 @@ export function workspaceReactTypes(options: TemplateOptions): string {
 		? EXPO_VERSIONS['@types/react']
 		: DEPENDENCY_VERSIONS['@types/react'];
 }
+
+/** Keep React DOM's peer on the same types as the workspace React. */
+export function workspaceReactDomTypes(options: TemplateOptions): string {
+	return options.mobileApp
+		? EXPO_VERSIONS['@types/react-dom']
+		: DEPENDENCY_VERSIONS['@types/react-dom'];
+}
