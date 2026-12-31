@@ -24,6 +24,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
 	environmentOf,
@@ -58,6 +59,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Hono } from 'hono';
 import type { Kysely } from 'kysely';
 import { http, type RequestHandler } from 'msw';
+import { HttpNetworkFrame } from 'msw/experimental';
 import { type SetupServer, setupServer } from 'msw/node';
 import { afterAll, beforeAll, test } from 'vitest';
 import { BetterAuth } from '../auth';
@@ -1518,35 +1520,58 @@ function trim(url: string): string {
 	return url.replace(/\/$/, '');
 }
 
+/**
+ * Whether a URL is on this machine: loopback, or one of its own addresses.
+ * The test stage names its bucket by the LAN address, which a phone can reach.
+ */
 function isLocal(url: URL): boolean {
+	const host = url.hostname.replace(/^\[|\]$/g, '');
 	return (
-		url.hostname === 'localhost' ||
-		url.hostname === '127.0.0.1' ||
-		url.hostname.endsWith('.localhost')
+		host === 'localhost' ||
+		host.endsWith('.localhost') ||
+		Object.values(networkInterfaces()).some((addresses) =>
+			addresses?.some(({ address }) => address === host),
+		)
 	);
 }
 
-/** Both MSW majors let local services through and reject unmocked HTTP. */
+/**
+ * A request no handler answers, to a host that is not this machine. Raised
+ * where MSW would let it out, so a test never reaches the real network.
+ */
+export class UnhandledTestRequest extends Error {
+	/**
+	 * `code` and `errno` make MSW fail the request with this error, as it does
+	 * for Node's own network errors. Without both it answers with a 500, which
+	 * the app could take for the API's own.
+	 */
+	readonly code = 'ERR_UNHANDLED_TEST_REQUEST';
+	readonly errno = undefined;
+
+	constructor(
+		readonly method: string,
+		readonly url: string,
+	) {
+		super(
+			`${method} ${url} reached no handler, and a featureTest never calls ` +
+				`the real network. Answer it with ` +
+				`msw.use(http.${method.toLowerCase()}('${url}', …)), or declare the ` +
+				`API as an ExternalApi with a fake.`,
+		);
+		this.name = 'UnhandledTestRequest';
+	}
+}
+
+/** Local services answer for themselves; any other unmocked request fails. */
 function listenForTestRequests(network: SetupServer): void {
-	const options = {
-		onUnhandledRequest(request: Request, print: { error(): void }) {
-			if (!isLocal(new URL(request.url))) print.error();
+	network.listen({
+		onUnhandledFrame({ frame }) {
+			if (!(frame instanceof HttpNetworkFrame)) return;
+			const { request } = frame.data;
+			if (isLocal(new URL(request.url))) return;
+			throw new UnhandledTestRequest(request.method, request.url);
 		},
-		onUnhandledFrame({
-			frame,
-		}: {
-			frame: { protocol: string; data: unknown };
-		}) {
-			if (frame.protocol !== 'http') return;
-			const { request } = frame.data as { request: Request };
-			if (!isLocal(new URL(request.url))) {
-				throw new Error(
-					`No test handler for ${request.method} ${request.url}.`,
-				);
-			}
-		},
-	};
-	network.listen(options);
+	});
 }
 
 /** What `signInWithMagicLink` uses of a better-auth client. */

@@ -37,6 +37,7 @@ export {
 	type TestFactories,
 	type TestNetwork,
 	type TestServices,
+	UnhandledTestRequest,
 	UnknownDatabase,
 	UnknownFactory,
 	UnknownService,

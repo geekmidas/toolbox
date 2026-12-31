@@ -22,7 +22,7 @@ describe('auth commands', () => {
 	beforeEach(async () => {
 		tempDir = join(tmpdir(), `gkm-auth-cmd-test-${Date.now()}`);
 		await mkdir(tempDir, { recursive: true });
-		server.listen({ onUnhandledRequest: 'bypass' });
+		server.listen({ onUnhandledFrame: 'bypass' });
 	});
 
 	afterEach(async () => {

@@ -64,7 +64,7 @@ describe('upgradeCommand', () => {
 		dir = realpathSync(dir);
 		cwd = process.cwd();
 		process.chdir(dir);
-		server.listen({ onUnhandledRequest: 'error' });
+		server.listen({ onUnhandledFrame: 'error' });
 		vi.mocked(execSync).mockReset();
 		log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	});

@@ -82,7 +82,7 @@ const server = setupServer(
 	}),
 );
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'bypass' }));
 afterAll(() => server.close());
 
 const ssm = new SSMClient(aws);

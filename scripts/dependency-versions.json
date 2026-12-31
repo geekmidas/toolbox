@@ -390,8 +390,8 @@
 		"devDependencies": "~1.1.0"
 	},
 	"msw": {
-		"devDependencies": "~2.15.0",
-		"peerDependencies": "^2.15.0 || ^3.0.9"
+		"devDependencies": "~3.0.13",
+		"peerDependencies": "^3.0.9"
 	},
 	"nanoid": {
 		"dependencies": "~6.0.1"

@@ -35,7 +35,7 @@ export const DEPENDENCY_VERSIONS = {
 	'@aws-sdk/s3-presigned-post': '~3.1136.0',
 	'@aws-sdk/s3-request-presigner': '~3.1136.0',
 	// What `gkm test`'s feature-test harness intercepts HTTP with.
-	msw: '~2.15.0',
+	msw: '~3.0.13',
 	// The mailer's templates, rendered on the auth server.
 	'@react-email/components': '~1.0.12',
 	// What `@geekmidas/emailkit` renders them with — the version the

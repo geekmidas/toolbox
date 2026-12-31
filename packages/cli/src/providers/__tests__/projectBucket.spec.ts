@@ -68,7 +68,7 @@ const server = setupServer();
 let creates: string[] = [];
 
 beforeAll(() => {
-	server.listen({ onUnhandledRequest: 'bypass' });
+	server.listen({ onUnhandledFrame: 'bypass' });
 	server.events.on('request:start', ({ request }) => {
 		const url = new URL(request.url);
 		if (
