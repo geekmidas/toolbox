@@ -354,7 +354,7 @@
 		"dependencies": "~6.2.12"
 	},
 	"jsdom": {
-		"devDependencies": "~26.1.0"
+		"devDependencies": "~31.3.0"
 	},
 	"jsonwebtoken": {
 		"dependencies": "~9.0.3"
@@ -401,7 +401,7 @@
 		"devDependencies": "~16.4.6"
 	},
 	"node-forge": {
-		"dependencies": "~1.4.4"
+		"dependencies": "~1.5.0"
 	},
 	"nodemailer": {
 		"dependencies": "~10.6.1"

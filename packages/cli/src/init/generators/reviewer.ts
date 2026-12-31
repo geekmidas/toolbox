@@ -5,6 +5,7 @@ import type {
 	TemplateOptions,
 } from '../templates/index.js';
 import { GEEKMIDAS_VERSIONS } from '../versions.js';
+import { specPath } from './test.js';
 
 /**
  * The site App Store and Play Store reviewers sign in to the mobile app
@@ -60,15 +61,15 @@ export function generateReviewerAppFiles(
 		},
 		{ path: route('sessions', 'deleteSession.ts'), content: DELETE_SESSION },
 		{
-			path: 'apps/reviewer/__tests__/__helpers__/site.ts',
+			path: 'apps/reviewer/src/testing/site.ts',
 			content: siteHelpers(scope),
 		},
 		{
-			path: 'apps/reviewer/__tests__/sessions.spec.ts',
+			path: specPath(route('sessions', 'createSession.ts')),
 			content: SESSIONS_SPEC,
 		},
 		{
-			path: 'apps/reviewer/__tests__/links.spec.ts',
+			path: specPath(route('links', 'getPlatformLink.ts')),
 			content: linksSpec(scope),
 		},
 	];
@@ -159,7 +160,7 @@ function tsConfig(options: TemplateOptions) {
 		},
 		// `.gkm/stages.d.ts` types stage names from gkm.config.ts; a dot
 		// folder is never matched by a wildcard, so it is named.
-		include: ['src/**/*.ts', '__tests__/**/*.ts', '../../.gkm/stages.d.ts'],
+		include: ['src/**/*.ts', '../../.gkm/stages.d.ts'],
 		exclude: ['node_modules', 'dist'],
 	};
 }
@@ -776,25 +777,45 @@ export function linkOn(html: string): string | undefined {
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&');
 }
+
+/** The session cookie a response set, whole, with its attributes. */
+export const sessionCookie = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith('reviewer_session='));
+
+  /** Put \`value\` in the browser as the session cookie. */
+export const carry = (
+    browser: { jar: { setCookie(cookie: string, url: string): unknown } },
+    value: string,
+  ) =>
+    browser.jar.setCookie(
+      \`reviewer_session=\${value}; Path=/; Secure; HttpOnly\`,
+      SITE,
+    );
+
+  /** Whether \`/ios\` shows the password form rather than a link page. */
+export const asksForPassword = async (browser: { fetch: typeof fetch }) => {
+    const html = await (await visit(browser, '/ios')).text();
+    return html.includes('name="password"');
+  };
+
 `;
 }
 
 const SESSIONS_SPEC = `import { it } from '#test';
 import { describe, expect } from 'vitest';
-import { LOGIN_LIMIT } from '../src/session.ts';
+import { LOGIN_LIMIT } from '../../../session.ts';
 import {
+  asksForPassword,
+  carry,
   clientIp,
   postLogin,
+  sessionCookie,
   SITE,
   signInToSite,
   visit,
-} from './__helpers__/site.ts';
-
-/** The session cookie a response set, whole, with its attributes. */
-const sessionCookie = (response: Response) =>
-  response.headers
-    .getSetCookie()
-    .find((cookie) => cookie.startsWith('reviewer_session='));
+} from '../../../testing/site.ts';
 
 /**
  * The reviewer site's password: one shared password, compared in constant
@@ -892,22 +913,6 @@ describe('POST /login', () => {
 });
 
 describe('the session cookie', () => {
-  /** Put \`value\` in the browser as the session cookie. */
-  const carry = (
-    browser: { jar: { setCookie(cookie: string, url: string): unknown } },
-    value: string,
-  ) =>
-    browser.jar.setCookie(
-      \`reviewer_session=\${value}; Path=/; Secure; HttpOnly\`,
-      SITE,
-    );
-
-  /** Whether \`/ios\` shows the password form rather than a link page. */
-  const asksForPassword = async (browser: { fetch: typeof fetch }) => {
-    const html = await (await visit(browser, '/ios')).text();
-    return html.includes('name="password"');
-  };
-
   it('is refused when it is just a word', async ({ browser }) => {
     await carry(browser, 'authenticated');
 
@@ -984,7 +989,7 @@ function linksSpec(scope: string): string {
 import { MAGIC_LINK_MINUTES } from '${scope}/auth/magic-link';
 import { REVIEWERS, reviewerOn } from '${scope}/auth/reviewers';
 import { afterEach, describe, expect, vi } from 'vitest';
-import { linkOn, signInToSite, visit } from './__helpers__/site.ts';
+import { linkOn, signInToSite, visit } from '../../../testing/site.ts';
 
 const ios = reviewerOn('ios')!;
 const android = reviewerOn('android')!;

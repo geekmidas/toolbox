@@ -1,4 +1,5 @@
 import type { GeneratedFile, TemplateOptions } from '../templates/index.js';
+import { specPath } from './test.js';
 
 /**
  * The fullstack API's sign-in half: who is calling, what they may do, and the
@@ -205,8 +206,12 @@ export const getMyProfileEndpoint = memberRouter
 `,
 		},
 		{
-			path: 'src/__tests__/signing-in.spec.ts',
-			content: signingInSpec(options.name),
+			path: specPath(routePath('profiles/me.ts')),
+			content: PROFILE_SPEC,
+		},
+		{
+			path: specPath(routePath('admin/users.ts')),
+			content: ADMIN_SPEC,
 		},
 		{
 			path: routePath('admin/users.ts'),
@@ -316,14 +321,7 @@ export const AdminUsersSchema = z
 	];
 }
 
-/**
- * The API's feature tests: signing in by email end to end, and the admin
- * panel's gate. Each runs in a transaction, against the real auth server and
- * the real mail catcher.
- */
-function signingInSpec(name: string): string {
-	return `import { SYSTEM_ROLES } from '@${name}/models/access';
-import { describe, expect } from 'vitest';
+const PROFILE_SPEC = `import { describe, expect } from 'vitest';
 import { it } from '#test';
 
 describe('signing in', () => {
@@ -352,6 +350,11 @@ describe('signing in', () => {
   });
 });
 
+`;
+
+const ADMIN_SPEC = `import { describe, expect } from 'vitest';
+import { it } from '#test';
+
 describe('the admin panel', () => {
   it('refuses someone who is only a member', async ({ browser }) => {
     await browser.signIn();
@@ -361,47 +364,27 @@ describe('the admin panel', () => {
     });
   });
 
-  it('lets a Super admin in', async ({ browser, db }) => {
-    await browser.signIn();
-    const me = await browser.api.get('/profiles/me');
-    const app = await db.get('database');
-    const superAdmin = await app
-      .selectFrom('roles')
-      .select('id')
-      .where('name', '=', SYSTEM_ROLES.SuperAdmin.name)
-      .executeTakeFirstOrThrow();
-    await app
-      .insertInto('userRoles')
-      .values({ userId: me.id, roleId: superAdmin.id })
-      .execute();
+  it('lets a Super admin in', async ({ browser, factories, faker }) => {
+    const { user } = await browser.signIn(faker.internet.email());
+    const factory = await factories.get('database');
+    const admin = await factory.seed('superAdmin', {
+      authUserId: user.id,
+      email: user.email,
+      name: user.name,
+    });
 
     const { users } = await browser.api.get('/admin/users');
-
-    expect(users).toContainEqual(expect.objectContaining({ id: me.id }));
+    expect(users).toContainEqual(expect.objectContaining({ id: admin.id }));
   });
 
   it('lets in an admin the seeds named, on their first sign-in', async ({
     browser,
-    db,
+    factories,
     faker,
   }) => {
-    // What \`03_admins.ts\` writes: a row with no auth user yet, and the role.
     const email = faker.internet.email();
-    const app = await db.get('database');
-    const admin = await app
-      .insertInto('users')
-      .values({ email, name: 'Admin' })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    const superAdmin = await app
-      .selectFrom('roles')
-      .select('id')
-      .where('name', '=', SYSTEM_ROLES.SuperAdmin.name)
-      .executeTakeFirstOrThrow();
-    await app
-      .insertInto('userRoles')
-      .values({ userId: admin.id, roleId: superAdmin.id })
-      .execute();
+    const factory = await factories.get('database');
+    const admin = await factory.seed('superAdmin', { email, name: faker.person.fullName() });
 
     await browser.signIn(email);
 
@@ -414,4 +397,3 @@ describe('the admin panel', () => {
   });
 });
 `;
-}

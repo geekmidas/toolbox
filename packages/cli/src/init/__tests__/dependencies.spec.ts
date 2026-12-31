@@ -99,6 +99,7 @@ const SHAPES: [string, Partial<TemplateOptions>][] = [
 
 /** Packages released in lockstep with another, and pinned to its version. */
 const SAME_VERSION_AS: Record<string, string> = {
+	'@storybook/react-vite': 'storybook',
 	'@better-auth/expo': 'better-auth',
 };
 

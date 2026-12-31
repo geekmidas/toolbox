@@ -98,13 +98,19 @@ describe('generateReviewerAppFiles', () => {
 
 	it('ships feature tests that read the stage’s own password', () => {
 		const files = generateReviewerAppFiles(options);
-		const spec = fileAt(files, 'apps/reviewer/__tests__/sessions.spec.ts')!;
+		const spec = fileAt(
+			files,
+			'apps/reviewer/src/endpoints/sessions/__tests__/createSession.spec.ts',
+		)!;
 
 		expect(spec).toContain("from '#test'");
 		expect(spec).toContain("services.get('reviewerPassword')");
-		expect(fileAt(files, 'apps/reviewer/__tests__/links.spec.ts')).toContain(
-			'mailbox(ios.email).all()',
-		);
+		expect(
+			fileAt(
+				files,
+				'apps/reviewer/src/endpoints/links/__tests__/getPlatformLink.spec.ts',
+			),
+		).toContain('mailbox(ios.email).all()');
 	});
 
 	it('names the product as the project it was scaffolded for', () => {

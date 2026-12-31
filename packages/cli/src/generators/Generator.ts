@@ -3,6 +3,7 @@ import type { Construct } from '@geekmidas/constructs';
 import fg from 'fast-glob';
 import kebabCase from 'lodash.kebabcase';
 import type { BuildContext } from '../build/types';
+import { constructFileOptions } from '../constructFiles.js';
 import type { MainProvider, Routes } from '../types';
 
 /**
@@ -72,6 +73,7 @@ export abstract class ConstructGenerator<T extends Construct, R = void> {
 
 		// Find all files
 		const files = fg.stream(globPatterns, {
+			...constructFileOptions,
 			cwd,
 			absolute: true,
 		});

@@ -4,18 +4,10 @@ import { GEEKMIDAS_VERSIONS } from '../versions.js';
 import {
 	workspaceReact,
 	workspaceReactDom,
+	workspaceReactDomTypes,
 	workspaceReactTypes,
 } from './react.js';
-import {
-	SHADCN_DEPENDENCIES,
-	SHADCN_GLOBALS_CSS,
-	shadcnFiles,
-} from './shadcn.js';
-import {
-	authClientSource,
-	authComponentFiles,
-	type SiteApp,
-} from './site-auth.js';
+import type { SiteApp } from './site-auth.js';
 
 /**
  * One of the fullstack template's sites — the web site or the admin panel —
@@ -27,7 +19,7 @@ export function nextSiteFiles(
 ): GeneratedFile[] {
 	const packageName = `@${options.name}/${app.key}`;
 	const modelsPackage = `@${options.name}/models`;
-	const authPackage = `@${options.name}/auth`;
+	const ui = `@${options.name}/ui`;
 
 	// package.json for web app
 	const packageJson = {
@@ -43,12 +35,10 @@ export function nextSiteFiles(
 		},
 		dependencies: {
 			[modelsPackage]: 'workspace:*',
-			[authPackage]: 'workspace:*',
-			...SHADCN_DEPENDENCIES,
-			'@geekmidas/client': GEEKMIDAS_VERSIONS['@geekmidas/client'],
-			'@geekmidas/envkit': GEEKMIDAS_VERSIONS['@geekmidas/envkit'],
+			[ui]: 'workspace:*',
+			[`@${options.name}/auth`]: 'workspace:*',
 			'@tanstack/react-query': DEPENDENCY_VERSIONS['@tanstack/react-query'],
-			'better-auth': DEPENDENCY_VERSIONS['better-auth'],
+			'@geekmidas/envkit': GEEKMIDAS_VERSIONS['@geekmidas/envkit'],
 			next: DEPENDENCY_VERSIONS['next'],
 			react: workspaceReact(options),
 			'react-dom': workspaceReactDom(options),
@@ -58,7 +48,7 @@ export function nextSiteFiles(
 			'@tailwindcss/postcss': DEPENDENCY_VERSIONS['@tailwindcss/postcss'],
 			'@types/node': DEPENDENCY_VERSIONS['@types/node'],
 			'@types/react': workspaceReactTypes(options),
-			'@types/react-dom': DEPENDENCY_VERSIONS['@types/react-dom'],
+			'@types/react-dom': workspaceReactDomTypes(options),
 			tailwindcss: DEPENDENCY_VERSIONS['tailwindcss'],
 			tsx: TOOLCHAIN_VERSIONS['tsx'],
 			typescript: TOOLCHAIN_VERSIONS['typescript'],
@@ -72,7 +62,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   reactStrictMode: true,
   // Workspace packages ship TypeScript, not a build.
-  transpilePackages: ['${modelsPackage}', '${authPackage}'],
+  transpilePackages: ['${modelsPackage}', '@${options.name}/auth', '${ui}'],
 };
 
 export default nextConfig;
@@ -124,122 +114,14 @@ export default nextConfig;
 		// `tsc --noEmit` — the app's `typecheck` — an error.
 	};
 
-	// Query client singleton for browser, fresh instance for server
-	const queryClientTs = `import { QueryClient } from '@tanstack/react-query';
-
-function makeQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        staleTime: 60 * 1000,
-      },
-    },
-  });
-}
-
-let browserQueryClient: QueryClient | undefined = undefined;
-
-export function getQueryClient() {
-  if (typeof window === 'undefined') {
-    // Server: always make a new query client
-    return makeQueryClient();
-  }
-  // Browser: reuse existing query client
-  if (!browserQueryClient) browserQueryClient = makeQueryClient();
-  return browserQueryClient;
-}
-`;
-
-	// Client config - NEXT_PUBLIC_* vars (available in browser)
-	const clientConfigTs = `import { EnvironmentParser } from '@geekmidas/envkit';
-
-// Client config - only NEXT_PUBLIC_* vars (available in browser)
-// These values are inlined at build time by Next.js
-const envParser = new EnvironmentParser({
-  NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
-  NEXT_PUBLIC_AUTH_URL: process.env.NEXT_PUBLIC_AUTH_URL,
-});
-
-export const clientConfig = envParser
-  .create((get) => ({
-    apiUrl: get('NEXT_PUBLIC_API_URL').string(),
-    authUrl: get('NEXT_PUBLIC_AUTH_URL').string(),
-  }))
-  .parse();
-`;
-
-	// Server config - server-only vars (not available in browser)
-	const serverConfigTs = `import { EnvironmentParser } from '@geekmidas/envkit';
-
-// Server config - all env vars (server-side only, not exposed to browser)
-// Access these only in Server Components, Route Handlers, or Server Actions
-const envParser = new EnvironmentParser({ ...process.env });
-
-export const serverConfig = envParser
-  .create((_get) => ({
-    // Add server-only secrets here
-    // Example: stripeSecretKey: _get('STRIPE_SECRET_KEY').string(),
-  }))
-  .parse();
-`;
-
-	// Providers: the shared QueryClient, and the auth client every sign-in
-	// hook reads.
-	const providersTsx = `'use client';
-
-import { AuthProvider } from '${authPackage}/client';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { authClient } from '~/lib/auth-client.ts';
-import { getQueryClient } from '~/lib/query-client.ts';
-
-export function Providers({ children }: { children: React.ReactNode }) {
-  const queryClient = getQueryClient();
-
-  return (
-    <AuthProvider client={authClient}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    </AuthProvider>
-  );
-}
-`;
-
-	// API client setup - imports directly from the API package export
-	const apiIndexTs = `import { createApi } from '@${options.name}/client/api';
-import { getQueryClient } from '~/lib/query-client.ts';
-import { clientConfig } from '~/config/client.ts';
-
-export const api = createApi({
-  baseURL: clientConfig.apiUrl,
-  queryClient: getQueryClient(),
-  // The session is the auth server's cookie on the shared parent domain:
-  // sent to the API only when the request says to include it.
-  onRequest: (config) => ({ ...config, credentials: 'include' }),
-});
-`;
-
 	// App layout
 	const layoutTsx = `import type { Metadata } from 'next';
-import { Providers } from './providers.tsx';
-import './globals.css';
+export { RootLayout as default } from '${ui}/layout';
 
 export const metadata: Metadata = {
   title: '${app.title(options)}',
   description: 'Created with gkm init',
 };
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="en">
-      <body>
-        <Providers>{children}</Providers>
-      </body>
-    </html>
-  );
-}
 `;
 
 	const pages = app.key === 'admin' ? adminPages() : webPages(options);
@@ -263,68 +145,38 @@ node_modules/
 			path: `${app.dir}/tsconfig.json`,
 			content: `${JSON.stringify(tsConfig, null, 2)}\n`,
 		},
-		{ path: `${app.dir}/src/app/globals.css`, content: SHADCN_GLOBALS_CSS },
-		...shadcnFiles(app.dir, 'src/app/globals.css', { rsc: true }),
 		{ path: `${app.dir}/src/app/layout.tsx`, content: layoutTsx },
-		{ path: `${app.dir}/src/app/providers.tsx`, content: providersTsx },
-		...pages.map(({ path, content }) => ({
+		...[...pages, ...signInPages(ui)].map(({ path, content }) => ({
 			path: `${app.dir}/src/app/${path}`,
 			content,
 		})),
-		...authComponentFiles(options, app, true),
-		{ path: `${app.dir}/src/config/client.ts`, content: clientConfigTs },
-		{ path: `${app.dir}/src/config/server.ts`, content: serverConfigTs },
-		{ path: `${app.dir}/src/lib/query-client.ts`, content: queryClientTs },
-		{
-			path: `${app.dir}/src/lib/auth-client.ts`,
-			content: authClientSource('~/config/client.ts'),
-		},
-		{ path: `${app.dir}/src/api/index.ts`, content: apiIndexTs },
+
 		{ path: `${app.dir}/.gitignore`, content: gitignore },
 	];
 }
 
 /** `/login` and `/signing-in`, the same on both sites. */
-const signInPages: GeneratedFile[] = [
-	{
-		path: 'login/page.tsx',
-		content: `import { LoginForm } from '~/auth/login-form.tsx';
-
-export default function LoginPage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-8">
-      <LoginForm />
-    </main>
-  );
-}
+function signInPages(ui: string): GeneratedFile[] {
+	return [
+		{
+			path: 'login/page.tsx',
+			content: `export { LoginPage as default } from '${ui}/pages';
 `,
-	},
-	{
-		path: 'signing-in/page.tsx',
-		content: `'use client';
-
-import { useRouter } from 'next/navigation';
-import { SigningIn } from '~/auth/signing-in.tsx';
-
-export default function SigningInPage() {
-  const router = useRouter();
-
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-8">
-      <SigningIn onSignedIn={() => router.replace('/')} />
-    </main>
-  );
-}
+		},
+		{
+			path: 'signing-in/page.tsx',
+			content: `export { SigningInPage as default } from '${ui}/pages';
 `,
-	},
-];
+		},
+	];
+}
 
 /** The web site's pages: its home, and signing in. */
 function webPages(options: TemplateOptions): GeneratedFile[] {
 	return [
 		{
 			path: 'page.tsx',
-			content: `import { api } from '~/api/index.ts';
+			content: `import { api } from '@${options.name}/ui/api';
 import { Account } from '~/auth/account.tsx';
 import {
   Card,
@@ -332,7 +184,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from '~/components/ui/card.tsx';
+} from '@${options.name}/ui/components/card';
 
 export default async function Home() {
   // Type-safe API call using the generated client
@@ -370,7 +222,6 @@ export default async function Home() {
 }
 `,
 		},
-		...signInPages,
 	];
 }
 
@@ -397,6 +248,5 @@ export default function AdminHome() {
 }
 `,
 		},
-		...signInPages,
 	];
 }

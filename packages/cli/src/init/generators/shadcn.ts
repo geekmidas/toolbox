@@ -1,15 +1,6 @@
 import { DEPENDENCY_VERSIONS } from '../dependencies.js';
 import type { GeneratedFile } from '../templates/index.js';
 
-/**
- * shadcn/ui components, written into the web app that uses them.
- *
- * shadcn is copy-in by design: the components are the app's own source, to
- * edit and add to with `npx shadcn@latest add`. A shared workspace package of
- * them was one more package to build and version for code only the web app
- * imported.
- */
-
 /** What the components below import. */
 export const SHADCN_DEPENDENCIES = {
 	'@radix-ui/react-dialog': DEPENDENCY_VERSIONS['@radix-ui/react-dialog'],
@@ -113,30 +104,16 @@ export const SHADCN_GLOBALS_CSS = `@import "tailwindcss";
 }
 `;
 
-/**
- * The components, `cn`, and the `components.json` that tells the shadcn CLI
- * where they live.
- *
- * @param appDir the web app, relative to the workspace root (`apps/web`)
- * @param css the stylesheet holding {@link SHADCN_GLOBALS_CSS}, relative to
- *   the app
- * @param options.rsc whether the app renders React Server Components, so
- *   `shadcn add` marks what it writes `'use client'`. The radix-based
- *   components here carry the directive either way; outside RSC it is inert.
- */
-export function shadcnFiles(
-	appDir: string,
-	css: string,
-	options: { rsc: boolean },
-): GeneratedFile[] {
+/** The workspace's shared components and shadcn CLI configuration. */
+export function shadcnFiles(rsc: boolean): GeneratedFile[] {
 	const componentsJson = {
 		$schema: 'https://ui.shadcn.com/schema.json',
 		style: 'new-york',
-		rsc: options.rsc,
+		rsc,
 		tsx: true,
 		tailwind: {
 			config: '',
-			css,
+			css: 'src/globals.css',
 			baseColor: 'neutral',
 			cssVariables: true,
 			prefix: '',
@@ -144,7 +121,7 @@ export function shadcnFiles(
 		aliases: {
 			components: '~/components',
 			utils: '~/lib/utils',
-			ui: '~/components/ui',
+			ui: '~/components',
 			lib: '~/lib',
 			hooks: '~/hooks',
 		},
@@ -162,7 +139,7 @@ export function cn(...inputs: ClassValue[]) {
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
@@ -219,7 +196,7 @@ export { Button, buttonVariants };
 
 	const inputTsx = `import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
   ({ className, type, ...props }, ref) => {
@@ -243,7 +220,7 @@ export { Input };
 
 	const cardTsx = `import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const Card = React.forwardRef<
   HTMLDivElement,
@@ -325,7 +302,7 @@ import * as LabelPrimitive from '@radix-ui/react-label';
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const labelVariants = cva(
   'text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
@@ -348,9 +325,9 @@ export { Label };
 `;
 
 	const badgeTsx = `import { cva, type VariantProps } from 'class-variance-authority';
-import * as React from 'react';
+import type * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const badgeVariants = cva(
   'inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
@@ -390,7 +367,7 @@ export { Badge, badgeVariants };
 import * as SeparatorPrimitive from '@radix-ui/react-separator';
 import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const Separator = React.forwardRef<
   React.ElementRef<typeof SeparatorPrimitive.Root>,
@@ -423,7 +400,7 @@ export { Separator };
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const Tabs = TabsPrimitive.Root;
 
@@ -480,7 +457,7 @@ export { Tabs, TabsList, TabsTrigger, TabsContent };
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
@@ -515,7 +492,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import * as React from 'react';
 
-import { cn } from '~/lib/utils';
+import { cn } from '../lib/utils.ts';
 
 const Dialog = DialogPrimitive.Root;
 
@@ -647,13 +624,58 @@ export {
 
 	return [
 		{
-			path: `${appDir}/components.json`,
+			path: `packages/ui/components.json`,
 			content: `${JSON.stringify(componentsJson, null, 2)}\n`,
 		},
-		{ path: `${appDir}/src/lib/utils.ts`, content: utilsTs },
+		{ path: `packages/ui/src/lib/utils.ts`, content: utilsTs },
 		...Object.entries(components).map(([name, content]) => ({
-			path: `${appDir}/src/components/ui/${name}.tsx`,
+			path: `packages/ui/src/components/${name}.tsx`,
 			content,
+		})),
+		...Object.entries(stories).map(([name, example]) => ({
+			path: `packages/ui/src/components/${name}.stories.tsx`,
+			content: `import type { Meta, StoryObj } from '@storybook/react-vite';
+import { ${example.imports} } from './${name}.tsx';
+
+const meta = { component: ${example.imports.split(',')[0]} } satisfies Meta;
+export default meta;
+
+export const Default: StoryObj<typeof meta> = {
+  render: () => ${example.render},
+};
+`,
 		})),
 	];
 }
+
+const stories = {
+	button: { imports: 'Button', render: '<Button>Save</Button>' },
+	input: {
+		imports: 'Input',
+		render: '<Input aria-label="Email" placeholder="Email" />',
+	},
+	card: {
+		imports: 'Card, CardHeader, CardTitle, CardContent',
+		render:
+			'<Card><CardHeader><CardTitle>Profile</CardTitle></CardHeader><CardContent>Account details</CardContent></Card>',
+	},
+	label: { imports: 'Label', render: '<Label>Email address</Label>' },
+	badge: { imports: 'Badge', render: '<Badge>Active</Badge>' },
+	separator: { imports: 'Separator', render: '<Separator />' },
+	tabs: {
+		imports: 'Tabs, TabsList, TabsTrigger, TabsContent',
+		render:
+			'<Tabs defaultValue="account"><TabsList><TabsTrigger value="account">Account</TabsTrigger><TabsTrigger value="security">Security</TabsTrigger></TabsList><TabsContent value="account">Profile</TabsContent><TabsContent value="security">Password</TabsContent></Tabs>',
+	},
+	tooltip: {
+		imports: 'Tooltip, TooltipProvider, TooltipTrigger, TooltipContent',
+		render:
+			'<TooltipProvider><Tooltip><TooltipTrigger>Help</TooltipTrigger><TooltipContent>More information</TooltipContent></Tooltip></TooltipProvider>',
+	},
+	dialog: {
+		imports:
+			'Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription',
+		render:
+			'<Dialog><DialogTrigger>Open</DialogTrigger><DialogContent><DialogTitle>Settings</DialogTitle><DialogDescription>Manage your account</DialogDescription></DialogContent></Dialog>',
+	},
+};

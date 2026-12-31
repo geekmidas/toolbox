@@ -26,6 +26,7 @@ import {
 	NotInAnApp,
 	parseModuleConfig,
 } from '../config';
+import { constructFileOptions } from '../constructFiles.js';
 import {
 	createEntryWrapper,
 	findAvailablePort,
@@ -608,6 +609,7 @@ export async function devCommand(options: DevOptions): Promise<void> {
 
 	// Resolve glob patterns to actual files (chokidar 4.x doesn't support globs)
 	const resolvedFiles = await fg(normalizedPatterns, {
+		...constructFileOptions,
 		cwd: appRoot,
 		absolute: false,
 		onlyFiles: true,

@@ -149,7 +149,7 @@
 		"get-tsconfig": "~4.10.1",
 		"hono": "~4.13.23",
 		"lodash.kebabcase": "~4.1.1",
-		"node-forge": "~1.4.4",
+		"node-forge": "~1.5.0",
 		"pg": "~8.23.0",
 		"prompts": "~2.4.2",
 		"tsx": "~4.23.15",

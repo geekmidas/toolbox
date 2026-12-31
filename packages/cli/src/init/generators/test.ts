@@ -1,3 +1,4 @@
+import { basename, dirname } from 'node:path';
 import { kebabCase, serviceKey } from '@geekmidas/manifest';
 import { databaseFor } from '../constructs.js';
 import type {
@@ -5,6 +6,11 @@ import type {
 	TemplateConfig,
 	TemplateOptions,
 } from '../templates/index.js';
+
+/** Place a spec beside its subject for any of the supported route layouts. */
+export function specPath(source: string): string {
+	return `${dirname(source)}/__tests__/${basename(source, '.ts')}.spec.ts`;
+}
 
 /**
  * Generate test infrastructure files when database is enabled: the
@@ -19,24 +25,11 @@ export function generateTestFiles(
 		return [];
 	}
 
-	// The keys the declared database publishes. Migrations connect as the owner
-	// role — the one that may create, alter, and drop; a handler is never given
-	// it, which is the security property the role split exists for.
-	const db = databaseFor();
-
-	// Single-app projects have no `~/*` alias, so what a test file imports
-	// depends on where it will sit.
-	const declares = !options.monorepo;
-	const schema = declares
-		? '../src/constructs/database.ts'
-		: `@${options.name}/constructs/database.ts`;
-
-	// Both layouts declare the same database, so both publish the same keys. A
-	// monorepo used to read a per-app secret here instead, and rendered the
-	// owner key as the runtime one — so its migrations ran as the role that may
-	// create nothing, and failed on the first table.
-	const runtimeUrl = db.urlKey;
-	const ownerUrl = db.ownerUrlKey;
+	// Fullstack workspaces declare their database at the root.
+	const schema =
+		options.template !== 'fullstack'
+			? '../src/constructs/database.ts'
+			: `@${options.name}/constructs/database.ts`;
 
 	return [
 		// test/config.ts - Wraps vitest `it` with transaction auto-rollback
@@ -54,21 +47,22 @@ export const it = wrapVitestKyselyTransaction<Database>(itVitest, {
 `,
 		},
 
-		// test/example.spec.ts - Example test showing usage
-		{
-			path: 'test/example.spec.ts',
-			content: `import { describe, expect } from 'vitest';
-import { it } from './config.ts';
+		...(options.template === 'fullstack'
+			? []
+			: [
+					{
+						path: specPath('src/constructs/database.ts'),
+						content: `import { describe, expect } from 'vitest';
+import { it } from '../../../test/config.ts';
 
-describe('example', () => {
-  it('should have a working test setup', async ({ trx }) => {
-    // trx is a Kysely transaction; everything in it is rolled back after the
-    // test
-    expect(trx).toBeDefined();
+describe('database', () => {
+  it('connects to the application database', async ({ trx }) => {
+    expect(await trx.selectFrom('users').select('id').execute()).toBeInstanceOf(Array);
   });
 });
 `,
-		},
+					},
+				]),
 	];
 }
 
@@ -93,19 +87,23 @@ export function generateTestFactoryFiles(
 	// From the project root. A fullstack monorepo declares its constructs at
 	// the root and maps them through the root tsconfig; an API monorepo keeps
 	// them in the app, and a single app under `src/`.
-	const schema =
-		options.monorepo && options.template === 'fullstack'
-			? `@${options.name}/constructs/database.ts`
-			: options.monorepo
-				? `../../${options.apiPath}/src/constructs/database.ts`
-				: '../../src/constructs/database.ts';
+	const schema = fullstack
+		? `@${options.name}/constructs/database.ts`
+		: options.monorepo
+			? `../../${options.apiPath}/src/constructs/database.ts`
+			: '../../src/constructs/database.ts';
 
 	return [
 		{
 			path: `test/factories/${kebabCase(db.id)}.ts`,
 			content: `import type { Kysely } from 'kysely';
 import { KyselyFactory } from '@geekmidas/testkit/kysely';
-import type { Database } from '${schema}';
+import type { Database } from '${schema}';${
+				fullstack
+					? `
+import { SYSTEM_ROLES } from '@${options.name}/models/access';`
+					: ''
+			}
 
 const usersBuilder = KyselyFactory.createBuilder<Database, 'users'>(
   'users',
@@ -118,7 +116,29 @@ const usersBuilder = KyselyFactory.createBuilder<Database, 'users'>(
 );
 
 const builders = { users: usersBuilder };
-const seeds = {};
+const seeds = {${
+				fullstack
+					? `
+  superAdmin: KyselyFactory.createSeed(async ({ db, attrs }: {
+    db: Kysely<Database>;
+    attrs: { email: string; name: string; authUserId?: string };
+  }) => {
+    const user = await db
+      .insertInto('users')
+      .values({ ...attrs, authUserId: attrs.authUserId ?? null })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    const role = await db
+      .selectFrom('roles')
+      .select('id')
+      .where('name', '=', SYSTEM_ROLES.SuperAdmin.name)
+      .executeTakeFirstOrThrow();
+    await db.insertInto('userRoles').values({ userId: user.id, roleId: role.id }).execute();
+    return user;
+  }),
+`
+					: ''
+			}};
 
 /**
  * This database's factory. \`gkm test\` builds it on each feature test's

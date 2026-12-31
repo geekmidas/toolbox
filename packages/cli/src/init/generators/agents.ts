@@ -170,7 +170,17 @@ export const config = envParser
 as \`undefined\` in exactly the environments that matter.`);
 
 	sections.push(conventionsSection());
-	sections.push(testingSection(database));
+	if (options.template === 'fullstack') {
+		sections.push(`## Shared UI
+
+Screens import components from \`@${name}/ui/components/<name>\` and the
+class helper from \`@${name}/ui/lib/utils\`. Add missing components to
+\`packages/ui\` first, with a Storybook story beside each component.
+Run \`pnpm --filter @${name}/ui storybook\` to preview them.
+The shared package also owns the providers, clients and sign-in screens.
+Run \`pnpm lint\` to check these conventions and detect copied code.`);
+	}
+	sections.push(testingSection(database, options.template === 'fullstack'));
 
 	if (telescope || database) {
 		const tools = [
@@ -564,8 +574,13 @@ matching it by hand.
 the whole project, not just the second one.`;
 }
 
-function testingSection(database: boolean): string {
+function testingSection(database: boolean, fullstack: boolean): string {
 	return `## Testing
+
+Put each spec in \`__tests__/\` beside the file it tests. For example,
+\`routes/me.ts\` has its spec in \`routes/__tests__/me.spec.ts\`.
+Keep helpers out of specs. When a second file needs a helper, move it to
+one shared module and import it in both places.
 
 **Integration over unit.** Prefer the real dependency to a mock — a real
 database, a real cache. Mocks are for things you genuinely cannot run:
@@ -586,25 +601,23 @@ Run tests through \`gkm test\`, not \`vitest\` directly${
 		database
 			? `
 
-**Factories, one per database.** \`test/factories/<construct>.ts\` at the
-project root — \`database.ts\` for \`Database\` — exports
-\`createFactory(db)\`. A feature test gets each by service name, on that
-test's transaction — the one \`db.get\` returns and its endpoints use — so
-ask for it rather than importing and building one. Sign in the way a person
-does, through \`browser.signIn\`:
-
-\`\`\`typescript
-it('reads a user', async ({ browser, db, factories }) => {
-  const factory = await factories.get('database');
-  const ada = await factory.insert('users', { email: 'ada@example.com' });
-
-  await browser.signIn(ada.email);
-  // … act through browser.api …
-
-  const app = await db.get('database');
-  // … assert on what was written …
-});
-\`\`\``
+Keep data setup in a factory builder or seed in
+\`test/factories/<construct>.ts\` at the project root. Each factory exports
+\`createFactory(db)\` and runs on the test's transaction.
+${
+	fullstack
+		? `
+Import \`it\` from \`#test\`. Get the database factory with
+\`await factories.get('database')\` and use the context's \`faker\` for
+example data. Sign in through \`browser.signIn\` and pass the session's
+user ID to the seed. See the Super admin example beside the admin users
+route and its seed in \`test/factories/database.ts\`.
+`
+		: `
+Import the transaction-wrapped \`it\` from \`test/config.ts\`. See
+\`src/constructs/__tests__/database.spec.ts\` for an example.
+`
+}`
 			: ''
 	}`;
 }
