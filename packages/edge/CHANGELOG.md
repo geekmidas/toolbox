@@ -1,5 +1,14 @@
 # @geekmidas/edge
 
+## 10.0.0-alpha.225
+
+### Patch Changes
+
+- ⬆️ [#688](https://github.com/geekmidas/toolbox/pull/688) [`4461e0c`](https://github.com/geekmidas/toolbox/commit/4461e0cc74e6f6a6f35fff8d75a52e2c7da01c1a) Thanks [@geekmidas](https://github.com/geekmidas)! - Update the certificate tooling to a patched version of `node-forge`.
+
+- Updated dependencies []:
+  - @geekmidas/manifest@10.0.0-alpha.225
+
 ## 10.0.0-alpha.224
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @geekmidas/rate-limit
 
+## 10.0.0-alpha.225
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.225
+  - @geekmidas/errors@10.0.0-alpha.225
+  - @geekmidas/logger@10.0.0-alpha.225
+  - @geekmidas/services@10.0.0-alpha.225
+
 ## 10.0.0-alpha.224
 
 ### Patch Changes

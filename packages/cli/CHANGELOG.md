@@ -1,5 +1,29 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.225
+
+### Minor Changes
+
+- [#688](https://github.com/geekmidas/toolbox/pull/688) [`4461e0c`](https://github.com/geekmidas/toolbox/commit/4461e0cc74e6f6a6f35fff8d75a52e2c7da01c1a) Thanks [@geekmidas](https://github.com/geekmidas)! - Fullstack projects created with `gkm init` share a UI package with Storybook, sign-in screens and client setup. Example specs sit beside their routes and use the database factory for fixtures. CI checks for copied code, local UI kits and helpers declared in specs. Construct discovery skips `__tests__` directories.
+
+### Patch Changes
+
+- ⬆️ [#688](https://github.com/geekmidas/toolbox/pull/688) [`4461e0c`](https://github.com/geekmidas/toolbox/commit/4461e0cc74e6f6a6f35fff8d75a52e2c7da01c1a) Thanks [@geekmidas](https://github.com/geekmidas)! - Update the certificate tooling to a patched version of `node-forge`.
+
+- Updated dependencies [[`4461e0c`](https://github.com/geekmidas/toolbox/commit/4461e0cc74e6f6a6f35fff8d75a52e2c7da01c1a)]:
+  - @geekmidas/edge@10.0.0-alpha.225
+  - @geekmidas/cache@10.0.0-alpha.225
+  - @geekmidas/constructs@10.0.0-alpha.225
+  - @geekmidas/db@10.0.0-alpha.225
+  - @geekmidas/envkit@10.0.0-alpha.225
+  - @geekmidas/errors@10.0.0-alpha.225
+  - @geekmidas/logger@10.0.0-alpha.225
+  - @geekmidas/manifest@10.0.0-alpha.225
+  - @geekmidas/schema@10.0.0-alpha.225
+  - @geekmidas/services@10.0.0-alpha.225
+  - @geekmidas/storage@10.0.0-alpha.225
+  - @geekmidas/telescope@10.0.0-alpha.225
+
 ## 10.0.0-alpha.224
 
 ### Minor Changes
