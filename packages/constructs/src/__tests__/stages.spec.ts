@@ -147,6 +147,37 @@ export async function seed(_db: unknown, { stage }: SeedContext) {
 			expect(errors).toEqual([]);
 		});
 
+		it("types a provider's stage, so comparing it to none of them is an error", async () => {
+			const errors = await typecheck(`
+import { ObjectStorage } from '@geekmidas/constructs/object-storage';
+
+new ObjectStorage('Uploads', {
+	provider: ({ stage }) => (stage === 'prod' ? { provider: 's3' } : 'external'),
+});
+new ObjectStorage('Uploads', {
+	provider: ({ stage }) =>
+		stage === 'prodution' ? { provider: 's3' } : 'external',
+});
+`);
+
+			expect(errors).toEqual([
+				expect.stringMatching(/error TS2367:.*'"prodution"'/),
+			]);
+		});
+
+		it('takes the stages from whatever wrote them: another tool, another source', async () => {
+			await writeFile(
+				join(dir, '.gkm/stages.d.ts'),
+				GENERATED.replace("'staging' | 'prod'", "'preview' | 'live'"),
+			);
+
+			expect(
+				await typecheck(
+					"assertType<Equal<AnyStage, 'dev' | 'test' | 'preview' | 'live'>>();",
+				),
+			).toEqual([]);
+		});
+
 		it("refuses an ExternalApi url keyed by a stage that isn't declared", async () => {
 			const errors = await typecheck(`
 api('https://every.example');

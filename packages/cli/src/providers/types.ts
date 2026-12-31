@@ -22,7 +22,12 @@
  * `deploy['mobile-app']` is no key anyone wants to write.
  */
 
-import type { ConstructManifest, Declaration } from '@geekmidas/manifest';
+import type {
+	ConstructManifest,
+	CustomKind,
+	Declaration,
+} from '@geekmidas/manifest';
+import type { Cloud } from '../clouds/define';
 import type { DeployIdentity } from '../deploy/identity.js';
 import type { ResourceRecord } from '../deploy/StateStore.js';
 import type { BoundSubscriber } from '../reconcile/discover.js';
@@ -80,9 +85,6 @@ export const LOCAL_PROVIDER_RULES: {
 	},
 	maps: { mode: 'provisioned' },
 };
-
-/** The clouds a provider can provision in. */
-export type ProviderCloud = 'aws' | 'google';
 
 /** A provider's own entry: `{ provider: 's3', … }`. */
 export interface ProviderConfig {
@@ -253,14 +255,14 @@ export interface ResourceProvider<
 	C extends ProviderConfig = ProviderConfig,
 	K = unknown,
 > {
-	readonly kind: ProviderKind;
+	readonly kind: ProviderKind | CustomKind;
 	/** What `provider:` names it. */
 	readonly name: string;
 	/**
 	 * The cloud whose account it provisions in — what `stageClouds` reads to
 	 * know a stage needs that cloud's credentials, in CI and on a deploy.
 	 */
-	readonly cloud: ProviderCloud;
+	readonly cloud?: Cloud;
 	/**
 	 * Its config entry checked: returns it, or throws a named error saying
 	 * what is wrong — what the workspace schema runs.

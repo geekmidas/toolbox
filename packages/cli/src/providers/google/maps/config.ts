@@ -4,29 +4,14 @@
  * deploy would.
  */
 
+import type { GoogleMapsOptions } from '@geekmidas/constructs';
 import { GkmError } from '../../../errors';
 import type { ProviderConfig } from '../../types.js';
 import { GOOGLE_PROVISIONING } from '../provisioning.js';
 
 /** `maps: { provider: 'google' }` — each `Maps` construct's keys in a Google Cloud project. */
-export interface GoogleMapsConfig {
+export interface GoogleMapsConfig extends GoogleMapsOptions {
 	provider: 'google';
-	/**
-	 * The Google Cloud project the keys are made in. `--project` wins; absent
-	 * both, `<workspace>-<stage>`, created when it is not there. Maps serves
-	 * only a project with billing linked.
-	 */
-	project?: string;
-	/**
-	 * The SHA-1 fingerprints of the certificates the stage's Android builds are
-	 * signed with that EAS does not know: Play's app signing certificate, from
-	 * Play Console → Test and release → App integrity. Each EAS keystore's is
-	 * read from EAS and added. Google restricts an Android key by package
-	 * *and* certificate, so a key with none is refused
-	 * (`MapsAndroidKeyUnsigned`) — as is a stage that ships through Play and
-	 * names none of Play's.
-	 */
-	android?: { sha1?: readonly string[] };
 }
 
 /** An entry under `deploy.maps.<stage>` the provider cannot use. */

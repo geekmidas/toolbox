@@ -20,8 +20,8 @@
  * a preview, a demo: every construct the stage does not account for gets the
  * dev service the local stage runs for it — a bucket MinIO, mail Mailpit —
  * and the target derives the keys from it. What the stage does account for
- * still wins: a key set in its secrets, or a provider (`deploy.objects`)
- * that backs the kind. Every run that uses one says so, loudly.
+ * still wins: a key set in its secrets, or a provider
+ * that backs it. Every run that uses one says so, loudly.
  *
  * Pure: what each target runs is decided here from declarations and the
  * stage's values, and the targets do the running.
@@ -81,7 +81,7 @@ export class AllowDevServicesTakesNoValue extends GkmError {
 		super(
 			`--allow-dev-services takes no value (it was given '${value}'). It runs ` +
 				'the dev service for every bucket and mail the stage does not account ' +
-				'for — no key in its secrets, no provider in deploy.<kind>.<stage> — so ' +
+				'for — no key in its secrets, and no provider — so ' +
 				'there is nothing to list. Pass --allow-dev-services on its own.',
 		);
 		this.name = 'AllowDevServicesTakesNoValue';
@@ -297,23 +297,22 @@ export interface ExternalServicesInput {
 	/** The stage's base domain, for the examples. */
 	domain?: string;
 	/**
-	 * What the stage's providers say, by kind: a kind one backs is accounted
+	 * What the stage's providers say, by construct: one they back is accounted
 	 * for, so no dev service stands in for it, and a missing key of it names
 	 * what creates it.
 	 */
 	providers?: StageProviderNotes;
 }
 
-/** The stage's providers, as a deploy's checks read them. */
-export interface StageProviderNotes {
-	objects?: StageProviderNote;
-	email?: StageProviderNote;
-	maps?: StageProviderNote;
-}
+/**
+ * The stage's providers, as a deploy's checks read them, by construct. One it
+ * does not list is `external`: the stage sets its keys by hand.
+ */
+export type StageProviderNotes = Record<string, StageProviderNote>;
 
-/** What the stage's provider says of one kind. */
+/** What the stage's provider says of one construct. */
 export interface StageProviderNote {
-	/** A provider (or `false`) backs the kind: no dev service for it. */
+	/** A provider (or `false`) backs it: no dev service for it. */
 	accounted: boolean;
 	/** What creates a missing key of it. */
 	hint?: string;
@@ -354,6 +353,17 @@ export interface MapsKeyDeclaration {
 	apps?: readonly string[];
 }
 
+/** One key of a package's own construct that something on the stage reads. */
+export interface CustomKeyDeclaration {
+	id: string;
+	/** `NEWS_URL`. */
+	key: string;
+	/** The construct's kind, `@acme/newsletter`'s. */
+	kind: string;
+	/** The apps that read it, where known. */
+	apps?: readonly string[];
+}
+
 /** What a stage-supplied key belongs to. */
 export type StageKeyKind =
 	| 'bucket'
@@ -363,6 +373,8 @@ export type StageKeyKind =
 	| 'credential'
 	| 'secret'
 	| 'maps'
+	/** A package's own construct's. */
+	| 'custom'
 	/** The server a compose stage's stack runs on: `GKM_SERVER_IPV4`. */
 	| 'server';
 
@@ -400,6 +412,8 @@ export interface StageKeysInput {
 	credentials?: readonly CredentialDeclaration[];
 	/** Every Maps key something on the stage holds. */
 	maps?: readonly MapsKeyDeclaration[];
+	/** Every key of a package's construct something on the stage reads. */
+	custom?: readonly CustomKeyDeclaration[];
 	/** The stage's base domain, for the examples. */
 	domain?: string;
 	/** What the stage's providers say — see {@link StageProviderNotes}. */
@@ -436,15 +450,16 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 
 	if (!input.local) {
 		const services = byId(input.services);
-		// A kind a provider backs on the stage has no dev service, and a key of
+		// What a provider backs on the stage has no dev service, and a key of
 		// it names what creates it.
-		const backing = (
-			note: StageProviderNote | undefined,
-			service: DevService,
-		) =>
-			note?.accounted ? (note.hint ? { hint: note.hint } : {}) : { service };
-		const storage = backing(input.providers?.objects, 'minio');
-		const mail = backing(input.providers?.email, 'mailpit');
+		const backing = (id: string, service: DevService) => {
+			const note = input.providers?.[id];
+			return note?.accounted
+				? note.hint
+					? { hint: note.hint }
+					: {}
+				: { service };
+		};
 		for (const d of services.filter((d) => d.kind === 'email')) {
 			add({
 				key: providedKeyFor(d.id, 'email', 'url'),
@@ -452,7 +467,7 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 				kind: 'email',
 				what: `where '${d.id}' sends mail — any SMTP server`,
 				example: `smtp://user:password@smtp.${domain}:587`,
-				...mail,
+				...backing(d.id, 'mailpit'),
 				...apps(d),
 			});
 			add({
@@ -461,7 +476,7 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 				kind: 'email',
 				what: `the address '${d.id}' sends from, on a domain the mail server has verified`,
 				example: senderAddress(d, domain),
-				...mail,
+				...backing(d.id, 'mailpit'),
 				...apps(d),
 			});
 		}
@@ -473,7 +488,7 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 				what: `the bucket '${d.id}' — S3, R2, or any S3-compatible store (add &endpoint=… for one that is not S3)`,
 				note: `credentials are optional: a key for this bucket alone in the URL (s3://KEY:SECRET@${appKey(d.id)}?…) wins; without one, the shared AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY or a role signs`,
 				example: `s3://${appKey(d.id)}?region=eu-west-1`,
-				...storage,
+				...backing(d.id, 'minio'),
 				...apps(d),
 			});
 		}
@@ -484,7 +499,7 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 				kind: 'file-server',
 				what: `the public address '${d.id}' serves its bucket on — a CDN or the bucket's own domain`,
 				example: `https://${fileServerLabel(d.id)}.${domain}`,
-				...storage,
+				...backing(d.id, 'minio'),
 				...(d.of ? { of: d.of } : {}),
 				...apps(d),
 			});
@@ -516,18 +531,33 @@ export function requiredStageKeys(input: StageKeysInput): StageKey[] {
 		});
 	}
 
-	const maps = input.providers?.maps;
 	const mapsKeys = [...(input.maps ?? [])].sort((a, b) =>
 		a.key.localeCompare(b.key),
 	);
 	for (const d of mapsKeys) {
+		const hint = input.providers?.[d.id]?.hint;
 		add({
 			key: d.key,
 			id: d.id,
 			kind: 'maps',
 			what: `the ${d.holder} key '${d.id}' calls Maps with — a Google Cloud API key`,
 			example: 'AIza…',
-			...(maps?.hint ? { hint: maps.hint } : {}),
+			...(hint ? { hint } : {}),
+			...apps(d),
+		});
+	}
+
+	for (const d of [...(input.custom ?? [])].sort((a, b) =>
+		a.key.localeCompare(b.key),
+	)) {
+		const hint = input.providers?.[d.id]?.hint;
+		add({
+			key: d.key,
+			id: d.id,
+			kind: 'custom',
+			what: `what '${d.id}' (${d.kind}) provides`,
+			example: '<value>',
+			...(hint ? { hint } : {}),
 			...apps(d),
 		});
 	}

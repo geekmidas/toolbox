@@ -1,3 +1,4 @@
+import { markConstruct } from './construct-interface';
 import { EVENT_PUBLISHER_KEY, runtimeEnvironmentValues } from './environment';
 /**
  * A process with no port.
@@ -137,6 +138,10 @@ export class Worker<
 	TDatabaseServiceName extends string = string,
 > implements Declarable<TName>
 {
+	static {
+		markConstruct(Worker.prototype);
+	}
+
 	readonly id: TName;
 
 	/** Always defined — the worker's own, or the console logger. */

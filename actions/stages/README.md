@@ -77,6 +77,8 @@ Every output is a string `fromJSON()` reads.
 | `has-build` | `true` | whether `build` is not empty |
 | `has-deploy` | `true` | whether `deploy` is not empty |
 | `aws-region` | `eu-west-1` | the region of an AWS-backed secrets store, else `''` |
+| `google` | `["prod"]` | the deployed stages whose deploy signs in to Google |
+| `cloud-secrets` | `{"staging":[],"prod":["ACME_TOKEN"]}` | by stage, the environment secrets its packages' clouds sign in with |
 | `target` | `compose` | the workspace's default deploy target |
 | `project-key` | `shop/shop` | the workspace identity used for stage keys |
 

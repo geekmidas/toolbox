@@ -11,11 +11,7 @@
  *   { "environment": { ... }, "error": null }
  */
 
-import type { Construct } from '@geekmidas/constructs';
-import { Cron } from '@geekmidas/constructs/crons';
-import { Endpoint } from '@geekmidas/constructs/endpoints';
-import { Function as GkmFunction } from '@geekmidas/constructs/functions';
-import { Subscriber } from '@geekmidas/constructs/subscribers';
+import { isRunnableConstruct } from '@geekmidas/constructs';
 import { type Environment, mergeEnvironmentReads } from '@geekmidas/manifest';
 import fg from 'fast-glob';
 import { constructFileOptions } from '../constructFiles.js';
@@ -39,18 +35,6 @@ const appPath: string = appPathArg;
 const routesPattern: string = routesPatternArg;
 
 /**
- * Check if a value is a gkm construct.
- */
-function isConstruct(value: unknown): value is Construct {
-	return (
-		Endpoint.isEndpoint(value) ||
-		GkmFunction.isFunction(value) ||
-		Cron.isCron(value) ||
-		Subscriber.isSubscriber(value)
-	);
-}
-
-/**
  * Main sniffing function
  */
 async function sniff(): Promise<void> {
@@ -72,7 +56,7 @@ async function sniff(): Promise<void> {
 
 				// Check all exports for constructs
 				for (const [, exportValue] of Object.entries(module)) {
-					if (isConstruct(exportValue)) {
+					if (isRunnableConstruct(exportValue)) {
 						try {
 							environments.push(await exportValue.getEnvironment());
 						} catch {

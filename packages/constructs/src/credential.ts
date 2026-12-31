@@ -62,7 +62,7 @@ import { parseSchema } from '@geekmidas/schema/parser';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Consumable } from './construct-interface';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { environmentValues, serverCaller } from './environment';
 
 /** What a credential's schema yields. */
@@ -95,6 +95,10 @@ export class Credential<
 	TSchema extends StandardSchemaV1 = StandardSchemaV1,
 > implements Consumable<TName, Value<TSchema>>
 {
+	static {
+		markConstruct(Credential.prototype);
+	}
+
 	// `Consumable` rather than `Construct`, and not by preference: `Construct`
 	// types its service as `[TClient] extends [never] ? never : Service<…>` so
 	// that a `Cron` cannot be depended on, and TypeScript cannot evaluate that

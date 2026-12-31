@@ -30,6 +30,19 @@ const manifest = {
 
 type M = typeof manifest;
 
+/** A package's construct carries its keys as any other does. */
+const custom = {
+	News: {
+		kind: '@acme/newsletter',
+		id: 'News',
+		provides: ['NEWS_URL', 'NEWS_API_KEY'],
+		provider: { provider: '@acme/newsletter#acme' },
+	},
+} as const satisfies ConstructManifest;
+type _CustomKeys = Expect<
+	Equals<ProvidedKeys<typeof custom, 'News'>, 'NEWS_URL' | 'NEWS_API_KEY'>
+>;
+
 type Expect<T extends true> = T;
 type Equals<A, B> =
 	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2

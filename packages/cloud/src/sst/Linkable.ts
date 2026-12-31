@@ -16,4 +16,6 @@ export { ResourceType };
 export interface GkmLinkable {
 	readonly _id: string;
 	readonly _type: ResourceType;
+	/** The keys it resolves to, where its type does not say: `Custom` alone. */
+	readonly envKeys?: readonly string[];
 }

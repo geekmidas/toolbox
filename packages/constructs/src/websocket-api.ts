@@ -43,7 +43,7 @@ import {
 	serviceKey,
 	type WebSocketEdgeLimits,
 } from '@geekmidas/manifest';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { environmentValues } from './environment';
 
 /** Thrown at construction for an alias or redirect that cannot be a host label. */
@@ -273,6 +273,10 @@ export class WebSocketApi<
 	TMessages extends WebSocketMessages = NoMessages,
 > implements Declarable<TName>
 {
+	static {
+		markConstruct(WebSocketApi.prototype);
+	}
+
 	readonly id: TName;
 
 	readonly keys: {

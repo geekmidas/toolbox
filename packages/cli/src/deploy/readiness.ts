@@ -10,6 +10,8 @@
  * must not stop the build.
  */
 
+import type { ConstructManifest } from '@geekmidas/manifest';
+import { GkmError } from '../errors';
 import {
 	assertStageProvidersEnabled,
 	stageProviderNotes,
@@ -17,13 +19,16 @@ import {
 } from '../providers/index.js';
 import { constructGlobs } from '../reconcile/workspace.js';
 import { assertStageCredentials } from '../secrets/credentialSchemas.js';
+import { workspaceStageKeys } from '../secrets/stageKeys.js';
 import { assertNoStaleSecrets } from '../secrets/stale.js';
 import type { DeployPhaseContext } from '../target/types';
+import type { NormalizedWorkspace } from '../workspace/types.js';
 import {
 	devServicesUsed,
 	ExternalServicesNotConfigured,
 	externalServices,
 	reportDevServices,
+	type StageKey,
 	stageServiceDeclarations,
 } from './devServices';
 
@@ -35,14 +40,16 @@ import {
  * 2. its mail and storage are its own — or a dev service, where allowed,
  *    reported once, loudly;
  * 3. what its providers created is still there, and its key reaches it;
- * 4. no key holds an address an older gkm stored for what a construct now
+ * 4. every key a package's construct provides is there for who reads it;
+ * 5. no key holds an address an older gkm stored for what a construct now
  *    provides;
- * 5. each third party's credentials match their construct's schema.
+ * 6. each third party's credentials match their construct's schema.
  *
- * The local stage derives its mail and storage, so only 4 and 5 apply to it.
+ * The local stage derives its mail and storage, so only 5 and 6 apply to it.
  *
  * @throws {StageProviderDisabled}
  * @throws {ExternalServicesNotConfigured} naming every missing key at once
+ * @throws {CustomKeysMissing} naming every missing key at once
  * @throws {StaleStageSecrets}
  * @throws {CredentialsInvalid}
  */
@@ -65,7 +72,7 @@ export async function assertStageReady(
 			supplied,
 			allow: ctx.allowDevServices,
 			...(domain ? { domain } : {}),
-			providers: stageProviderNotes(workspace, stage),
+			providers: stageProviderNotes(workspace, manifest, stage),
 		});
 		if (services.missing.length > 0) {
 			throw new ExternalServicesNotConfigured(stage, services.missing);
@@ -86,6 +93,10 @@ export async function assertStageReady(
 		for (const line of verified) ctx.logger.info(`✓ ${line} verified`);
 	}
 
+	if (stage !== workspace.stages.local) {
+		assertCustomKeys(workspace, manifest, stage, supplied);
+	}
+
 	// Set by hand wins, so every app would be handed `localhost`.
 	assertNoStaleSecrets({ manifest, stage, supplied });
 	// Before anything is built with one every app reading it would refuse.
@@ -96,4 +107,42 @@ export async function assertStageReady(
 		stage,
 		supplied,
 	});
+}
+
+/** Keys of a package's constructs that the stage reads and does not hold. */
+export class CustomKeysMissing extends GkmError {
+	constructor(
+		readonly stage: string,
+		readonly missing: readonly StageKey[],
+	) {
+		super(
+			`The stage '${stage}' does not hold what its constructs provide:\n\n` +
+				missing
+					.map(
+						(m) =>
+							`  gkm secrets:set ${m.key} '${m.example}' --stage ${stage}\n` +
+							`      ${m.what}` +
+							(m.apps?.length ? `, read by ${m.apps.join(', ')}` : '') +
+							(m.hint ? `\n      ${m.hint}` : ''),
+					)
+					.join('\n'),
+		);
+		this.name = 'CustomKeysMissing';
+	}
+}
+
+/** @throws {CustomKeysMissing} naming every key at once */
+function assertCustomKeys(
+	workspace: NormalizedWorkspace,
+	manifest: ConstructManifest,
+	stage: string,
+	supplied: Readonly<Record<string, string>>,
+): void {
+	const missing = workspaceStageKeys({
+		manifest,
+		local: false,
+		supplied,
+		providers: stageProviderNotes(workspace, manifest, stage),
+	}).filter((key) => key.kind === 'custom' && !key.set);
+	if (missing.length > 0) throw new CustomKeysMissing(stage, missing);
 }

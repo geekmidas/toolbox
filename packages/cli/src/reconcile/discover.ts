@@ -4,17 +4,18 @@
  * A glob per kind is the same specialness the construct model removes, and
  * resources have no kind to be listed under: a declared `ObjectStorage` would
  * never be found by `routes:` or `crons:`. So there is one `constructs` glob,
- * every export of every matching module is inspected, and the per-kind
- * `isConstruct` checks collapse into a single question — does it have an id and
- * can it declare?
- *
- * Structural rather than `instanceof` on purpose. A construct from a different
- * copy of `@geekmidas/constructs` — a linked workspace, two versions in a
- * lockfile — is still a construct, and `instanceof` is exactly the check that
- * says otherwise.
+ * every export of every matching module is inspected, and one question is asked
+ * of it: `isConstruct`, from `@geekmidas/constructs`. It reads a mark and a
+ * shape, never `instanceof`, so a construct from a second copy of that package —
+ * a linked workspace, a package that defines its own — is found like any other.
  */
 
 import { relative } from 'node:path';
+import {
+	isConstruct,
+	isMarkedConstruct,
+	looksLikeConstruct,
+} from '@geekmidas/constructs/construct';
 import { Cron } from '@geekmidas/constructs/crons';
 import { Endpoint } from '@geekmidas/constructs/endpoints';
 import { Function } from '@geekmidas/constructs/functions';
@@ -57,6 +58,17 @@ import { NonPublicEnvironmentVariable } from '../environment/index';
 import { GkmError } from '../errors';
 import { clearZodGlobalRegistry } from '../generators/Generator';
 import { output } from '../output';
+import { providerKindOf } from '../providers/choice.js';
+import {
+	activeStageProviders,
+	chooseProviders,
+	learn,
+	type ProviderQuestions,
+	ProviderValuesNeeded,
+	type StageProviders,
+	settledKinds,
+	withRunProviders,
+} from '../providers/resolution.js';
 import { activeSandbox, type Sandbox } from '../sandbox/sandbox';
 import { runWorker } from '../sandbox/worker';
 import {
@@ -68,32 +80,31 @@ import {
 /** `console`, or the deploy run discovering the manifest. */
 const logger = output;
 
-/** The construct face discovery needs: an id, and the ability to declare. */
-interface Declarable {
-	id: string;
-	declare(): Declaration[];
-	environment(reader: Reader): Environment;
-}
+/** Answers a reader's environment, as a construct does. */
+type Answer = (reader: Reader) => Environment;
 
 /**
- * Whether a module export is a construct.
- *
- * Deliberately loose about what else it carries — a construct that also has a
- * `service` is still a construct, and requiring one would exclude the kinds that
- * own no address.
+ * An export with a construct's id and `declare`, that is not one: it lacks the
+ * mark, or cannot say what it gives the processes depending on it. Skipping it
+ * would leave out of the deploy something somebody wrote to be in it.
  */
-export function isDeclarable(
-	value: unknown,
-): value is Pick<Declarable, 'id' | 'declare'> & Partial<Declarable> {
-	if (typeof value !== 'object' || value === null) return false;
-
-	const candidate = value as Partial<Declarable>;
-
-	return (
-		typeof candidate.id === 'string' &&
-		candidate.id.length > 0 &&
-		typeof candidate.declare === 'function'
-	);
+export class ConstructIncomplete extends GkmError {
+	constructor(
+		readonly id: string,
+		readonly file: string,
+		readonly exportName: string,
+		readonly missing: 'mark' | 'environment',
+	) {
+		super(
+			`'${id}' (${exportName} in ${file}) ` +
+				(missing === 'environment'
+					? 'must implement environment(reader): what it gives each process that depends on it.'
+					: `looks like a construct and is not marked as one. Build it with ` +
+						`defineConstruct(…), or pass it to markConstruct(…), from ` +
+						`@geekmidas/constructs.`),
+		);
+		this.name = 'ConstructIncomplete';
+	}
 }
 
 export interface DiscoverOptions {
@@ -151,6 +162,15 @@ export interface DiscoverOptions {
 	 * are imported here, as before.
 	 */
 	sandbox?: Sandbox;
+	/**
+	 * The stage each construct is asked what backs it on (`stageProviders`).
+	 * Defaults to the run's own (`withStageProviders`). With neither, a
+	 * construct that chooses by stage is left undecided: see
+	 * `Node.provider`.
+	 */
+	providers?: StageProviders;
+	/** In a sandbox's worker: the question, and the values the host gave. */
+	questions?: ProviderQuestions;
 }
 
 /** A worker's subscriber — to a topic or to a bucket — as discovery found it. */
@@ -195,6 +215,12 @@ const DiscoverAnswer = z.discriminatedUnion('reason', [
 			.optional(),
 	}),
 	z.object({ reason: z.literal('live'), paths: z.array(z.string()) }),
+	// A construct chooses its provider by a value of the stage's, and the
+	// worker holds none: the host looks each up and asks again.
+	z.object({
+		reason: z.literal('needs'),
+		needs: z.array(z.object({ id: z.string(), key: z.string() })).min(1),
+	}),
 	z.object({
 		reason: z.literal('failed'),
 		error: z
@@ -225,6 +251,26 @@ const DiscoverAnswer = z.discriminatedUnion('reason', [
 async function discoverInSandbox(
 	sandbox: Sandbox,
 	options: DiscoverOptions,
+	run: StageProviders | undefined,
+): Promise<ConstructManifest | undefined> {
+	const manifest = await askInSandbox(sandbox, options, undefined);
+	if (!run || !manifest) return manifest;
+	// Asked for a stage only where a construct chooses by it: what is declared
+	// is the same on every one, and a run already has that answer.
+	const settled = settledKinds(run);
+	const undecided = Object.values(manifest).some((declaration) => {
+		const kind = providerKindOf(declaration);
+		return (
+			declaration.provider === 'unresolved' && kind && !settled.includes(kind)
+		);
+	});
+	return undecided ? askInSandbox(sandbox, options, run) : manifest;
+}
+
+async function askInSandbox(
+	sandbox: Sandbox,
+	options: DiscoverOptions,
+	run: StageProviders | undefined,
 ): Promise<ConstructManifest | undefined> {
 	const cwd = options.cwd ?? sandbox.root;
 	const patterns =
@@ -234,10 +280,18 @@ async function discoverInSandbox(
 
 	const { value, stderr } = await runWorker(sandbox, 'construct discovery', {
 		name: 'discover-worker',
-		args: [JSON.stringify({ patterns, cwd })],
+		args: [
+			JSON.stringify({
+				patterns,
+				cwd,
+				...(run ? { stage: run.stage, overridden: settledKinds(run) } : {}),
+			}),
+		],
 		cwd,
 		timeoutMs: DISCOVER_TIMEOUT_MS,
 		schema: DiscoverAnswer,
+		// Only what a construct's function asked for, and as files.
+		...(run && Object.keys(run.known).length > 0 ? { secrets: run.known } : {}),
 	});
 
 	// Discovery's own warnings — a glob that matched nothing — are the
@@ -258,6 +312,16 @@ async function discoverInSandbox(
 				}
 			}
 			return value.manifest as unknown as ConstructManifest;
+		case 'needs': {
+			if (!run) throw new ProviderValuesNeeded(value.needs);
+			const asked = value.needs.filter(
+				({ key }) => !Object.hasOwn(run.known, key),
+			);
+			// Asked again for what it was handed: it would ask forever.
+			if (asked.length === 0) throw new ProviderValuesNeeded(value.needs);
+			for (const { id, key } of asked) await learn(run, id, key);
+			return askInSandbox(sandbox, options, run);
+		}
 		case 'failed':
 			if (value.error.name === 'DuplicateConstruct' && value.error.id) {
 				throw new DuplicateConstruct(value.error.id, value.error.sources ?? []);
@@ -351,10 +415,19 @@ export interface ConstructSource {
 export async function discover(
 	options: DiscoverOptions,
 ): Promise<ConstructManifest> {
+	const run = options.providers ?? activeStageProviders();
+	const manifest = await discoverConstructs(options, run);
+	return run ? withRunProviders(manifest, run) : manifest;
+}
+
+async function discoverConstructs(
+	options: DiscoverOptions,
+	run: StageProviders | undefined,
+): Promise<ConstructManifest> {
 	const sandbox = options.sandbox ?? activeSandbox();
 	if (sandbox) {
 		if (!options.sources && !options.bustCache) {
-			const sandboxed = await discoverInSandbox(sandbox, options);
+			const sandboxed = await discoverInSandbox(sandbox, options, run);
 			if (sandboxed) return sandboxed;
 		} else if (sandbox.isolating) {
 			// The construct objects themselves, or a re-import for the watcher:
@@ -377,7 +450,9 @@ export async function discover(
 	const manifest: Record<string, Declaration> = {};
 	/** Which file declared each id, for the error when two of them do. */
 	const sources: Record<string, string> = {};
-	const providers = new Map<string, Declarable['environment']>();
+	const providers = new Map<string, Answer>();
+	/** What each construct says backs it, by the id of its own node. */
+	const chosen = new Map<string, unknown>();
 	/**
 	 * Constructs already seen, by identity.
 	 *
@@ -434,11 +509,17 @@ export async function discover(
 					runnables.set(exported, { exportName, file, construct: exported });
 				}
 			}
-			if (!isDeclarable(exported)) continue;
-			if (typeof exported.environment !== 'function') {
-				throw new TypeError(
-					`Construct '${exported.id}' must implement environment(reader).`,
-				);
+			if (!isConstruct(exported)) {
+				const missing = incompleteness(exported);
+				if (missing) {
+					throw new ConstructIncomplete(
+						(exported as { id: string }).id,
+						relative(cwd, file),
+						exportName,
+						missing,
+					);
+				}
+				continue;
 			}
 
 			// The same construct, reached again through a re-export. Skipped
@@ -446,6 +527,9 @@ export async function discover(
 			// file that defined it.
 			if (seen.has(exported as object)) continue;
 			seen.add(exported as object);
+			if (exported.provider !== undefined) {
+				chosen.set(canonicalId(exported.id), exported.provider);
+			}
 
 			for (const declaration of exported.declare()) {
 				// Canonicalise here too: a construct built by hand rather than through
@@ -475,6 +559,18 @@ export async function discover(
 		}
 	}
 
+	await chooseProviders(
+		manifest,
+		chosen,
+		options.questions ??
+			(run && {
+				stage: run.stage,
+				known: run.known,
+				overridden: settledKinds(run),
+				value: run.value,
+			}),
+	);
+
 	nestProcessors(manifest, [...processors.values()], cwd);
 	nestRunnables(manifest, [...runnables.values()], cwd);
 
@@ -496,9 +592,21 @@ export async function discover(
 	return manifest;
 }
 
+/** What an export that is meant as a construct lacks, if it is one of those. */
+function incompleteness(value: unknown): 'mark' | 'environment' | undefined {
+	if (looksLikeConstruct(value)) return 'mark';
+	const candidate = value as { id?: unknown; declare?: unknown } | null;
+	return isMarkedConstruct(value) &&
+		typeof candidate?.id === 'string' &&
+		typeof candidate.declare === 'function' &&
+		typeof (value as { environment?: unknown }).environment !== 'function'
+		? 'environment'
+		: undefined;
+}
+
 function recordEnvironmentAnswers(
 	manifest: Record<string, Declaration>,
-	providers: ReadonlyMap<string, Declarable['environment']>,
+	providers: ReadonlyMap<string, Answer>,
 ): void {
 	const answer = (provider: string, reader: Reader) =>
 		providers.get(provider)?.(reader);

@@ -1,5 +1,5 @@
 /**
- * External APIs' app fakes, served for `gkm dev`.
+ * App fakes — an external API's, or a package's construct's — served for `gkm dev`.
  *
  * An image fake runs with the other containers. An app fake is a fetch handler
  * in `test/fakes/<id>.ts`, and nothing runs it unless this does: each one
@@ -32,7 +32,7 @@ export async function serveFakes(
 	const served: ServedFake[] = [];
 
 	for (const [id, local] of Object.entries(fakes)) {
-		if (local.image) continue;
+		if (local.image || local.unserved) continue;
 
 		const port = ports[fakeKey(id)];
 		if (port === undefined) continue;

@@ -33,6 +33,7 @@
 
 import { join } from 'node:path';
 import type { MobileAppDeclaration } from '@geekmidas/manifest';
+import { googleCloud } from '../../clouds/builtins';
 import { GkmError } from '../../errors';
 import { mobileStage } from '../../mobile/stage.js';
 import { stageProvider } from '../config.js';
@@ -172,6 +173,10 @@ export function storeIdentities(
 /**
  * The tracks an app is submitted to by every stage Play publishes it from:
  * the grant follows all of them, whichever stage is deploying.
+ *
+ * An app that names its own provider has said only what backs it on *this*
+ * stage. Every deployed stage's track counts for it: leaving one out would
+ * take a track from the account another stage submits with.
  */
 export function playTracks(
 	workspace: EnsureContext<GooglePlayConfig, unknown>['workspace'],
@@ -179,6 +184,7 @@ export function playTracks(
 ) {
 	return workspace.stages.deployed
 		.filter((stage) => {
+			if (app.provider !== undefined) return true;
 			const choice = stageProvider(workspace, 'mobile', stage);
 			return choice.mode === 'provider' && choice.name === 'google-play';
 		})
@@ -455,7 +461,7 @@ export function createGooglePlayProvider(
 
 	return {
 		kind: 'mobile',
-		cloud: 'google',
+		cloud: googleCloud,
 		name: 'google-play',
 		check: checkGooglePlayConfig,
 		provisioning: GOOGLE_PLAY_PROVISIONING,

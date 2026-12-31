@@ -25,7 +25,7 @@ import type {
 } from '@geekmidas/manifest';
 import { GkmError } from '../errors';
 import { loadStage } from '../exec/stage.js';
-import { stageProvider } from '../providers/config.js';
+import { constructProvider } from '../providers/choice.js';
 import { appKey } from '../workspace/derive.js';
 import { easWorkflow, easWorkflowPath } from './easWorkflow.js';
 import { type MobileStage, mobileStage } from './stage.js';
@@ -443,7 +443,7 @@ export async function easSync(
 	const after = withStageProfiles(before, stage);
 	const easJsonChanged = JSON.stringify(before) !== JSON.stringify(after);
 
-	const choice = stageProvider(workspace, 'mobile', options.stage);
+	const choice = constructProvider(workspace, declaration, options.stage);
 	const play = choice.mode === 'provider' && choice.name === 'google-play';
 
 	const workflowPath = easWorkflowPath(stage.stage);

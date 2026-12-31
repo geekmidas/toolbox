@@ -481,7 +481,7 @@ export async function validateDokploy(
 		supplied: stored?.custom ?? {},
 		allow: phase.allowDevServices,
 		...(workspace.domains?.[stage] ? { domain: workspace.domains[stage] } : {}),
-		providers: stageProviderNotes(workspace, stage),
+		providers: stageProviderNotes(workspace, phase.manifest, stage),
 	});
 	const devServices = devServicesUsed(services);
 

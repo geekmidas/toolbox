@@ -25,6 +25,12 @@ and gets its own `:boom:` changeset line.
 When `--provider` goes, the `ProviderRemoved` error and the `targetForProvider`
 mapping go with it. The flag will be unknown, and commander reports that itself.
 
+### Configuration
+
+| Deprecated | Use instead | Today |
+|---|---|---|
+| `deploy.objects`, `email`, `inbox`, `mobile`, `maps` by stage | `provider` on the construct: a value, or a function of `{ stage, env }` ([Choosing a provider](./custom-constructs.md#choosing-a-provider)) | Works as the default for a construct that names none, and a provision run warns |
+
 ### Functions and types
 
 These live in `@geekmidas/cli`'s source under `src/deploy/` and are not part of

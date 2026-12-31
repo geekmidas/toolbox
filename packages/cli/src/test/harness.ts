@@ -25,6 +25,7 @@ import type { TestManifest } from '@geekmidas/constructs/testing';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
 	canonicalId,
+	isCustomKind,
 	kebabCase,
 	providedKeyFor,
 	serviceKey,
@@ -40,8 +41,13 @@ import {
 import { EndpointGenerator } from '../generators/EndpointGenerator.js';
 import { OpenApiTsGenerator } from '../generators/OpenApiTsGenerator.js';
 import { SubscriberGenerator } from '../generators/SubscriberGenerator.js';
+import type { StageProviders } from '../providers/resolution.js';
 import { type ConstructSource, discover } from '../reconcile/discover.js';
-import { readFakes, readMapsFakes } from '../reconcile/fakes.js';
+import {
+	readFakes,
+	readMapsFakes,
+	readProviderFakes,
+} from '../reconcile/fakes.js';
 import type { CacheBackend, EventsBackend } from '../types.js';
 
 /**
@@ -97,6 +103,8 @@ export interface WriteTestHarnessOptions {
 	patterns: string[];
 	/** The stage the environment was resolved for: always `test`. */
 	stage: TestStage;
+	/** What the constructs are asked what backs them with. */
+	providers?: StageProviders;
 	/** The environment the suite runs with. */
 	env: Record<string, string>;
 	/**
@@ -212,6 +220,7 @@ export async function writeTestHarness(
 		patterns: options.patterns,
 		cwd: options.root,
 		sources,
+		...(options.providers ? { providers: options.providers } : {}),
 	});
 
 	const loaded = await new EndpointGenerator().load(
@@ -301,9 +310,10 @@ export async function writeTestHarness(
 	// which is what keeps a fake out of every deployed bundle.
 	// A Maps construct's is optional: without one, featureTest serves its own.
 	const fakes = [
-		...Object.entries(await readFakes(options.root, declared)).map(
-			([id, { file }]) => ({ id, file }),
-		),
+		...Object.entries({
+			...(await readFakes(options.root, declared)),
+			...(await readProviderFakes(options.root, declared)),
+		}).map(([id, { file }]) => ({ id, file })),
 		...(await readMapsFakes(options.root, declared)),
 	];
 	// Every construct a handler can depend on — what a test reaches through
@@ -472,7 +482,8 @@ function serviceSources(
 	return Object.entries(declared)
 		.filter(
 			([id, declaration]) =>
-				SERVICE_KINDS.has(declaration.kind) &&
+				(SERVICE_KINDS.has(declaration.kind) ||
+					isCustomKind(declaration.kind)) &&
 				// The construct exported *is* this node, rather than declaring it
 				// on the way to something else: an auth server's signing secret is
 				// its own, and nothing depends on it.

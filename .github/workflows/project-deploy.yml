@@ -71,6 +71,7 @@ jobs:
       protected: ${{ steps.stages.outputs.protected }}
       aws-region: ${{ steps.stages.outputs.aws-region }}
       google: ${{ steps.stages.outputs.google }}
+      cloud-secrets: ${{ steps.stages.outputs.cloud-secrets }}
       registry: ${{ steps.stages.outputs.registry }}
       target: ${{ inputs.target || steps.stages.outputs.target || 'compose' }}
       project-key: ${{ steps.stages.outputs.project-key }}
@@ -191,6 +192,22 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      # What the stage's packages sign in to their own clouds with: the
+      # secrets those clouds name (defineCloud's ci), set on the stage's
+      # environment. gkm stages lists them, and nothing else is exported.
+      - name: Export the clouds' secrets
+        if: join(fromJSON(needs.stages.outputs.cloud-secrets || '{}')[matrix.stage]) != ''
+        shell: bash
+        run: |
+          jq -rn '
+            env.NAMES | fromjson | .[] as $name
+            | (env.SECRETS | fromjson)[$name] // empty
+            | "\($name)<<__gkm_cloud_secret__\n\(.)\n__gkm_cloud_secret__"
+          ' >> "$GITHUB_ENV"
+        env:
+          NAMES: ${{ toJSON(fromJSON(needs.stages.outputs.cloud-secrets || '{}')[matrix.stage]) }}
+          SECRETS: ${{ toJSON(secrets) }}
 
       - uses: ./.gkm/toolbox-actions/actions/project-docker
         with:
@@ -315,6 +332,22 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      # What the stage's packages sign in to their own clouds with: the
+      # secrets those clouds name (defineCloud's ci), set on the stage's
+      # environment. gkm stages lists them, and nothing else is exported.
+      - name: Export the clouds' secrets
+        if: join(fromJSON(needs.stages.outputs.cloud-secrets || '{}')[matrix.stage]) != ''
+        shell: bash
+        run: |
+          jq -rn '
+            env.NAMES | fromjson | .[] as $name
+            | (env.SECRETS | fromjson)[$name] // empty
+            | "\($name)<<__gkm_cloud_secret__\n\(.)\n__gkm_cloud_secret__"
+          ' >> "$GITHUB_ENV"
+        env:
+          NAMES: ${{ toJSON(fromJSON(needs.stages.outputs.cloud-secrets || '{}')[matrix.stage]) }}
+          SECRETS: ${{ toJSON(secrets) }}
 
       # The push run of this workflow that built the commit for this stage:
       # this run on a push, the newest one with the stage's digests otherwise.
@@ -489,6 +522,22 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      # What the stage's packages sign in to their own clouds with: the
+      # secrets those clouds name (defineCloud's ci), set on the stage's
+      # environment. gkm stages lists them, and nothing else is exported.
+      - name: Export the clouds' secrets
+        if: join(fromJSON(needs.stages.outputs.cloud-secrets || '{}')[matrix.stage]) != ''
+        shell: bash
+        run: |
+          jq -rn '
+            env.NAMES | fromjson | .[] as $name
+            | (env.SECRETS | fromjson)[$name] // empty
+            | "\($name)<<__gkm_cloud_secret__\n\(.)\n__gkm_cloud_secret__"
+          ' >> "$GITHUB_ENV"
+        env:
+          NAMES: ${{ toJSON(fromJSON(needs.stages.outputs.cloud-secrets || '{}')[matrix.stage]) }}
+          SECRETS: ${{ toJSON(secrets) }}
 
       - uses: ./.gkm/toolbox-actions/actions/project-docker
         if: needs.stages.outputs.target == 'dokploy'

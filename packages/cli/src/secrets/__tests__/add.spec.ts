@@ -580,10 +580,10 @@ describe('a stage whose buckets a provider creates', () => {
 		]);
 		const printed = lines.join('\n');
 		expect(printed).toContain(
-			'UPLOADS_CONNECTION_STRING — created by gkm provision --stage production (deploy.objects.production is s3)',
+			'UPLOADS_CONNECTION_STRING — deploy.objects.production is s3: gkm provision --stage production --id Uploads creates it',
 		);
 		expect(printed).toContain(
-			'UPLOADS_URL — created by gkm provision --stage production',
+			'UPLOADS_URL — deploy.objects.production is s3: gkm provision --stage production --id Uploads creates it',
 		);
 		expect(result.missing).toEqual([
 			'MAIL_URL',
@@ -610,7 +610,7 @@ describe('a stage whose buckets a provider creates', () => {
 			"Nothing to add: the stage 'production' has every key it needs.",
 		);
 		expect(printed).toContain(
-			'UPLOADS_CONNECTION_STRING — created by gkm provision',
+			'UPLOADS_CONNECTION_STRING — deploy.objects.production is s3: gkm provision',
 		);
 	});
 

@@ -30,7 +30,7 @@ import {
 	awsEndpoint,
 	awsProvisioningCredentials,
 } from '../providers/aws.js';
-import { stageProvider } from '../providers/config.js';
+import { constructsOn } from '../providers/choice.js';
 import {
 	ensureAccessKey,
 	ensureIamUser,
@@ -215,13 +215,10 @@ export async function ensureStageBackups(
 	}
 	if (choice.mode !== 'on') return choice;
 
-	const objects = stageProvider(workspace, 'objects', stage);
-	if (objects.mode === 'provider') {
-		const clash = Object.entries(manifest).find(
-			([id, d]) => d.kind === 'objects' && appKey(id) === BACKUPS_ID,
-		);
-		if (clash) throw new BackupsUserNameTaken(stage, clash[0]);
-	}
+	const clash = constructsOn(workspace, manifest, stage, 'objects', 's3').find(
+		({ id }) => appKey(id) === BACKUPS_ID,
+	);
+	if (clash) throw new BackupsUserNameTaken(stage, clash.id);
 
 	const credential = await awsProvisioningCredentials({
 		stage,

@@ -960,6 +960,47 @@ obvious thing to assume, and it is off by one.
 
 ---
 
+## 6d. Custom constructs and providers — **done**
+
+The declaration union was closed, and three lists decided what a provider could
+be. Both are open now: a package adds a kind with `defineConstruct`, what
+creates it with `defineProvider`, and the account it is created in with
+`defineCloud`. The guide is
+[Custom Constructs and Providers](https://geekmidas.github.io/toolbox/guide/custom-constructs).
+
+What was decided, and why:
+
+- **A custom kind has a slash.** `@acme/newsletter` cannot collide with a kind
+  gkm adds later, and `isCustomKind` needs no registry to answer.
+- **A construct is a brand and a shape.** `Symbol.for('gkm.construct')` is the
+  same symbol in every copy of the package, so there is no `instanceof`. An
+  object with the shape and no brand is an error naming the fix, not a
+  construct skipped in silence.
+- **A provider is named, not imported.** A construct holds
+  `{ provider: '@acme/newsletter#acme', options }`. The code is found through
+  the package's `gkm` field, so no app's bundle can hold it.
+- **The choice is made during discovery.** A function's answer goes into the
+  manifest, and everything after reads one decided value. In a sandbox the
+  worker answers with the keys it needs, and only those are handed to it.
+- **`env` declares by being read.** No second list of keys to keep in step.
+- **An unknown kind has one path.** Its provider writes the keys it provides
+  into the stage's secrets, and every target hands them over from there.
+- **A package's provider deletes; gkm's do not.** Each has a record in the
+  stage's state holding what `teardown` needs, so it can be torn down after the
+  construct is gone from the code.
+
+Not built:
+
+- **`deploy.<kind>.<stage>` is still read**, as a deprecated default. Removing
+  it is work, not a decision.
+- **A custom kind has no permissions of its own on AWS.** It is reached with
+  the keys it provides. A provider whose resource is reached by an IAM grant
+  has nowhere to say so. *Undesigned.*
+- **A frontend cannot be handed a custom construct's key.** Which of its keys
+  are public has no way to be declared. *Blocked on a decision.*
+
+---
+
 ## 7. Correctness and infrastructure gaps
 
 ### 7.1 `provisionOrder` orders `of`, not `dependencies` — *work*

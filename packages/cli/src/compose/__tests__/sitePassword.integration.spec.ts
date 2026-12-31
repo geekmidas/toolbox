@@ -232,7 +232,15 @@ describe(
 				tls: { kind: 'files', certFile: '/x.pem', keyFile: '/x.key' },
 			});
 
-			await docker('network', 'create', network);
+			// A subnet of its own: Docker hands out about thirty by itself, and a
+			// machine with that many projects on it has none left.
+			await docker(
+				'network',
+				'create',
+				'--subnet',
+				`10.204.${randomInt(256)}.${randomInt(16) * 16}/28`,
+				network,
+			);
 			// The site, on the shared network by the alias the edge routes to.
 			await docker(
 				'run',

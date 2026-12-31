@@ -49,6 +49,7 @@ import {
 	type Construct,
 	type Declarable,
 	type HasPublicFace,
+	markConstruct,
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
@@ -62,6 +63,7 @@ import {
 	type PatternParams,
 	parsePattern,
 } from './processors/pattern';
+import type { ObjectsProvider, ProviderOption } from './provider';
 import { readOnlyStorage } from './readOnlyStorage';
 import type { Telemetry } from './telemetry';
 
@@ -243,6 +245,12 @@ export interface FileServerOptions<TOpen extends string = never> {
 	 * depending on the server mints URLs.
 	 */
 	origin?: Declarable;
+	/**
+	 * What backs it on each stage: a provider, or a function of
+	 * `{ stage, env }` returning one. Defaults to the stage's
+	 * `deploy.objects.<stage>`, which this replaces. See {@link ProviderOption}.
+	 */
+	provider?: ObjectsProvider;
 }
 
 /** An immutable pattern that no open pattern admits. */
@@ -321,6 +329,15 @@ export class FileServer<
 	TOpen extends string = never,
 > implements Construct<TName, FileServerClient<TOpen>>, HasPublicFace
 {
+	static {
+		markConstruct(FileServer.prototype);
+	}
+
+	/** What backs it, as written: see {@link ProviderOption}. */
+	get provider(): ProviderOption | undefined {
+		return this.options.provider;
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, FileServerClient<TOpen>>;
 
@@ -370,6 +387,9 @@ export class FileServer<
 		const originId = options.origin?.id ?? canonical;
 		if (options.origin && options.expire) {
 			throw new BucketOptionOnOrigin(canonical, originId, 'expire');
+		}
+		if (options.origin && options.provider) {
+			throw new BucketOptionOnOrigin(canonical, originId, 'provider');
 		}
 		this.expire = expiryDays(canonical, options.expire);
 		this.derivedDays = options.derived

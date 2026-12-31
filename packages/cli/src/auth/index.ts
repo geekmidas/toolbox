@@ -1,3 +1,4 @@
+import { removeCloudLogin } from '../clouds/login';
 import { prompt as ask } from '../prompt';
 import {
 	getCredentialsPath,
@@ -27,7 +28,7 @@ export interface LoginOptions {
 
 export interface LogoutOptions {
 	/** Whose credentials to remove — `all` clears every stored provider. */
-	provider?: 'dokploy' | 'godaddy' | 'cloudflare' | 'all';
+	provider?: string;
 }
 
 /**
@@ -252,7 +253,15 @@ export async function logoutCommand(options: LogoutOptions): Promise<void> {
 		const godaddyRemoved = await removeGoDaddyCredentials();
 		const cloudflareRemoved = await removeCloudflareCredentials();
 
-		if (dokployRemoved || godaddyRemoved || cloudflareRemoved) {
+		const clouds = Object.keys((await readCredentials()).clouds ?? {});
+		for (const cloud of clouds) await removeCloudLogin(cloud);
+
+		if (
+			dokployRemoved ||
+			godaddyRemoved ||
+			cloudflareRemoved ||
+			clouds.length > 0
+		) {
 			logger.log('\n✓ Logged out from all services');
 		} else {
 			logger.log('\nNo stored credentials found');
@@ -288,7 +297,16 @@ export async function logoutCommand(options: LogoutOptions): Promise<void> {
 		} else {
 			logger.log('\nNo Dokploy credentials found');
 		}
+		return;
 	}
+
+	// A package's cloud, by the name it was stored under — whether or not the
+	// package is still installed.
+	logger.log(
+		(await removeCloudLogin(provider))
+			? `\n✓ Logged out from ${provider}`
+			: `\nNo ${provider} credentials found`,
+	);
 }
 
 /**
@@ -320,6 +338,13 @@ export async function whoamiCommand(): Promise<void> {
 			? `  Cloudflare:\n    Token: ${maskToken(cloudflare.token)}`
 			: '  Cloudflare: Not logged in',
 	);
+
+	for (const [name, login] of Object.entries(stored.clouds ?? {})) {
+		logger.log(
+			`  ${name}:\n    Token: ${maskToken(login.token)}` +
+				(login.expiresAt ? `\n    Expires: ${login.expiresAt}` : ''),
+		);
+	}
 
 	logger.log(`\n  Credentials file: ${getCredentialsPath()}`);
 }

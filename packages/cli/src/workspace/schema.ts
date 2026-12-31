@@ -1,3 +1,4 @@
+import type { CustomKind } from '@geekmidas/manifest';
 import { z } from 'zod/v4';
 import { checkStageBackups } from '../backups/schedule.js';
 import { checkStageCdn } from '../compose/cdnConfig.js';
@@ -6,8 +7,9 @@ import { checkComposeStages } from '../compose/proxy.js';
 import {
 	assertProviderStageKeys,
 	checkStageProvider,
+	customKindsOf,
 } from '../providers/config.js';
-import { PROVIDER_KINDS } from '../providers/types.js';
+import { PROVIDER_KINDS, type ProviderKind } from '../providers/types.js';
 import { s3SecretsLocation } from '../secrets/providers.js';
 import {
 	BUILTIN_TARGETS,
@@ -729,16 +731,15 @@ const TelemetryConfigSchema = z
 	});
 
 /**
- * `deploy.objects` — what backs each deployed stage's buckets. The rules are
+ * `deploy.<kind>` for a kind a provider creates, by stage. The rules are
  * `checkStageProvider`'s, so the schema and a provision run refuse the same
  * entries with the same words.
  */
-const ObjectsConfigSchema = z
-	.record(z.string(), z.unknown())
-	.superRefine((entries, ctx) => {
+const providerKindSchema = (kind: ProviderKind | CustomKind) =>
+	z.record(z.string(), z.unknown()).superRefine((entries, ctx) => {
 		for (const [stage, value] of Object.entries(entries)) {
 			try {
-				checkStageProvider('objects', stage, value);
+				checkStageProvider(kind, stage, value);
 			} catch (error) {
 				ctx.addIssue({
 					code: 'custom',
@@ -749,116 +750,69 @@ const ObjectsConfigSchema = z
 		}
 	});
 
-/** `deploy.inbox` — what receives each deployed stage's inboxes; `checkStageProvider`'s rules. */
-const InboxConfigSchema = z
-	.record(z.string(), z.unknown())
-	.superRefine((entries, ctx) => {
-		for (const [stage, value] of Object.entries(entries)) {
-			try {
-				checkStageProvider('inbox', stage, value);
-			} catch (error) {
-				ctx.addIssue({
-					code: 'custom',
-					message: error instanceof Error ? error.message : String(error),
-					path: [stage],
-				});
-			}
+/** A package's own kinds — `deploy['@acme/newsletter']` — kept, and checked. */
+const checkCustomKinds = (
+	deploy: Record<string, unknown>,
+	ctx: z.RefinementCtx,
+) => {
+	for (const kind of customKindsOf(deploy)) {
+		const checked = providerKindSchema(kind).safeParse(deploy[kind]);
+		for (const issue of checked.error?.issues ?? []) {
+			ctx.addIssue({
+				code: 'custom',
+				message: issue.message,
+				path: [kind, ...issue.path],
+			});
 		}
-	});
-
-/** `deploy.email` — what sends each deployed stage's mail; `checkStageProvider`'s rules. */
-const EmailConfigSchema = z
-	.record(z.string(), z.unknown())
-	.superRefine((entries, ctx) => {
-		for (const [stage, value] of Object.entries(entries)) {
-			try {
-				checkStageProvider('email', stage, value);
-			} catch (error) {
-				ctx.addIssue({
-					code: 'custom',
-					message: error instanceof Error ? error.message : String(error),
-					path: [stage],
-				});
-			}
-		}
-	});
-
-/** `deploy.mobile` — what sets each deployed stage's mobile apps up in the stores; `checkStageProvider`'s rules. */
-const MobileConfigSchema = z
-	.record(z.string(), z.unknown())
-	.superRefine((entries, ctx) => {
-		for (const [stage, value] of Object.entries(entries)) {
-			try {
-				checkStageProvider('mobile', stage, value);
-			} catch (error) {
-				ctx.addIssue({
-					code: 'custom',
-					message: error instanceof Error ? error.message : String(error),
-					path: [stage],
-				});
-			}
-		}
-	});
-
-/** `deploy.maps` — what makes each deployed stage's Maps keys; `checkStageProvider`'s rules. */
-const MapsConfigSchema = z
-	.record(z.string(), z.unknown())
-	.superRefine((entries, ctx) => {
-		for (const [stage, value] of Object.entries(entries)) {
-			try {
-				checkStageProvider('maps', stage, value);
-			} catch (error) {
-				ctx.addIssue({
-					code: 'custom',
-					message: error instanceof Error ? error.message : String(error),
-					path: [stage],
-				});
-			}
-		}
-	});
+	}
+};
 
 /**
  * Deploy configuration schema.
  */
-const DeployConfigSchema = z.object({
-	default: DeployTargetSchema.optional(),
-	targets: z
-		.record(z.string(), DeployTargetEntrySchema)
-		.superRefine((targets, ctx) => {
-			for (const name of Object.keys(targets)) {
-				// The built-ins resolve first, so an entry under one of their
-				// names would never be used — say so rather than ignore it.
-				if (builtinTarget(name)) {
-					ctx.addIssue({
-						code: 'custom',
-						message: `"${name}" is a built-in target; give this one a name of its own`,
-						path: [name],
-					});
+const DeployConfigSchema = z
+	.object({
+		default: DeployTargetSchema.optional(),
+		targets: z
+			.record(z.string(), DeployTargetEntrySchema)
+			.superRefine((targets, ctx) => {
+				for (const name of Object.keys(targets)) {
+					// The built-ins resolve first, so an entry under one of their
+					// names would never be used — say so rather than ignore it.
+					if (builtinTarget(name)) {
+						ctx.addIssue({
+							code: 'custom',
+							message: `"${name}" is a built-in target; give this one a name of its own`,
+							path: [name],
+						});
+					}
 				}
-			}
-		})
-		.optional(),
-	/** Whose deploy this is, on a target shared with other workspaces. */
-	namespace: z
-		.string()
-		.regex(
-			/^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-			"deploy.namespace must be lowercase letters and digits with single '-' between them",
-		)
-		.optional(),
-	/** Where every target pushes and pulls the apps' images. */
-	registry: z.string().min(1).optional(),
-	dokploy: DokployWorkspaceConfigSchema.optional(),
-	compose: ComposeWorkspaceConfigSchema.optional(),
-	telemetry: TelemetryConfigSchema.optional(),
-	objects: ObjectsConfigSchema.optional(),
-	inbox: InboxConfigSchema.optional(),
-	email: EmailConfigSchema.optional(),
-	mobile: MobileConfigSchema.optional(),
-	maps: MapsConfigSchema.optional(),
-	backups: BackupsConfigSchema.optional(),
-	cdn: CdnConfigSchema.optional(),
-});
+			})
+			.optional(),
+		/** Whose deploy this is, on a target shared with other workspaces. */
+		namespace: z
+			.string()
+			.regex(
+				/^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+				"deploy.namespace must be lowercase letters and digits with single '-' between them",
+			)
+			.optional(),
+		/** Where every target pushes and pulls the apps' images. */
+		registry: z.string().min(1).optional(),
+		dokploy: DokployWorkspaceConfigSchema.optional(),
+		compose: ComposeWorkspaceConfigSchema.optional(),
+		telemetry: TelemetryConfigSchema.optional(),
+		objects: providerKindSchema('objects').optional(),
+		inbox: providerKindSchema('inbox').optional(),
+		email: providerKindSchema('email').optional(),
+		mobile: providerKindSchema('mobile').optional(),
+		maps: providerKindSchema('maps').optional(),
+		backups: BackupsConfigSchema.optional(),
+		cdn: CdnConfigSchema.optional(),
+	})
+	// A package's kinds are keys of their own, named by the package.
+	.loose()
+	.superRefine(checkCustomKinds);
 
 /**
  * Models configuration schema.
@@ -1314,11 +1268,16 @@ export const WorkspaceConfigSchema = z
 
 		// A provider kind's map names deployed stages, and the local stage only
 		// for a kind with no local stand-in (`LOCAL_PROVIDER_RULES`).
-		for (const kind of PROVIDER_KINDS) {
+		for (const kind of [
+			...PROVIDER_KINDS,
+			...customKindsOf(data.deploy as Record<string, unknown> | undefined),
+		]) {
 			try {
 				assertProviderStageKeys(
 					kind,
-					data.deploy?.[kind] as Record<string, unknown> | undefined,
+					(data.deploy as Record<string, unknown> | undefined)?.[kind] as
+						| Record<string, unknown>
+						| undefined,
 					data.stages,
 				);
 			} catch (error) {

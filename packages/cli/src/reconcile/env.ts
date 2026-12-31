@@ -25,6 +25,7 @@ import {
 	externalApiUrl,
 	imageOrigins,
 	inboxDomain,
+	isCustomKind,
 	mobileOrigins,
 	PUBLIC_STAGE_KEYS,
 	problemDocsValues,
@@ -348,6 +349,15 @@ export function envFor(
 		if (resource.kind === 'external-api' && url && resource.fake) {
 			env[providedKeyFor(resource.id, resource.kind, 'credentials')] =
 				resource.fake.credentials;
+		}
+
+		// A package's construct, faked: each key it provides, by name.
+		if (resource.fake?.provides) {
+			const port = options.ports[resource.fake.key];
+			for (const [key, value] of Object.entries(resource.fake.provides)) {
+				if (value !== null) env[key] = value;
+				else if (port !== undefined) env[key] = `http://${LOCAL_HOST}:${port}`;
+			}
 		}
 
 		// A credential resolves nothing (see `urlFor`) — unless the plan was
@@ -918,6 +928,9 @@ function urlFor(
 	// own schema is what reports it missing — or, on a stage that fakes, from
 	// its fake (`envFor`).
 	if (resource.kind === 'credential') return undefined;
+
+	// Nor a package's construct: a fake names each of its keys (`envFor`).
+	if (isCustomKind(resource.kind)) return undefined;
 
 	// Nor a Maps key: it is issued by Google, for one project, and comes from
 	// the stage's secrets like a credential.

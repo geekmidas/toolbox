@@ -10,6 +10,8 @@ import {
 	createMockFunctionFile,
 	createTestFile,
 } from '../../__tests__/test-helpers';
+import { installAcme } from '../../extend/__tests__/__helpers__/acme';
+import { NoProviderForStage } from '../../providers/choice';
 import { normalizeWorkspace } from '../../workspace/index';
 import { buildApp, buildCommand, writeManifest } from '../index';
 
@@ -407,6 +409,49 @@ export default {
 		},
 	);
 
+	itWithDir(
+		"fails on a package's construct nothing creates on --stage, naming it",
+		async ({ dir }) => {
+			installAcme(dir);
+			await createTestFile(
+				dir,
+				'gkm.config.ts',
+				`
+export default {
+  stages: { local: 'development', deployed: ['production'] },
+  constructs: './src/**/*.ts',
+};
+`,
+			);
+			await createTestFile(
+				dir,
+				'src/news.ts',
+				`import { Newsletter } from '@acme/newsletter';
+export const news = new Newsletter('News', {});
+`,
+			);
+			const originalCwd = process.cwd();
+			process.chdir(dir);
+			const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+			try {
+				await expect(
+					buildCommand({ provider: 'server', stage: 'production' }),
+				).rejects.toThrow(
+					expect.objectContaining({
+						constructor: NoProviderForStage,
+						message: expect.stringMatching(
+							/News.*@acme\/newsletter.*production/s,
+						),
+					}),
+				);
+			} finally {
+				process.chdir(originalCwd);
+				log.mockRestore();
+			}
+		},
+	);
+
 	itWithDir('should handle case with no constructs found', async ({ dir }) => {
 		// Create a basic config file with no actual construct files
 		await createTestFile(
@@ -590,6 +635,7 @@ export default {
 				'constructs/auth.ts',
 				`
 export const auth = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Auth',
   environment: () => ({}),
   declare: () => [

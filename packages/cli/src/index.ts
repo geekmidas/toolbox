@@ -15,7 +15,9 @@ import {
 	UnknownBuildProvider,
 	UnknownCacheBackend,
 } from './build/index';
+import { cloudLoginCommand, isLoginService } from './clouds/login';
 import { type ComposeOptions, composeCommand } from './compose/index';
+import { findWorkspaceRoot } from './config';
 import { enableDebug, exitWithError } from './debug';
 import { assertDevServicesFlag } from './deploy/devServices';
 import { deployInitCommand, deployListCommand } from './deploy/init';
@@ -1468,7 +1470,7 @@ program
 	// `services:` backend block, and a Dokploy resource name.
 	.option(
 		'--provider <provider>',
-		'Provider to log in to (dokploy, hostinger, godaddy, cloudflare)',
+		"Provider to log in to (dokploy, hostinger, godaddy, cloudflare, or a package's cloud)",
 		'dokploy',
 	)
 	// Kept working rather than removed: it is what shipped, and a flag rename is
@@ -1492,21 +1494,16 @@ program
 				// The alias wins when given, because a default is not a choice.
 				const provider = options.service ?? options.provider;
 
-				if (
-					!['dokploy', 'hostinger', 'godaddy', 'cloudflare'].includes(provider)
-				) {
-					console.error(
-						`Unknown provider: ${provider}. Supported: dokploy, hostinger, godaddy, cloudflare`,
-					);
-					process.exit(1);
+				if (!isLoginService(provider)) {
+					await cloudLoginCommand(provider, findWorkspaceRoot(process.cwd()), {
+						...(options.token ? { token: options.token } : {}),
+						...(options.endpoint ? { endpoint: options.endpoint } : {}),
+					});
+					return;
 				}
 
 				await loginCommand({
-					provider: provider as
-						| 'dokploy'
-						| 'hostinger'
-						| 'godaddy'
-						| 'cloudflare',
+					provider,
 					token: options.token,
 					endpoint: options.endpoint,
 				});
@@ -1522,7 +1519,7 @@ program
 	.description('Remove stored credentials')
 	.option(
 		'--provider <provider>',
-		'Whose credentials to remove (dokploy, godaddy, cloudflare, all)',
+		"Whose credentials to remove (dokploy, godaddy, cloudflare, a package's cloud, all)",
 		'dokploy',
 	)
 	.option('--service <provider>', '[DEPRECATED] Use --provider instead')
@@ -1534,11 +1531,7 @@ program
 			}
 
 			await logoutCommand({
-				provider: (options.service ?? options.provider) as
-					| 'dokploy'
-					| 'godaddy'
-					| 'cloudflare'
-					| 'all',
+				provider: options.service ?? options.provider,
 			});
 		} catch (error) {
 			exitWithError(error);

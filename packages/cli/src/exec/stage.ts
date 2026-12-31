@@ -39,6 +39,7 @@ import { deployIdentity } from '../deploy/identity.js';
 import { GkmError } from '../errors';
 import { prompt } from '../prompt.js';
 import { deploysWithCompose } from '../providers/dns.js';
+import { stageProviders } from '../providers/resolution.js';
 import { discover } from '../reconcile/discover.js';
 import { constructGlobs } from '../reconcile/workspace.js';
 import { secretsStoreFor } from '../secrets/store.js';
@@ -284,6 +285,9 @@ export async function loadStage(
 		patterns: constructGlobs(workspace),
 		cwd: workspace.root,
 		background,
+		providers: stageProviders(workspace, stage, {
+			...(options.profile ? { profile: options.profile } : {}),
+		}),
 	});
 
 	const store = await secretsStoreFor(workspace, stage, {

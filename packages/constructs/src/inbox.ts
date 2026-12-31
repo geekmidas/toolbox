@@ -1,4 +1,6 @@
 import { INBOX_RELAY_TOKEN_KEY } from '@geekmidas/manifest';
+import { markConstruct } from './construct-interface';
+import type { InboxProvider, ProviderOption } from './provider';
 /**
  * `Inbox` — mail received at addresses on the stage's domain, each message
  * handled in a worker.
@@ -82,6 +84,12 @@ export interface InboxOptions {
 	 * provider, and leaves the apex's alone.
 	 */
 	subdomain?: string;
+	/**
+	 * What backs it on each stage: a provider, or a function of
+	 * `{ stage, env }` returning one. Defaults to the stage's
+	 * `deploy.inbox.<stage>`, which this replaces. See {@link ProviderOption}.
+	 */
+	provider?: InboxProvider;
 }
 
 /** `subdomain` and `subdomains: true` together: one fixed label, or any. */
@@ -260,6 +268,15 @@ type InboxTopic = Topic<string, { [INBOX_EVENT]: typeof RECEIPT_NOTIFICATION }>;
 export class Inbox<TName extends string = string>
 	implements Construct<TName, InboxClient>
 {
+	static {
+		markConstruct(Inbox.prototype);
+	}
+
+	/** What backs it, as written: see {@link ProviderOption}. */
+	get provider(): ProviderOption | undefined {
+		return this.options.provider;
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, InboxClient>;
 	/** Where each received message is announced. Published to by the provider only. */
@@ -272,7 +289,10 @@ export class Inbox<TName extends string = string>
 	private readonly subdomain: string | undefined;
 	private readonly keys: { url: string; domain: string };
 
-	constructor(name: ConstructName<TName>, options: InboxOptions) {
+	constructor(
+		name: ConstructName<TName>,
+		private readonly options: InboxOptions,
+	) {
 		const canonical = canonicalId(name as string);
 		if (options.addresses.length === 0) {
 			throw new InboxHasNoAddresses(canonical);

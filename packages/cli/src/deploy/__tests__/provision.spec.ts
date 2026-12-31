@@ -128,6 +128,7 @@ afterAll(() => server.close());
 const CONSTRUCTS = `
 const edge = { target: 'Maps', kind: 'maps' };
 export const maps = {
+	[Symbol.for('gkm.construct')]: true,
 	id: 'Maps',
 	environment: (reader) => reader.relation === 'caller'
 		? reader.side === 'server'
@@ -142,6 +143,7 @@ export const maps = {
 	}],
 };
 export const uploads = {
+	[Symbol.for('gkm.construct')]: true,
 	id: 'Uploads',
 	environment: () => ({}),
 	declare: () => [{
@@ -151,6 +153,7 @@ export const uploads = {
 	}],
 };
 export const geocode = {
+	[Symbol.for('gkm.construct')]: true,
 	id: 'Geocode',
 environment: () => ({}),
 declare: () => [{
@@ -161,6 +164,7 @@ declare: () => [{
 	}],
 };
 export const web = {
+	[Symbol.for('gkm.construct')]: true,
 	id: 'Web',
 environment: () => ({}),
 declare: () => [{

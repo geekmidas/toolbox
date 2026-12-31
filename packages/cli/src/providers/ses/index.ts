@@ -38,6 +38,7 @@ import {
 	providedKeyFor,
 	receiptRecipients,
 } from '@geekmidas/manifest';
+import { awsCloud } from '../../clouds/builtins';
 import { NoDomainForStage } from '../../target/dokploy/domain.js';
 import { appKey } from '../../workspace/derive.js';
 import {
@@ -552,7 +553,7 @@ async function verifySes(ctx: VerifyContext<SesInboxConfig>): Promise<void> {
 
 export const sesProvider: ResourceProvider<SesInboxConfig, AwsProvisioning> = {
 	kind: 'inbox',
-	cloud: 'aws',
+	cloud: awsCloud,
 	name: 'ses',
 	check: checkSesConfig,
 	provisioning: SES_PROVISIONING,

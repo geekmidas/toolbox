@@ -11,6 +11,12 @@
 import { dnsCredentials, stageDnsDomains } from '../compose/dns.js';
 import { assertSitePasswords } from '../compose/sitePassword.js';
 import { GkmError } from '../errors';
+import {
+	type ProviderOverrides,
+	type StageProviders,
+	stageProviders,
+	withStageProviders,
+} from '../providers/resolution.js';
 import { type BoundSubscriber, discover } from '../reconcile/discover.js';
 import { constructGlobs } from '../reconcile/workspace.js';
 import { builtinTarget } from '../target/builtins';
@@ -106,6 +112,11 @@ export interface DeployContext {
 	profile?: string;
 	/** Where spawned processes' output goes. Defaults to the terminal. */
 	childOutput?: 'inherit' | 'stderr' | 'ignore';
+	/**
+	 * What backs each kind on this run, in place of what its constructs chose:
+	 * by kind, `email` or a package's `@acme/newsletter`.
+	 */
+	providers?: ProviderOverrides;
 	/** The host's own targets, which win over every other by the same name. */
 	targets?: Record<string, AnyDeployTarget>;
 	/**
@@ -230,7 +241,22 @@ export async function runDeploy(
 		emit({ type: 'phase.failed', phase: 'validate', error: eventError(error) });
 		throw error;
 	}
-	const { resolved, phaseCtx, store } = prepared;
+	// Every later discovery of the run — a target's own — asks the constructs
+	// for the same stage, with the same providers.
+	return withStageProviders(prepared.providers, () =>
+		runPrepared(prepared, request, ctx, emit, phase),
+	);
+}
+
+/** A prepared run's phases, from what its providers create to its release. */
+async function runPrepared(
+	{ resolved, phaseCtx, store }: Prepared,
+	request: DeployRequest,
+	ctx: DeployContext,
+	emit: (event: DeployEvent) => void,
+	phase: <T>(name: DeployPhase, body: () => Promise<T>) => Promise<T>,
+): Promise<DeployResult> {
+	const { stage } = request;
 	const { target } = resolved;
 
 	// The stage's resources — what its providers create, and the keys they
@@ -458,6 +484,8 @@ interface Prepared {
 	resolved: ResolvedTarget;
 	phaseCtx: DeployPhaseContext<unknown>;
 	store: Awaited<ReturnType<typeof createStateStore>>;
+	/** What the run's constructs are asked for. */
+	providers: StageProviders;
 }
 
 /** Everything the phases are handed, worked out before the first of them. */
@@ -504,6 +532,11 @@ async function prepare(
 	// `site` is one site — and the config only says how to run each. A project
 	// that declares no surfaces keeps its configured apps, so adopting
 	// constructs stays something you do a piece at a time.
+	const providers = stageProviders(configured, stage, {
+		...(ctx.providers ? { overrides: ctx.providers } : {}),
+		...(ctx.home ? { home: ctx.home } : {}),
+		...(ctx.profile ? { profile: ctx.profile } : {}),
+	});
 	const background: Record<string, string[]> = {};
 	const subscribers: Record<string, BoundSubscriber[]> = {};
 	const manifest = await discover({
@@ -511,6 +544,7 @@ async function prepare(
 		cwd: configured.root,
 		background,
 		subscribers,
+		providers,
 	});
 	// Where the stage's telemetry goes, settled before anything is built: a
 	// stage that uses a `Telemetry` node on a target that cannot choose for it
@@ -630,5 +664,5 @@ async function prepare(
 		name: (resource) => applicationName(identity, resource),
 	};
 
-	return { resolved, phaseCtx, store };
+	return { resolved, phaseCtx, store, providers };
 }

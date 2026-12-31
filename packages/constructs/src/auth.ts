@@ -56,6 +56,7 @@ import {
 	type Construct,
 	type Consumable,
 	edgeTo,
+	markConstruct,
 	type ServicesOf,
 	serverHalfOf,
 } from './construct-interface';
@@ -203,6 +204,10 @@ export class BetterAuth<
 	const TUses extends readonly Consumable[] = readonly [],
 > implements Construct<TName, AuthClient>, Authenticator<AuthSession>
 {
+	static {
+		markConstruct(BetterAuth.prototype);
+	}
+
 	readonly id: TName;
 	/**
 	 * What `.dependsOn([auth])` injects: an {@link AuthClient}, never the server.

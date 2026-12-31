@@ -467,7 +467,7 @@ export async function devCommand(options: DevOptions): Promise<void> {
 			),
 			{ ...appSecrets },
 			reconciled.env,
-			mapsStageOf(workspace, workspace.stages.local),
+			mapsStageOf(workspace, reconciled.manifest, workspace.stages.local),
 		);
 		for (const key of Object.keys(appSecrets)) delete appSecrets[key];
 		Object.assign(appSecrets, processValues);
@@ -1103,9 +1103,7 @@ async function workspaceDevCommand(
 	// Only the workspace launcher serves the fakes: every app's own
 	// `gkm dev` reconciles too, and only this process — the one that outlives
 	// them — may own the ports.
-	const fakes = faked
-		? await serveFakes(reconciled.fakes, reconciled.ports)
-		: [];
+	const fakes = await serveFakes(reconciled.fakes, reconciled.ports);
 	for (const { id, port } of fakes) {
 		logger.log(`🎭 ${id} fake: http://localhost:${port}`);
 	}
@@ -1276,7 +1274,8 @@ async function workspaceDevCommand(
 		// Inject config path so child processes can find the workspace config
 		...(configPath ? { GKM_CONFIG_PATH: configPath } : {}),
 		// Each app reconciles again, and must point at the same fakes.
-		...(faked ? { [FAKE_ENV]: '1', [WORKSPACE_FAKES_ENV]: '1' } : {}),
+		...(faked ? { [FAKE_ENV]: '1' } : {}),
+		...(faked || fakes.length > 0 ? { [WORKSPACE_FAKES_ENV]: '1' } : {}),
 		// The connect URL was printed above; the apps need not repeat it.
 		[DISCOVERY_QUIET_ENV]: '1',
 	};

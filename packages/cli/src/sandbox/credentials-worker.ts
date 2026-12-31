@@ -12,24 +12,15 @@
  * and messages, not values.
  */
 
-import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type ConstructSource, discover } from '../reconcile/discover';
 import { inspectLive, liveCredentials } from '../secrets/credentialSchemas';
-import { SECRETS_DIR_ENV } from './sandbox';
-import { answer, errorData, registerAdjacentTsconfig } from './workerRuntime';
-
-/** Every secret file the sandbox mounted, by name. */
-async function mountedSecrets(): Promise<Record<string, string>> {
-	const dir = process.env[SECRETS_DIR_ENV];
-	if (!dir) return {};
-
-	const secrets: Record<string, string> = {};
-	for (const name of await readdir(dir)) {
-		secrets[name] = (await readFile(join(dir, name), 'utf8')).trim();
-	}
-	return secrets;
-}
+import {
+	answer,
+	errorData,
+	mountedSecrets,
+	registerAdjacentTsconfig,
+} from './workerRuntime';
 
 async function main(): Promise<void> {
 	try {

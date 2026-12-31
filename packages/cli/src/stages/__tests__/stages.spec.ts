@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
+import { installAcme } from '../../extend/__tests__/__helpers__/acme';
 import { InvalidStages, UndeclaredStage } from '../../workspace/stages';
 import {
 	DispatchNamesNoStage,
@@ -171,9 +172,56 @@ describe('gkm stages', () => {
 				'has-deploy': 'true',
 				'aws-region': '',
 				google: '[]',
+				'cloud-secrets': '{"staging":[],"prod":[]}',
 				registry: '',
 				target: 'dokploy',
 				'project-key': 'shop/shop',
+			});
+		});
+
+		describe("a package's cloud", { timeout: 30_000 }, () => {
+			const construct = (choice: string) => `
+import { acme, Newsletter } from '@acme/newsletter';
+export const news = new Newsletter('News', { provider: ${choice} });
+`;
+
+			beforeEach(async () => {
+				installAcme(dir);
+				await mkdir(join(dir, 'constructs'));
+				await writeFile(
+					join(dir, 'gkm.config.ts'),
+					config(DEPLOYED, `constructs: './constructs/**/*.ts',`),
+				);
+			});
+
+			it("names the secret of each stage that is on it, reading none of the stage's", async () => {
+				await writeFile(
+					join(dir, 'constructs', 'news.ts'),
+					construct(
+						"({ stage, env }) => stage === 'prod' ? acme({ region: env.ACME_REGION }) : 'external'",
+					),
+				);
+
+				expect(
+					JSON.parse((await outputs({ event: 'push' }))['cloud-secrets']!),
+				).toEqual({ staging: [], prod: ['ACME_TOKEN'] });
+			});
+
+			it('falls back to the config, saying so, when the constructs do not load', async () => {
+				await writeFile(
+					join(dir, 'constructs', 'news.ts'),
+					"import 'not-installed';\n",
+				);
+				const lines = await run(
+					{ githubOutput: true, event: 'push' },
+					{ GITHUB_OUTPUT: outputFile() },
+				);
+
+				expect(lines).toContainEqual(
+					expect.stringMatching(
+						/^::warning title=gkm stages::The constructs could not be read for 'staging'/,
+					),
+				);
 			});
 		});
 

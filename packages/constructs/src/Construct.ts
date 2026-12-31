@@ -13,6 +13,7 @@ import {
 import type { Service, ServiceContext } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import compact from 'lodash.compact';
+import { isMarkedConstruct, markConstruct } from './construct-interface';
 import type { TopicEvent } from './publisher';
 
 // Services may short-circuit registration after their first call.
@@ -58,6 +59,10 @@ export abstract class Construct<
 	TDatabaseServiceName extends string = string,
 	TDatabase = unknown,
 > {
+	static {
+		markConstruct(Construct.prototype);
+	}
+
 	/** Database service for this construct (used by Endpoint for RLS/audit context) */
 	public databaseService?: Service<TDatabaseServiceName, TDatabase>;
 
@@ -196,3 +201,20 @@ export async function sniffService(service: Service): Promise<SniffResult> {
 
 // Export for testing
 export { snifferContext };
+
+/**
+ * Whether a value is something gkm runs or sends to whose environment can be
+ * read: an endpoint, a function, a cron, a queue, a subscriber.
+ *
+ * By the mark and the shape, as `isConstruct` is — never the class, which a
+ * second copy of this package does not share.
+ */
+export function isRunnableConstruct(
+	value: unknown,
+): value is Pick<Construct, 'type' | 'getEnvironment'> {
+	return (
+		isMarkedConstruct(value) &&
+		typeof (value as Partial<Construct>).type === 'string' &&
+		typeof (value as Partial<Construct>).getEnvironment === 'function'
+	);
+}

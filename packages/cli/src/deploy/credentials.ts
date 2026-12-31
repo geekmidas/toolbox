@@ -135,6 +135,12 @@ export interface CredentialProvider {
 		request: CredentialRequest<K>,
 		options?: { signal?: AbortSignal },
 	): Promise<Credential<K> | undefined>;
+	/**
+	 * What the stage's own providers sign in with, by cloud (`aws`, a
+	 * package's `acme`) or by a provider's full name. A cloud listed here is
+	 * not asked for its credential: this one is used as it is.
+	 */
+	clouds?: Readonly<Record<string, unknown>>;
 }
 
 /**

@@ -14,11 +14,19 @@
  */
 
 import { appendFile } from 'node:fs/promises';
+import type { ConstructManifest } from '@geekmidas/manifest';
+import { googleCloud } from '../clouds/builtins';
+import type { Cloud } from '../clouds/define';
 import { loadWorkspaceSettings } from '../config.js';
 import { GkmError } from '../errors';
-import { stageClouds } from '../providers/clouds.js';
+import { cloudSecrets, needsCloud, stageClouds } from '../providers/clouds.js';
+import { stageProviders } from '../providers/resolution.js';
+import { discover } from '../reconcile/discover.js';
+import { LocalSandbox } from '../sandbox/local';
+import { withSandbox } from '../sandbox/sandbox';
 import { projectKey } from '../secrets/keystore.js';
 import { s3SecretsLocation } from '../secrets/providers.js';
+import { allConstructGlobs } from '../workspace/index.js';
 import type { NormalizedWorkspace, StagesConfig } from '../workspace/types.js';
 import { planStages } from './plan.js';
 
@@ -92,11 +100,12 @@ export function registryHost(workspace: NormalizedWorkspace): string {
 
 /**
  * Every output the stages action sets, each a string `fromJSON()` reads, for
- * one workflow run.
+ * one workflow run. `clouds` is each deployed stage's (`deployedClouds`).
  */
 export function githubOutputs(
 	workspace: NormalizedWorkspace,
 	input: { event: string; stage?: string },
+	clouds: Readonly<Record<string, readonly Cloud[]>>,
 ): Record<string, string> {
 	const stages = stagesJson(workspace.stages);
 	const plan = planStages(workspace.stages, input);
@@ -115,12 +124,65 @@ export function githubOutputs(
 		// The stages whose deploy signs in to Google: a job runs
 		// google-github-actions/auth when its stage is among them.
 		google: JSON.stringify(
-			stages.deployed.filter((stage) => stageClouds(workspace, stage).google),
+			stages.deployed.filter((stage) =>
+				needsCloud(clouds[stage] ?? [], googleCloud.name),
+			),
+		),
+		// By stage, the secrets its packages' clouds sign in with: a job exports
+		// these, and no other, to the deploy.
+		'cloud-secrets': JSON.stringify(
+			Object.fromEntries(
+				stages.deployed.map((stage) => [
+					stage,
+					cloudSecrets(clouds[stage] ?? []),
+				]),
+			),
 		),
 		registry: registryHost(workspace),
 		target: workspace.deploy?.default ?? 'dokploy',
 		'project-key': projectKey(workspace),
 	};
+}
+
+/**
+ * The clouds each deployed stage signs in to, from what its constructs name.
+ *
+ * Run before a job has any credential, so a construct that chooses by a value
+ * of the stage's is given a placeholder: which cloud it is on has to be
+ * decidable by the stage, not by a secret. Constructs that cannot be read here
+ * — a workspace package not built yet — leave what `gkm.config.ts` says, and a
+ * warning.
+ */
+export async function deployedClouds(
+	workspace: NormalizedWorkspace,
+	warn: (message: string) => void,
+): Promise<Record<string, readonly Cloud[]>> {
+	const clouds: Record<string, readonly Cloud[]> = {};
+	for (const stage of workspace.stages.deployed) {
+		let manifest: ConstructManifest = {};
+		try {
+			manifest = await withSandbox(
+				new LocalSandbox({ root: workspace.root }),
+				() =>
+					discover({
+						patterns: allConstructGlobs(workspace),
+						cwd: workspace.root,
+						providers: stageProviders(workspace, stage, {
+							value: async (key) => `<${key}>`,
+							namesOnly: true,
+						}),
+					}),
+			);
+		} catch (error) {
+			warn(
+				`The constructs could not be read for '${stage}', so the clouds it ` +
+					`signs in to are taken from gkm.config.ts alone: ` +
+					(error instanceof Error ? error.message : String(error)),
+			);
+		}
+		clouds[stage] = await stageClouds(workspace, manifest, stage);
+	}
+	return clouds;
 }
 
 /** `name=value` lines, as `$GITHUB_OUTPUT` takes single-line values. */
@@ -175,10 +237,13 @@ export async function stagesCommand(
 		const event = options.event || env.GITHUB_EVENT_NAME;
 		if (!event) throw new GithubEventNotSet();
 
-		const outputs = githubOutputs(workspace, {
-			event,
-			...(options.stage ? { stage: options.stage } : {}),
-		});
+		const outputs = githubOutputs(
+			workspace,
+			{ event, ...(options.stage ? { stage: options.stage } : {}) },
+			await deployedClouds(workspace, (message) =>
+				log(`::warning title=gkm stages::${workflowCommandData(message)}`),
+			),
+		);
 		await appendFile(file, formatGithubOutputs(outputs));
 
 		log(`${event}: build ${outputs.build}, deploy ${outputs.deploy}`);

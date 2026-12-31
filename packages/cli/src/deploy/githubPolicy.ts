@@ -22,12 +22,13 @@ import type { ConstructManifest } from '@geekmidas/manifest';
 import { stageBackups } from '../backups/config.js';
 import { backupsUserName } from '../backups/provision.js';
 import { stageDnsDomains } from '../compose/dns.js';
-import { stageProvider } from '../providers/config.js';
+import { constructsOn } from '../providers/choice.js';
 import {
 	PROJECT_BUCKET_CREATE_ACTIONS,
 	PROJECT_BUCKET_LIFECYCLE_ACTIONS,
 	projectBucketName,
 } from '../providers/projectBucket.js';
+import { servesOnCdn } from '../providers/s3/config.js';
 import {
 	bucketName,
 	IAM_USER_PATH,
@@ -42,7 +43,10 @@ import {
 import { secretsParameterName } from '../secrets/aws.js';
 import { s3SecretsKey, s3SecretsLocation } from '../secrets/providers.js';
 import { secretsManagerSecretName } from '../secrets/secretsManager.js';
-import type { NormalizedWorkspace } from '../workspace/types.js';
+import type {
+	NormalizedWorkspace,
+	S3ObjectsConfig,
+} from '../workspace/types.js';
 import { deployIdentity } from './identity.js';
 
 /**
@@ -167,9 +171,6 @@ export function deployAccess(
 	/** The stage's constructs: its buckets, and whether it runs Postgres. */
 	manifest: ConstructManifest = {},
 ): DeployAccess {
-	const buckets = Object.entries(manifest)
-		.filter(([, d]) => d.kind === 'objects')
-		.map(([id]) => id);
 	if (policyArn) {
 		return { kind: 'managed', policyArn, reason: '--policy-arn' };
 	}
@@ -332,10 +333,10 @@ export function deployAccess(
 	// The deploy creates each bucket an s3 provider backs, and the IAM user
 	// and key it is reached with: by their names — the good one, or the good
 	// one with a clash's six-character suffix — and nothing else.
-	const objects = stageProvider(workspace, 'objects', stage);
-	if (objects.mode === 'provider' && objects.name === 's3' && buckets.length) {
+	const buckets = constructsOn(workspace, manifest, stage, 'objects', 's3');
+	if (buckets.length) {
 		const { scope } = deployIdentity(workspace, stage);
-		const names = [...buckets].sort().map((id) => ({
+		const names = buckets.map(({ id }) => ({
 			bucket: bucketName({ scope, stage, id }),
 			user: iamUserName({ scope, stage, id }),
 		}));
@@ -398,10 +399,15 @@ export function deployAccess(
 		// control, its response headers policies and its distribution. Neither
 		// ACM nor CloudFront scopes creating these to a name, so they are on
 		// every resource of the account; nothing here deletes.
-		const served = Object.values(manifest).some(
-			(d) => d.kind === 'file-server',
+		const onCdn = new Set(
+			buckets
+				.filter(({ config }) => servesOnCdn(config as S3ObjectsConfig))
+				.map(({ id }) => id),
 		);
-		if (served && (objects.config as { cdn?: boolean }).cdn !== false) {
+		const served = Object.values(manifest).some(
+			(d) => d.kind === 'file-server' && onCdn.has(d.of),
+		);
+		if (served) {
 			describe.push(
 				'create the file servers’ certificates and CloudFront distributions (ACM, CloudFront)',
 			);
@@ -446,12 +452,10 @@ export function deployAccess(
 	// The deploy creates each mail construct's sender when an ses provider
 	// sends its mail: the identity, verified by DKIM — SES scopes none of
 	// these to a name — and each construct's IAM user and key, by name.
-	const emails = Object.entries(manifest)
-		.filter(([, d]) => d.kind === 'email')
-		.map(([id]) => id)
-		.sort();
-	const email = stageProvider(workspace, 'email', stage);
-	if (email.mode === 'provider' && email.name === 'ses' && emails.length) {
+	const emails = constructsOn(workspace, manifest, stage, 'email', 'ses').map(
+		({ id }) => id,
+	);
+	if (emails.length) {
 		const { scope } = deployIdentity(workspace, stage);
 		const users = emails.map((id) => emailUserName(scope, stage, id));
 		describe.push(
@@ -482,12 +486,10 @@ export function deployAccess(
 	// stage's domain verified by DKIM, the receipt rules in the region's
 	// active set — SES scopes none of these to a name — and, by their names,
 	// each inbox's bucket, its IAM user and the topic its mail is announced on.
-	const inboxes = Object.entries(manifest)
-		.filter(([, d]) => d.kind === 'inbox')
-		.map(([id]) => id)
-		.sort();
-	const inbox = stageProvider(workspace, 'inbox', stage);
-	if (inbox.mode === 'provider' && inbox.name === 'ses' && inboxes.length) {
+	const inboxes = constructsOn(workspace, manifest, stage, 'inbox', 'ses').map(
+		({ id }) => id,
+	);
+	if (inboxes.length) {
 		const { scope } = deployIdentity(workspace, stage);
 		const names = inboxes.map((id) => {
 			const named = { scope, stage, id: inboxBucketId(id) };

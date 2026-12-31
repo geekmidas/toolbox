@@ -3,39 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UnknownParent } from '@geekmidas/manifest';
 import { describe, expect, it, vi } from 'vitest';
-import { DuplicateConstruct, discover, isDeclarable } from '../discover';
+import { ConstructIncomplete, DuplicateConstruct, discover } from '../discover';
 
 const fixtures = join(__dirname, '__fixtures__');
 
 const found = () => discover({ patterns: 'constructs/**/*.ts', cwd: fixtures });
-
-describe('isDeclarable', () => {
-	it('accepts anything with an id that can declare', () => {
-		// Structural, not instanceof: a construct from a second copy of the
-		// package in a lockfile is still a construct.
-		expect(isDeclarable({ id: 'Uploads', declare: () => [] })).toBe(true);
-	});
-
-	it('rejects a service', () => {
-		// `{ serviceName, register }` simply does not match, which is how
-		// `.dependsOn()` gets its enforcement with no instanceof anywhere.
-		expect(isDeclarable({ serviceName: 'db', register: () => {} })).toBe(false);
-	});
-
-	it('rejects an object with an id but no declare', () => {
-		expect(isDeclarable({ id: 'Uploads' })).toBe(false);
-	});
-
-	it('rejects an empty id', () => {
-		expect(isDeclarable({ id: '', declare: () => [] })).toBe(false);
-	});
-
-	it('rejects null and primitives', () => {
-		expect(isDeclarable(null)).toBe(false);
-		expect(isDeclarable('Uploads')).toBe(false);
-		expect(isDeclarable(undefined)).toBe(false);
-	});
-});
 
 describe('discover', () => {
 	it('finds every construct under one glob', async () => {
@@ -78,15 +50,40 @@ describe('discover', () => {
 		).toEqual({});
 	});
 
-	it('rejects a construct without an environment answer', async () => {
+	it.for([
+		[
+			'no mark',
+			"{ id: 'Uploads', declare: () => [], environment: () => ({}) }",
+			'mark',
+			'defineConstruct(…)',
+		],
+		[
+			'no environment answer',
+			"{ [Symbol.for('gkm.construct')]: true, id: 'Uploads', declare: () => [] }",
+			'environment',
+			'environment(reader)',
+		],
+	] as const)('rejects a construct with %s, naming the export', async ([
+		,
+		source,
+		missing,
+		remedy,
+	]) => {
 		const cwd = await mkdtemp(join(tmpdir(), 'gkm-discover-'));
 		try {
 			await writeFile(
 				join(cwd, 'uploads.ts'),
-				"export const uploads = { id: 'Uploads', declare: () => [{ kind: 'objects', id: 'Uploads' }] };",
+				`export const uploads = ${source};`,
 			);
 			await expect(discover({ patterns: '*.ts', cwd })).rejects.toThrow(
-				"Construct 'Uploads' must implement environment(reader).",
+				expect.objectContaining({
+					constructor: ConstructIncomplete,
+					id: 'Uploads',
+					file: 'uploads.ts',
+					exportName: 'uploads',
+					missing,
+					message: expect.stringContaining(remedy),
+				}),
 			);
 		} finally {
 			await rm(cwd, { recursive: true, force: true });
@@ -97,7 +94,7 @@ describe('discover', () => {
 		const cwd = await mkdtemp(join(tmpdir(), 'gkm-discover-'));
 		try {
 			const declare = (name: string) =>
-				`export const ${name} = { id: 'Uploads', environment: () => ({}), declare: () => [{ kind: 'objects', id: 'Uploads' }] };\n`;
+				`export const ${name} = { [Symbol.for('gkm.construct')]: true, id: 'Uploads', environment: () => ({}), declare: () => [{ kind: 'objects', id: 'Uploads' }] };\n`;
 			await writeFile(join(cwd, 'a.ts'), declare('a'));
 			await writeFile(join(cwd, 'b.ts'), declare('b'));
 
@@ -116,7 +113,7 @@ describe('discover', () => {
 		try {
 			await writeFile(
 				join(cwd, 'orphan.ts'),
-				`export const auth = { id: 'Auth', environment: () => ({}), declare: () => [{ kind: 'database-schema', id: 'Auth', of: 'Gone', schema: 'auth' }] };\n`,
+				`export const auth = { [Symbol.for('gkm.construct')]: true, id: 'Auth', environment: () => ({}), declare: () => [{ kind: 'database-schema', id: 'Auth', of: 'Gone', schema: 'auth' }] };\n`,
 			);
 
 			await expect(discover({ patterns: '*.ts', cwd })).rejects.toThrow(
@@ -145,7 +142,7 @@ describe('a construct reached twice', () => {
 		try {
 			await writeFile(
 				join(cwd, 'uploads.ts'),
-				"export const uploads = { id: 'Uploads', environment: () => ({}), declare: () => [{ kind: 'objects', id: 'Uploads' }] };\n",
+				"export const uploads = { [Symbol.for('gkm.construct')]: true, id: 'Uploads', environment: () => ({}), declare: () => [{ kind: 'objects', id: 'Uploads' }] };\n",
 			);
 			await writeFile(join(cwd, 'index.ts'), "export * from './uploads.js';\n");
 
@@ -163,7 +160,7 @@ describe('a construct reached twice', () => {
 		const cwd = await mkdtemp(join(tmpdir(), 'gkm-discover-rogue-'));
 		try {
 			const declare = (name: string) =>
-				`export const ${name} = { id: 'Uploads', environment: () => ({}), declare: () => [{ kind: 'objects', id: 'Uploads' }] };\n`;
+				`export const ${name} = { [Symbol.for('gkm.construct')]: true, id: 'Uploads', environment: () => ({}), declare: () => [{ kind: 'objects', id: 'Uploads' }] };\n`;
 
 			await writeFile(join(cwd, 'a.ts'), declare('first'));
 			await writeFile(join(cwd, 'b.ts'), declare('second'));

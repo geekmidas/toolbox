@@ -15,6 +15,8 @@ import {
 	verifyStageBackups,
 } from '../backups/provision.js';
 import { BACKUPS_URL_KEY, PITR_KEY } from '../backups/service.js';
+import { awsCloud } from '../clouds/builtins';
+import { type Cloud, ciCredentials } from '../clouds/define';
 import {
 	type CredentialProvider,
 	storedCredentials,
@@ -32,20 +34,37 @@ import type {
 	DnsProvider as DnsProviderConfig,
 	NormalizedWorkspace,
 } from '../workspace/types.js';
-import { stageProvider } from './config.js';
+import {
+	type AnyProviderKind,
+	kindDefault,
+	kindDefaultDeprecated,
+	kindDefaultsUsed,
+} from './choice.js';
+import { deployKey } from './config.js';
 import { deploysWithCompose } from './dns.js';
 import { type ProviderDnsWritten, writeProviderDns } from './dnsWriter.js';
-import { constructsOf } from './notes.js';
-import { builtinProvider } from './registry.js';
 import {
-	PROVIDER_KINDS,
-	type ProviderCloud,
-	type ProviderKind,
-	type ProvisionAction,
-	type ProvisionState,
-	type ResourceProvider,
-} from './types.js';
+	choicesOf,
+	kindsOf,
+	type ProviderGroup,
+	providerChoices,
+	providerGroups,
+} from './groups.js';
+import {
+	leftoverGroups,
+	rememberChoice,
+	retireRecord,
+	staleRecords,
+} from './retire.js';
+import type { ProvisionAction, ProvisionState } from './types.js';
 
+export {
+	assertConstructProviders,
+	constructProvider,
+	FakeProviderOnDeployedStage,
+	NoProviderForStage,
+	providerOf,
+} from './choice.js';
 export {
 	checkStageProvider,
 	stageProvider,
@@ -83,21 +102,25 @@ export async function verifyStageProviders(
 	input: VerifyStageInput,
 ): Promise<string[]> {
 	const verified: string[] = [];
-	for (const kind of PROVIDER_KINDS) {
-		if (constructsOf(input.manifest, kind).length === 0) continue;
-		const choice = stageProvider(input.workspace, kind, input.stage);
-		if (choice.mode !== 'provider') continue;
-		const provider = builtinProvider(kind, choice.name)!;
-		await provider.verify({
+	for (const group of await providerGroups(
+		input.workspace,
+		input.manifest,
+		input.stage,
+	)) {
+		if (group.ids.length === 0) continue;
+		await group.provider.verify({
 			workspace: input.workspace,
-			manifest: input.manifest,
+			manifest: group.manifest,
 			stage: input.stage,
-			config: choice.config,
+			config: group.config,
 			secrets: input.secrets,
 			...(input.resources ? { resources: input.resources } : {}),
 			...(input.log ? { log: input.log } : {}),
 		});
-		verified.push(`${kind}: ${provider.name}`);
+		verified.push(
+			`${group.kind}: ${group.name}` +
+				(group.covers ? '' : ` (${group.ids.join(', ')})`),
+		);
 	}
 	if (await verifyStageBackups(input)) verified.push('backups: s3');
 	return verified;
@@ -138,6 +161,12 @@ export interface ProvisionOptions {
 	 */
 	credentials?: CredentialProvider;
 	/**
+	 * Credentials for the providers themselves, by cloud — or by a provider's
+	 * own full name. One given here is used as it is, and the cloud's
+	 * `credentials` is not called for it.
+	 */
+	providerCredentials?: Readonly<Record<string, unknown>>;
+	/**
 	 * `--id`: provision these constructs alone (see
 	 * {@link ProvisionableConstruct}). Kinds with none of them are not run, so
 	 * their credentials are never asked for, and the stage's backups are left
@@ -153,9 +182,11 @@ export interface ProvisionOptions {
 /** What one kind came to on a provisioning run. */
 export interface KindReport {
 	/** A provider kind, or the stage's backups. */
-	kind: ProviderKind | 'backups';
+	kind: AnyProviderKind | 'backups';
 	mode: 'external' | 'none' | 'provider';
 	provider?: string;
+	/** The constructs it created, where the kind has more than one provider. */
+	ids?: string[];
 	actions: ProvisionAction[];
 	/**
 	 * The runtime keys the stage's secrets do not hold yet, which the run
@@ -177,7 +208,7 @@ export interface KindReport {
 export class ProviderCredentialsMissing extends GkmError {
 	constructor(
 		readonly stage: string,
-		readonly kind: ProviderKind,
+		readonly kind: AnyProviderKind,
 		readonly provider: string,
 		/** The constructs it would have created resources for. */
 		readonly ids: readonly string[],
@@ -188,36 +219,47 @@ export class ProviderCredentialsMissing extends GkmError {
 		/** A `gkm login --provider` name, where it has one. */
 		readonly login?: string,
 		/** The cloud it provisions in: what CI has to sign in to. */
-		readonly cloud: ProviderCloud = 'aws',
+		readonly cloud: Cloud = awsCloud,
+		/** Whether the constructs named the provider, rather than the config. */
+		readonly chosen = false,
 	) {
+		const one = ids.length === 1;
+		const supply = [
+			...(describe ? [`supply ${describe}`] : []),
+			// A cloud's own description already says how to sign in.
+			...(login && !describe.includes('gkm login')
+				? [`run gkm login --provider ${login}`]
+				: []),
+		];
 		super(
-			`deploy.${kind}.${stage} is ${provider}, so the deploy creates what ` +
-				`${ids.join(', ')} ${ids.length === 1 ? 'is' : 'are'} backed by on ` +
-				`'${stage}' and writes ${ids.length === 1 ? 'its key' : 'their keys'} ` +
+			(chosen
+				? `${ids.join(', ')} ${one ? 'names' : 'name'} the provider ${provider} on '${stage}', `
+				: `${deployKey(kind)}.${stage} is ${provider}, `) +
+				`so the deploy creates what ` +
+				`${ids.join(', ')} ${one ? 'is' : 'are'} backed by on ` +
+				`'${stage}' and writes ${one ? 'its key' : 'their keys'} ` +
 				`into the stage's secrets — and it found no ${provider} credentials ` +
-				`to do it with. On this machine, supply ${describe}` +
-				(login ? `, or run gkm login --provider ${login}` : '') +
-				'. In CI, the step that runs the deploy needs them: ' +
-				(cloud === 'google'
-					? `the '${stage}' environment's Workload Identity provider ` +
-						'(GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT, from ' +
-						`gkm deploy:github --stage ${stage}), signed in to with google-github-actions/auth ` +
-						'before that step. '
-					: `the '${stage}' environment's role ` +
-						'(AWS_ROLE_ARN, from gkm deploy:github), assumed before that step. ') +
-				`With the keys set by hand instead, set deploy.${kind}.${stage} to 'external'.`,
+				'to do it with. ' +
+				(supply.length > 0
+					? `On this machine, ${supply.join(', or ')}. `
+					: '') +
+				'In CI, the step that runs the deploy needs them: ' +
+				`${ciCredentials(cloud, stage)}. ` +
+				'With the keys set by hand instead, set ' +
+				(chosen ? 'its provider' : `${deployKey(kind)}.${stage}`) +
+				" to 'external'.",
 		);
 		this.name = 'ProviderCredentialsMissing';
 	}
 }
 
 /**
- * A construct a provider creates on a stage: one of a kind whose
- * `deploy.<kind>.<stage>` names a provider — `--id` takes its id.
+ * A construct a provider creates on a stage: one that names a provider for it,
+ * or whose kind's `deploy.<kind>.<stage>` does — `--id` takes its id.
  */
 export interface ProvisionableConstruct {
 	id: string;
-	kind: ProviderKind;
+	kind: AnyProviderKind;
 	/** The provider that creates it. */
 	provider: string;
 }
@@ -232,16 +274,16 @@ export function provisionableConstructs(
 	stage: string,
 ): ProvisionableConstruct[] {
 	const found: ProvisionableConstruct[] = [];
-	for (const kind of PROVIDER_KINDS) {
-		const choice = stageProvider(workspace, kind, stage);
-		if (choice.mode !== 'provider') continue;
-		const ids = constructsOf(manifest, kind);
-		if (kind === 'objects') {
-			for (const [id, d] of Object.entries(manifest)) {
-				if (d.kind === 'file-server') ids.push(id);
+	for (const group of providerChoices(workspace, manifest, stage)) {
+		for (const id of group.ids) {
+			found.push({ id, kind: group.kind, provider: group.name });
+		}
+		if (group.kind !== 'objects') continue;
+		for (const [id, d] of Object.entries(manifest)) {
+			if (d.kind === 'file-server' && group.ids.includes(d.of)) {
+				found.push({ id, kind: group.kind, provider: group.name });
 			}
 		}
-		for (const id of ids) found.push({ id, kind, provider: choice.name });
 	}
 	return found.sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -258,8 +300,8 @@ export class NotProvisionable extends GkmError {
 			`'${id}' is not a construct a provider creates on '${stage}'. ` +
 				(known.length > 0
 					? `The ones that are: ${known.join(', ')}.`
-					: `No deploy.<kind>.${stage} names a provider, so nothing on ` +
-						`'${stage}' is provisioned.`),
+					: `No construct names a provider on '${stage}', and no ` +
+						`deploy.<kind>.${stage} does, so nothing on it is provisioned.`),
 		);
 		this.name = 'NotProvisionable';
 	}
@@ -270,25 +312,49 @@ export class NotProvisionable extends GkmError {
  * writes for them into the stage's secrets — what a run must provision
  * before anything reads them. An id no provider creates is left out.
  */
-export function unprovisioned(
+export async function unprovisioned(
 	workspace: NormalizedWorkspace,
 	manifest: ConstructManifest,
 	stage: string,
 	ids: Iterable<string>,
 	secrets: Readonly<Record<string, string>>,
-): string[] {
-	const provisionable = new Map(
-		provisionableConstructs(workspace, manifest, stage).map((c) => [c.id, c]),
-	);
+): Promise<string[]> {
+	const groups = await providerGroups(workspace, manifest, stage);
 	const missing: string[] = [];
 	for (const id of new Set(ids)) {
-		const construct = provisionable.get(id);
-		if (!construct) continue;
-		const provider = builtinProvider(construct.kind, construct.provider)!;
-		const keys = provider.runtimeKeys(manifest, new Set([id]));
+		const group = groups.find((g) => groupHas(g, manifest, id));
+		if (!group) continue;
+		const keys = group.provider.runtimeKeys(group.manifest, new Set([id]));
 		if (keys.some((key) => secrets[key] === undefined)) missing.push(id);
 	}
 	return missing.sort();
+}
+
+/** Whether a group creates `id`: a file server is made with its bucket. */
+function groupHas(
+	group: Pick<ProviderGroup, 'ids'>,
+	manifest: ConstructManifest,
+	id: string,
+): boolean {
+	const declaration = manifest[id];
+	return group.ids.includes(
+		declaration?.kind === 'file-server' ? declaration.of : id,
+	);
+}
+
+/**
+ * What a group's run is limited to: what `--id` selected of it, or — where the
+ * kind is on more than one provider — its own constructs.
+ */
+function selection(
+	group: ProviderGroup,
+	manifest: ConstructManifest,
+	only: ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined {
+	if (only) {
+		return new Set([...only].filter((id) => groupHas(group, manifest, id)));
+	}
+	return group.covers ? undefined : new Set(group.ids);
 }
 
 /**
@@ -308,90 +374,107 @@ export async function provisionStage(
 
 	// `--id`: checked before anything is asked for or created.
 	const only = options.only ? new Set(options.only) : undefined;
-	const selectedKinds = new Set<ProviderKind>();
 	if (only) {
-		const provisionable = provisionableConstructs(workspace, manifest, stage);
-		const kinds = new Map(provisionable.map((c) => [c.id, c.kind]));
+		const known = provisionableConstructs(workspace, manifest, stage).map(
+			(c) => c.id,
+		);
 		for (const id of only) {
-			const kind = kinds.get(id);
-			if (!kind) {
-				throw new NotProvisionable(
-					stage,
-					id,
-					provisionable.map((c) => c.id),
-				);
-			}
-			selectedKinds.add(kind);
+			if (!known.includes(id)) throw new NotProvisionable(stage, id, known);
 		}
 	}
 
+	for (const { kind, ids } of kindDefaultsUsed(workspace, manifest, stage)) {
+		log(`⚠ ${kindDefaultDeprecated(kind, stage, ids)}`);
+	}
+
+	const lookup = {
+		stage,
+		env,
+		...(options.profile ? { profile: options.profile } : {}),
+		...(options.project ? { project: options.project } : {}),
+		...(options.home ? { home: options.home } : {}),
+	};
+	const handed = (name: string, cloud: string | undefined): unknown => {
+		const given = options.providerCredentials ?? {};
+		if (Object.hasOwn(given, name)) return given[name];
+		return cloud !== undefined && Object.hasOwn(given, cloud)
+			? given[cloud]
+			: undefined;
+	};
+
+	const groups = await providerGroups(workspace, manifest, stage);
+	const recorded = only
+		? {}
+		: ((await options.state.read(stage))?.resources ?? {});
+	const stale = staleRecords(manifest, groups, recorded);
 	const reports: KindReport[] = [];
 	const configured: {
-		kind: ProviderKind;
-		provider: ResourceProvider<any, any>;
-		config: unknown;
+		group: ProviderGroup & { record?: string };
 		credential: unknown;
 		report: KindReport;
+		only: ReadonlySet<string> | undefined;
 	}[] = [];
 
-	for (const kind of PROVIDER_KINDS) {
-		// A kind with nothing selected is not run: its credentials are not
-		// asked for, and nothing of it is reported.
-		if (only && !selectedKinds.has(kind)) continue;
-		const choice = stageProvider(workspace, kind, stage);
-		if (choice.mode !== 'provider') {
+	const running = [...groups, ...leftoverGroups(manifest, groups, recorded)];
+	for (const kind of new Set([
+		...kindsOf(manifest),
+		...running.map((group) => group.kind),
+	])) {
+		const ofKind = running.filter((group) => group.kind === kind);
+		if (ofKind.length === 0) {
+			if (only) continue;
+			const [first] = choicesOf(workspace, manifest, stage, kind);
+			const mode = (first?.choice ?? kindDefault(workspace, kind, stage))?.mode;
 			reports.push({
 				kind,
-				mode: choice.mode,
+				mode: mode === 'none' ? 'none' : 'external',
 				actions: [],
 				planned: [],
 				dns: [],
 			});
 			continue;
 		}
-		const provider = builtinProvider(kind, choice.name)!;
-		const report: KindReport = {
-			kind,
-			mode: 'provider',
-			provider: provider.name,
-			actions: [],
-			planned: [],
-			dns: [],
-		};
-		reports.push(report);
-		const ids = constructsOf(manifest, kind);
-
-		const credential = await provider.credentials({
-			stage,
-			env,
-			...(options.profile ? { profile: options.profile } : {}),
-			...(options.project ? { project: options.project } : {}),
-			...(options.home ? { home: options.home } : {}),
-		});
-		// With nothing of the kind declared, a provider still runs where it
-		// can: what it made for a construct since removed is its to retire —
-		// a receipt rule left behind would keep receiving. Without credentials
-		// there is nothing to retire with, and nothing is asked for.
-		if (ids.length === 0 && credential === undefined) continue;
-		if (credential === undefined) {
-			throw new ProviderCredentialsMissing(
-				stage,
+		for (const group of ofKind) {
+			const { provider, ids } = group;
+			const selected = selection(group, manifest, only);
+			// A provider with nothing selected is not run: its credentials are
+			// not asked for, and nothing of it is reported.
+			if (only && selected?.size === 0) continue;
+			const report: KindReport = {
 				kind,
-				provider.name,
-				ids,
-				provider.provisioning.env,
-				provider.provisioning.describe,
-				provider.provisioning.login,
-				provider.cloud,
-			);
+				mode: 'provider',
+				provider: provider.name,
+				...(group.covers ? {} : { ids }),
+				actions: [],
+				planned: [],
+				dns: [],
+			};
+			reports.push(report);
+
+			const credential =
+				handed(provider.name, provider.cloud?.name) ??
+				(await provider.credentials(lookup));
+			// With nothing of the kind declared, a provider still runs where it
+			// can: what it made for a construct since removed is its to retire —
+			// a receipt rule left behind would keep receiving. Without
+			// credentials there is nothing to retire with, and nothing is asked
+			// for.
+			if (ids.length === 0 && credential === undefined) continue;
+			if (credential === undefined) {
+				throw new ProviderCredentialsMissing(
+					stage,
+					kind,
+					provider.name,
+					ids,
+					provider.provisioning.env,
+					provider.provisioning.describe,
+					provider.provisioning.login,
+					provider.cloud,
+					ids.some((id) => manifest[id]?.provider !== undefined),
+				);
+			}
+			configured.push({ group, credential, report, only: selected });
 		}
-		configured.push({
-			kind,
-			provider,
-			config: choice.config,
-			credential,
-			report,
-		});
 	}
 
 	// The stage's backups: whether there are any is the stack's to say, and
@@ -399,7 +482,7 @@ export async function provisionStage(
 	// A run that selects constructs leaves the stage's backups alone: they
 	// are no construct's.
 	const backups = only ? undefined : stageBackups(workspace, manifest, stage);
-	if (configured.length === 0 && backups?.mode !== 'on') {
+	if (configured.length === 0 && stale.length === 0 && backups?.mode !== 'on') {
 		if (backups?.mode === 'disabled') {
 			log(
 				`💾 backups: off — deploy.backups.${stage} is false. Nothing is backed up, and nothing already backed up is deleted.`,
@@ -411,8 +494,8 @@ export async function provisionStage(
 	const identity = deployIdentity(workspace, stage);
 	let secrets = (await options.secrets.read())?.custom ?? {};
 	for (const entry of configured) {
-		entry.report.planned = entry.provider
-			.runtimeKeys(manifest, only)
+		entry.report.planned = entry.group.provider
+			.runtimeKeys(entry.group.manifest, entry.only)
 			.filter((key) => secrets[key] === undefined);
 	}
 
@@ -446,15 +529,17 @@ export async function provisionStage(
 
 	for (const entry of configured) {
 		log(
-			`☁️  ${entry.kind}: ${entry.provider.name}${dryRun ? ' (dry run)' : ''}`,
+			`☁️  ${entry.group.kind}: ${entry.group.name}` +
+				(entry.group.covers ? '' : ` — ${entry.group.ids.join(', ')}`) +
+				(dryRun ? ' (dry run)' : ''),
 		);
-		await entry.provider.ensure({
+		await entry.group.provider.ensure({
 			workspace,
-			manifest,
+			manifest: entry.group.manifest,
 			...(options.subscribers ? { subscribers: options.subscribers } : {}),
 			stage,
 			identity,
-			config: entry.config,
+			config: entry.group.config,
 			credential: entry.credential,
 			get secrets() {
 				return secrets;
@@ -463,7 +548,7 @@ export async function provisionStage(
 			dryRun,
 			rotateKeys: options.rotateKeys === true,
 			retireOldKeys: options.retireOldKeys === true,
-			...(only ? { only } : {}),
+			...(entry.only ? { only: entry.only } : {}),
 			async change(action, apply) {
 				if (!dryRun) await apply();
 				entry.report.actions.push(action);
@@ -501,6 +586,47 @@ export async function provisionStage(
 		});
 		if (entry.report.actions.length === 0) {
 			log('   up to date');
+		}
+		if (dryRun || only) continue;
+		if (entry.group.record) await state.forget(entry.group.record);
+		else await rememberChoice(entry.group, state);
+	}
+
+	if (stale.length > 0) {
+		log(`🧹 no longer declared${dryRun ? ' (dry run)' : ''}`);
+		const keep = new Set(
+			groups.flatMap((group) => group.provider.runtimeKeys(group.manifest)),
+		);
+		for (const record of stale) {
+			const { kind, provider } = record.data;
+			const report: KindReport = {
+				kind: kind as AnyProviderKind,
+				mode: 'provider',
+				provider,
+				ids: [record.data.id],
+				actions: [],
+				planned: [],
+				dns: [],
+			};
+			reports.push(report);
+			await retireRecord(record, {
+				workspace,
+				stage,
+				state,
+				lookup,
+				handed,
+				writeSecrets,
+				keep,
+				dryRun,
+				async change(action, apply) {
+					if (!dryRun) await apply();
+					report.actions.push(action);
+					log(
+						`   ${dryRun ? 'would ' : ''}${action.change} — ${action.resource}`,
+					);
+				},
+				log,
+			});
 		}
 	}
 
@@ -584,7 +710,7 @@ async function recordProviderDns(
 }
 
 /** The journal as `ensure()` sees it. */
-function journalState(journal: DeployJournal): ProvisionState {
+export function journalState(journal: DeployJournal): ProvisionState {
 	return {
 		record: (key) => journal.record(key),
 		pending: (entry) => journal.pending(entry),

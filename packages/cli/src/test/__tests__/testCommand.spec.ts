@@ -187,6 +187,7 @@ describe('testCommand', { timeout: 30_000 }, () => {
 		writeFileSync(
 			join(dir, 'src', 'constructs', 'token.ts'),
 			`export const token = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Token',
   environment: () => ({}),
   declare: () => [{ kind: 'secret', id: 'Token', provides: ['TOKEN'] }],
@@ -208,6 +209,7 @@ describe('testCommand', { timeout: 30_000 }, () => {
 		writeFileSync(
 			join(dir, 'src', 'constructs', 'token.ts'),
 			`export const token = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Token',
   environment: () => ({}),
   declare: () => [{ kind: 'secret', id: 'Token', provides: ['TOKEN'] }],

@@ -8,7 +8,7 @@ import {
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Kysely } from 'kysely';
 import type { Consumable } from '../construct-interface';
-import { serverHalfOf } from '../construct-interface';
+import { markConstruct, serverHalfOf } from '../construct-interface';
 import type { KyselyDatabase } from '../database/kysely';
 import type { Encryption } from '../encryption';
 import { WebhookEventNotOnTopic } from '../endpoints/webhooks';
@@ -69,6 +69,10 @@ export class Webhooks<
 	TEvent extends keyof TEvents & string = keyof TEvents & string,
 > implements Consumable<TName, WebhooksClient<TEvent>>
 {
+	static {
+		markConstruct(Webhooks.prototype);
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, WebhooksClient<TEvent>>;
 	/** The API whose document lists these webhooks. */

@@ -33,9 +33,9 @@ import { z } from 'zod';
 import { SERVER_IPV4_KEY, SERVER_IPV6_KEY } from '../compose/dnsConfig.js';
 import { loadWorkspaceSettings } from '../config';
 import { GkmError } from '../errors';
-import { stageProvider } from '../providers/config.js';
 import { deploysWithCompose } from '../providers/dns.js';
 import { provisionCommand, stageProviderNotes } from '../providers/notes.js';
+import { stageProviders } from '../providers/resolution.js';
 import { discover } from '../reconcile/discover';
 import { constructGlobs } from '../reconcile/workspace';
 import { assertDeployedStage } from '../workspace/stages';
@@ -155,6 +155,10 @@ export async function secretsAddCommand(
 	const manifest = await discover({
 		patterns,
 		cwd: workspace.root,
+		providers: stageProviders(workspace, stage, {
+			...(options.home ? { home: options.home } : {}),
+			...(options.profile ? { profile: options.profile } : {}),
+		}),
 	});
 	const externalApi =
 		options.construct === undefined
@@ -180,7 +184,7 @@ export async function secretsAddCommand(
 		local,
 		supplied: stored?.custom ?? {},
 		...(domain ? { domain } : {}),
-		providers: stageProviderNotes(workspace, stage),
+		providers: stageProviderNotes(workspace, manifest, stage),
 		// A compose stage that serves a domain names its server.
 		...(!local && domain && deploysWithCompose(workspace)
 			? { server: true }
@@ -195,11 +199,9 @@ export async function secretsAddCommand(
 	const keys = options.missing ? scope.filter((k) => !k.set) : scope;
 
 	// A key a provider on the stage writes — the deploy creates its bucket.
-	const objects = stageProvider(workspace as never, 'objects', stage);
 	const provisioned = (k: WorkspaceStageKey) =>
-		objects.mode === 'provider' &&
 		k.hint !== undefined &&
-		(k.kind === 'bucket' || k.kind === 'file-server');
+		(k.kind === 'bucket' || k.kind === 'file-server' || k.kind === 'custom');
 
 	if (options.json) {
 		const listed: StageKeyJson[] = keys.map((k) => ({
@@ -219,13 +221,10 @@ export async function secretsAddCommand(
 	// A provisioned key is no checkpoint: it is listed, with what creates it.
 	const offered = keys.filter((k) => !provisioned(k));
 	const created = keys.filter(provisioned);
-	if (created.length > 0 && objects.mode === 'provider') {
+	if (created.length > 0) {
 		io.log('Not offered — a provider on the stage creates them:');
 		for (const k of created) {
-			io.log(
-				`  ${k.key} — created by ${provisionCommand(stage)} ` +
-					`(deploy.objects.${stage} is ${objects.name})`,
-			);
+			io.log(`  ${k.key} — ${k.hint}`);
 		}
 	}
 
@@ -373,6 +372,7 @@ const KIND_LABEL: Record<WorkspaceStageKey['kind'], string> = {
 	secret: 'secret',
 	maps: 'maps key',
 	server: 'server address',
+	custom: 'construct',
 };
 
 /** The server's IPv4 address, and — if it has one — its IPv6 address. */

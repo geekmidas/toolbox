@@ -179,7 +179,7 @@ export function manifestModule(
 	backends: Backends = {},
 ): string {
 	return `${HEADER}
-export const constructs = ${serialise(manifest)} as const satisfies ConstructManifest;
+export const constructs = ${serialise(withoutProviders(manifest))} as const satisfies ConstructManifest;
 
 /**
  * Where the backends that are *config* rather than declaration resolved to.
@@ -203,6 +203,19 @@ export type Surfaces = IdsOfKind<typeof constructs, 'rest-api'>;
 export type CacheBackend = (typeof backends)['cache'];
 export type EmailBackend = (typeof backends)['email'];
 `;
+}
+
+/**
+ * The manifest without what backs each construct: a provider is a stage's
+ * choice, and the emitted module says what the project declares on every one.
+ */
+function withoutProviders(manifest: ConstructManifest): object {
+	return Object.fromEntries(
+		Object.entries(manifest).map(([id, declaration]) => {
+			const { provider: _, ...declared } = declaration;
+			return [id, declared];
+		}),
+	);
 }
 
 /** The choices that are deployment config rather than declaration. */

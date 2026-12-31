@@ -1078,6 +1078,7 @@ with point-in-time recovery.
 gkm login --provider dokploy
 gkm login --provider godaddy   # a Personal Access Token, scoped to domains.dns:update
 gkm login --provider cloudflare  # an API token with Zone:Read and DNS:Edit on the zone
+gkm login --provider acme      # a cloud an installed package registers
 
 # Show current auth status
 gkm whoami

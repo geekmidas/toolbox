@@ -6,7 +6,9 @@
  */
 
 import { realpathSync } from 'node:fs';
+import { setupServer } from 'msw/node';
 import {
+	afterAll,
 	afterEach,
 	beforeAll,
 	beforeEach,
@@ -18,9 +20,17 @@ import {
 import { cleanupDir, createTempDir } from '../../__tests__/test-helpers';
 import { createStateStore, type StateStore } from '../../deploy/StateStore';
 import { createComposeState } from '../../deploy/state';
+import {
+	ACME,
+	ACME_KIND,
+	type AcmeAccount,
+	acmeAccount,
+	installAcme,
+} from '../../extend/__tests__/__helpers__/acme';
 import { secretsStoreFor } from '../../secrets/store';
 import {
 	ComposeDestroyNeedsAwsCredentials,
+	ComposeDestroyNeedsProviderCredentials,
 	ComposeDestroyNeedsTerminal,
 	ComposeDestroyNotConfirmed,
 	composeDestroyCommand,
@@ -190,6 +200,81 @@ describe('gkm compose --destroy', () => {
 		await destroy(PROJECT, { secrets: true }).run;
 
 		expect(await secrets()).toBeNull();
+	});
+});
+
+describe("gkm compose --destroy, with what a package's provider made", () => {
+	const network = setupServer();
+	beforeAll(() => network.listen({ onUnhandledRequest: 'bypass' }));
+	afterAll(() => network.close());
+
+	let account: AcmeAccount;
+	beforeEach(async () => {
+		account = acmeAccount();
+		account.lists.set('list-1', { name: 'News', region: 'eu', by: 'acme' });
+		network.use(...account.handlers);
+		installAcme(dir);
+		const data = {
+			id: 'News',
+			provider: ACME,
+			kind: ACME_KIND,
+			values: { list: { id: 'list-1' } },
+			keys: ['NEWS_KEY'],
+		};
+		await state.putResource(STAGE, {
+			key: `provider:News:${ACME}`,
+			type: 'provider',
+			id: 'News',
+			status: 'ready',
+			data,
+		});
+		await state.putResource(STAGE, {
+			key: 'provider-choice:email:ses',
+			type: 'provider-choice',
+			id: 'ses',
+			status: 'ready',
+			data: { kind: 'email', config: { provider: 'ses' } },
+		});
+		const { workspace } = await loadComposeApp(dir);
+		const store = await secretsStoreFor(workspace, STAGE, { home });
+		const stored = (await store.read(STAGE))!;
+		await store.write(STAGE, {
+			...stored,
+			custom: { ...stored.custom, NEWS_KEY: 'key-1' },
+		});
+	});
+	afterEach(() => network.resetHandlers());
+
+	it('deletes it with its keys, and forgets every record of it', async () => {
+		vi.stubEnv('ACME_TOKEN', 'tok');
+		await destroy(PROJECT).run;
+
+		expect({
+			lists: account.lists.size,
+			tokens: account.tokens,
+			records: await records(),
+			key: (await secrets())?.custom.NEWS_KEY,
+			kept: (await secrets())?.custom.GKM_SERVER_IPV4,
+		}).toEqual({
+			lists: 0,
+			tokens: ['tok'],
+			records: ['ses-receipt-rule:Inbox'],
+			key: undefined,
+			kept: '203.0.113.10',
+		});
+	});
+
+	it('deletes nothing at all without a credential for it', async () => {
+		vi.stubEnv('ACME_TOKEN', undefined);
+		const { run, calls } = destroy(PROJECT);
+
+		await expect(run).rejects.toThrow(
+			expect.objectContaining({
+				constructor: ComposeDestroyNeedsProviderCredentials,
+				message: expect.stringContaining('gkm login --provider acme'),
+			}),
+		);
+		expect([calls, account.lists.size]).toEqual([[], 1]);
 	});
 });
 

@@ -20,6 +20,7 @@ import {
 	type EmailDeclaration,
 	hostLabels,
 	imageOriginsFor,
+	isCustomDeclaration,
 	isHostedDeclaration,
 	isPublicDeclaration,
 	isWildcardSite,
@@ -358,7 +359,12 @@ export interface PlannedResource {
 	 * credentials it accepts — what a local stage is handed in place of the
 	 * provider and the stage's own.
 	 */
-	fake?: { key: string; credentials: string };
+	fake?: {
+		key: string;
+		credentials: string;
+		/** For a package's construct: see `LocalFake.provides`. */
+		provides?: Readonly<Record<string, string | null>>;
+	};
 	/**
 	 * For a credential: its fake's value, as `<ID>_CREDENTIALS` holds it — what
 	 * a plan made with fakes hands the stage in place of its own.
@@ -640,9 +646,11 @@ export function planFor(
 		if (!declaration) continue;
 
 		const local =
-			declaration.kind === 'external-api' ? options.fakes?.[id] : undefined;
+			declaration.kind === 'external-api' || isCustomDeclaration(declaration)
+				? options.fakes?.[id]
+				: undefined;
 		const fake = local && { key: fakeKey(id), ...local };
-		if (fake) {
+		if (fake && !fake.unserved) {
 			fakes[fake.key] = {
 				id,
 				...(fake.image ? { image: fake.image, port: fake.port } : {}),
@@ -667,7 +675,9 @@ export function planFor(
 						'of' in declaration && typeof declaration.of === 'string',
 						edge?.proxy === 'caddy',
 					);
-		if (!container && !CONTAINERLESS[declaration.kind]) continue;
+		// A package's construct is the plan's only where a fake answers for it:
+		// what a provider made is the stage's own, in its secrets.
+		if (!container && !fake && !CONTAINERLESS[declaration.kind]) continue;
 
 		if (container) {
 			containers.add(container);
@@ -776,7 +786,13 @@ export function planFor(
 					}
 				: {}),
 			...(fake
-				? { fake: { key: fake.key, credentials: fake.credentials } }
+				? {
+						fake: {
+							key: fake.key,
+							credentials: fake.credentials,
+							...(fake.provides ? { provides: fake.provides } : {}),
+						},
+					}
 				: {}),
 			...(declaration.kind === 'external-api' && !fake
 				? { url: declaration.url }

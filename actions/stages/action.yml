@@ -69,6 +69,12 @@ outputs:
       a MobileApp on Google Play made by the deploy — as a JSON array. A job
       runs google-github-actions/auth when its stage is in it.
     value: ${{ steps.stages.outputs.google }}
+  cloud-secrets:
+    description: >-
+      By deployed stage, the secrets the clouds its packages add sign in with
+      — {"prod":["ACME_TOKEN"]} — as a JSON object. A job exports those to the
+      deploy, from its stage's environment.
+    value: ${{ steps.stages.outputs.cloud-secrets }}
   registry:
     description: >-
       The host to log in to for deploy.registry: ghcr.io, another registry's

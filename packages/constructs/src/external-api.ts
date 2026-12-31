@@ -47,7 +47,7 @@ import {
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Consumable } from './construct-interface';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { readCredentials } from './credential';
 import { environmentValues, serverCaller } from './environment';
 import type { DeployedStage, LocalStage } from './stages';
@@ -94,6 +94,10 @@ export class ExternalApi<
 	TClient = unknown,
 > implements Consumable<TName, TClient>
 {
+	static {
+		markConstruct(ExternalApi.prototype);
+	}
+
 	// `Consumable` for the reason `Credential` gives: a client generic in
 	// `TClient` cannot satisfy `Construct`'s conditional service type.
 	readonly id: TName;

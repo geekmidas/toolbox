@@ -19,6 +19,7 @@ import {
 	unprovisioned,
 	verifyStageProviders,
 } from '../providers/index.js';
+import { stageProviders } from '../providers/resolution.js';
 import { type BoundSubscriber, discover } from '../reconcile/discover.js';
 import { constructGlobs } from '../reconcile/workspace.js';
 import { moveBucketKeys } from '../secrets/bucketKeys.js';
@@ -100,6 +101,9 @@ export async function provisionResources(
 		...(ctx.home ? { home: ctx.home } : {}),
 		...(ctx.profile ? { profile: ctx.profile } : {}),
 		credentials: ctx.credentials,
+		...(ctx.credentials.clouds
+			? { providerCredentials: ctx.credentials.clouds }
+			: {}),
 		log: (line) => target.logger.info(line),
 	});
 	target.providerDns = reports.flatMap((r) => r.dns);
@@ -259,11 +263,17 @@ export async function runProvision(
 		if (stage !== configured.stages.local) {
 			assertDeployedStage(configured.stages, stage);
 		}
+		const providers = stageProviders(configured, stage, {
+			...(ctx.providers ? { overrides: ctx.providers } : {}),
+			...(ctx.home ? { home: ctx.home } : {}),
+			...(ctx.profile ? { profile: ctx.profile } : {}),
+		});
 		const subscribers: Record<string, BoundSubscriber[]> = {};
 		const manifest = await discover({
 			patterns: constructGlobs(configured),
 			cwd: configured.root,
 			subscribers,
+			providers,
 		});
 		const units = derivedApps(manifest, configured);
 		const workspace: NormalizedWorkspace =

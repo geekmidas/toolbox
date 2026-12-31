@@ -19,6 +19,7 @@ import {
 import { type ImageScanOptions, imageScanOptions } from '../docker/imageScan';
 import { gkmHome } from '../home';
 import { type OutputLevel, withOutput } from '../output';
+import type { ProviderOverrides } from '../providers/resolution.js';
 import { LocalSandbox } from '../sandbox/local';
 import { type Sandbox, withSandbox } from '../sandbox/sandbox';
 import { Redactor } from '../target/secrets';
@@ -99,8 +100,19 @@ export interface DeployInput extends ImageScanOptions {
 	 * Where credentials come from. Defaults to the environment, then the
 	 * logins `gkm login` stored. A credential no provider has stops the run
 	 * with `MissingCredential`; nothing prompts.
+	 *
+	 * Or, by cloud, only what the stage's providers sign in with —
+	 * `{ acme: token }` — with everything else still from those defaults. A
+	 * cloud named here has its own `credentials` lookup skipped. A
+	 * `CredentialProvider` gives the same in its `clouds`.
 	 */
-	credentials?: CredentialProvider;
+	credentials?: CredentialProvider | Readonly<Record<string, unknown>>;
+	/**
+	 * What backs each kind on this run, in place of what its constructs chose
+	 * for the stage: `{ email: { provider: 'ses' }, '@acme/newsletter':
+	 * acme({ region: 'eu' }) }`.
+	 */
+	providers?: ProviderOverrides;
 	/**
 	 * On a server target, run a dev service for every construct a deployed
 	 * stage does not account for — no key in its secrets, and no provider
@@ -256,12 +268,8 @@ export function deploy(input: DeployInput): DeployRun {
 
 	const ctx: DeployContext = {
 		emit,
-		credentials:
-			input.credentials ??
-			storedCredentials({
-				home: input.home ?? gkmHome(),
-				...(input.profile ? { profile: input.profile } : {}),
-			}),
+		credentials: credentialsFor(input),
+		...(input.providers ? { providers: input.providers } : {}),
 		dryRun: input.dryRun ?? false,
 		...(input.buildOnly ? { buildOnly: true } : {}),
 		home: input.home ?? gkmHome(),
@@ -330,6 +338,25 @@ export function deploy(input: DeployInput): DeployRun {
 		result,
 		[Symbol.asyncIterator]: () => log.iterate(),
 	};
+}
+
+function isCredentialProvider(
+	credentials: NonNullable<DeployInput['credentials']>,
+): credentials is CredentialProvider {
+	return typeof (credentials as Partial<CredentialProvider>).get === 'function';
+}
+
+/** The run's credentials: the caller's provider, or the defaults. */
+function credentialsFor(input: DeployInput): CredentialProvider {
+	const { credentials } = input;
+	if (credentials && isCredentialProvider(credentials)) return credentials;
+	const stored = storedCredentials({
+		home: input.home ?? gkmHome(),
+		...(input.profile ? { profile: input.profile } : {}),
+	});
+	return credentials
+		? { get: stored.get.bind(stored), clouds: credentials }
+		: stored;
 }
 
 /**

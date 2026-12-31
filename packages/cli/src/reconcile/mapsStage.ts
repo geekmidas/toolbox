@@ -5,7 +5,7 @@
  * environment makes (`processEnv` for `gkm dev`, `gkm exec` and `gkm test`,
  * the compose stack for `gkm compose` and `gkm eas:sync`).
  *
- * The certificate is never stored. `deploy.maps.<stage>.android.sha1`
+ * The certificate is never stored. its provider's `android.sha1`
  * already declares it — the certificates the provider restricts the
  * stage's Android keys to — and `mapsAndroidCert` reads the first of them.
  * A copy in the stage's secrets would only be a second statement of it,
@@ -13,40 +13,46 @@
  */
 
 import {
+	type ConstructManifest,
 	isMapsRole,
 	mapsAndroidCert,
 	mapsCredentialValue,
 	type mapsHolderFor,
 } from '@geekmidas/manifest';
 import { GkmError } from '../errors';
-import {
-	type StageProviderSource,
-	stageProvider,
-} from '../providers/config.js';
+import { constructsOn } from '../providers/choice.js';
+import type { StageProviderSource } from '../providers/config.js';
 
-/** What a stage's config says of its Maps keys. */
+/** What a stage says of its Maps keys. */
 export interface MapsStage {
 	stage: string;
-	/** Whether `deploy.maps.<stage>` names a provider: one that restricts the keys. */
-	provider: boolean;
-	/** `deploy.maps.<stage>.android.sha1`, as written. */
-	androidSha1: readonly string[];
+	/**
+	 * Each `Maps` a provider restricts the keys of, by id, with its
+	 * `android.sha1` as written. One it does not list has its keys set by hand.
+	 */
+	restricted: Readonly<Record<string, { androidSha1: readonly string[] }>>;
 }
 
 /** `stage`'s Maps config, as handing a caller its values reads it. */
 export function mapsStageOf(
 	workspace: StageProviderSource,
+	manifest: ConstructManifest,
 	stage: string,
 ): MapsStage {
-	const choice = stageProvider(workspace, 'maps', stage);
-	const config =
-		choice.mode === 'provider'
-			? (choice.config as { android?: { sha1?: readonly string[] } })
-			: undefined;
 	return {
 		stage,
-		provider: choice.mode === 'provider',
-		androidSha1: config?.android?.sha1 ?? [],
+		restricted: Object.fromEntries(
+			constructsOn(workspace, manifest, stage, 'maps', 'google').map(
+				({ id, config }) => [
+					id,
+					{
+						androidSha1:
+							(config as { android?: { sha1?: readonly string[] } }).android
+								?.sha1 ?? [],
+					},
+				],
+			),
+		),
 	};
 }
 
@@ -70,8 +76,9 @@ export function mapsValueFor(
 	if (isMapsRole(holder.role)) {
 		return mapsCredentialValue(holder.maps, holder.role, holder.caller, stored);
 	}
-	if (!stage?.provider) return undefined;
-	const certificate = mapsAndroidCert(stage.androidSha1);
+	const restricted = stage?.restricted[holder.maps];
+	if (!stage || !restricted) return undefined;
+	const certificate = mapsAndroidCert(restricted.androidSha1);
 	if (certificate === undefined) {
 		throw new MapsAndroidCertMissing(stage.stage, holder.caller, holder.maps);
 	}
@@ -80,7 +87,7 @@ export function mapsValueFor(
 
 /**
  * An Android app holds a key of a `Maps` the stage's provider restricts to
- * its signing certificates, and `deploy.maps.<stage>.android.sha1` names
+ * its signing certificates, and its `android.sha1` for the stage names
  * none — so the app has no certificate to send as `X-Android-Cert`, and
  * Google refuses every web service it calls.
  */
@@ -92,10 +99,10 @@ export class MapsAndroidCertMissing extends GkmError {
 	) {
 		super(
 			`${app} holds an Android key of ${maps} on '${stage}', restricted to ` +
-				`its signing certificate, and deploy.maps.${stage}.android.sha1 ` +
+				`its signing certificate, and its provider's android.sha1 ` +
 				`names none — so the app has no certificate to send as ` +
 				`X-Android-Cert. Add the SHA-1 of the certificate its builds are ` +
-				`signed with to deploy.maps.${stage}.android.sha1 in gkm.config.ts: ` +
+				`signed with to android.sha1 in the provider ${maps} has on '${stage}': ` +
 				`Play's app signing key certificate (Play Console → Test and ` +
 				`release → App integrity) for a build installed from Play, or the ` +
 				`keystore's from \`eas credentials\` for one EAS signs.`,

@@ -79,7 +79,11 @@ describe('what --allow-dev-services stands in for', () => {
 			supplied: {},
 			allow: true,
 			providers: {
-				objects: {
+				Uploads: {
+					accounted: true,
+					hint: 'the deploy (gkm deploy --stage preview) creates it',
+				},
+				UploadsServer: {
 					accounted: true,
 					hint: 'the deploy (gkm deploy --stage preview) creates it',
 				},
@@ -104,7 +108,7 @@ describe('what --allow-dev-services stands in for', () => {
 			supplied: {},
 			allow: true,
 			providers: {
-				email: {
+				Mail: {
 					accounted: true,
 					hint: 'the deploy (gkm deploy --stage preview) creates it',
 				},

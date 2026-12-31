@@ -34,18 +34,29 @@ import {
 } from '../deploy/credentials.js';
 import { dnsRecordFqdn, dnsResources } from '../deploy/dnsResources.js';
 import { deployIdentity } from '../deploy/identity.js';
+import { DeployJournal } from '../deploy/journal.js';
 import { createStateStore, type StateStore } from '../deploy/StateStore.js';
+import { createComposeState } from '../deploy/state.js';
 import {
 	extractSubdomain,
 	findRootDomain,
 	normalizeDnsConfig,
 } from '../dns/index';
 import { GkmError } from '../errors';
+import { loadProvider } from '../extend/packages';
 import { canPrompt, prompt } from '../prompt';
 import {
 	type AwsProvisioning,
 	awsProvisioningCredentials,
 } from '../providers/aws.js';
+import { journalState } from '../providers/index.js';
+import {
+	PROVIDER_RECORD,
+	packageProvider,
+	providerRecord,
+	teardownConstruct,
+} from '../providers/package.js';
+import { CHOICE_RECORD } from '../providers/retire.js';
 import {
 	AWS_RESOURCE_TYPES,
 	type AwsDestroyInput,
@@ -165,6 +176,23 @@ export class SecretsStoreCannotDelete extends GkmError {
 				'delete them where they are kept. Nothing was deleted.',
 		);
 		this.name = 'SecretsStoreCannotDelete';
+	}
+}
+
+/** A resource a package's provider made, and no credential to delete it with. */
+export class ComposeDestroyNeedsProviderCredentials extends GkmError {
+	constructor(
+		readonly stage: string,
+		readonly id: string,
+		readonly provider: string,
+		readonly supply: string,
+	) {
+		super(
+			`'${stage}' has '${id}', made by ${provider}, to delete, and no ` +
+				`credential was found to delete it with${supply ? `: supply ${supply}` : ''}, ` +
+				'and run it again. Nothing was deleted.',
+		);
+		this.name = 'ComposeDestroyNeedsProviderCredentials';
 	}
 }
 
@@ -426,10 +454,82 @@ async function plan(
 		});
 	}
 
+	// ── What packages' providers made ───────────────────────────────────────
+	const made = records.flatMap((record) => {
+		const data = providerRecord(record);
+		return data ? [data] : [];
+	});
+	for (const data of made) {
+		// Loaded, and signed in to, before anything is deleted: a package that is
+		// not installed stops the destroy here rather than half way.
+		const defined = await loadProvider(data.provider, workspace.root);
+		const provider = packageProvider(defined, data.provider);
+		const given = deps.credentials?.clouds ?? {};
+		const credential =
+			given[data.provider] ??
+			(defined.cloud ? given[defined.cloud.name] : undefined) ??
+			(await provider.credentials({
+				stage,
+				env,
+				...(options.profile ? { profile: options.profile } : {}),
+				...(deps.home ? { home: deps.home } : {}),
+			}));
+		if (credential === undefined) {
+			throw new ComposeDestroyNeedsProviderCredentials(
+				stage,
+				data.id,
+				data.provider,
+				provider.provisioning.describe,
+			);
+		}
+		const log = deps.log ?? ((line: string) => console.log(line));
+		steps.push({
+			label:
+				`${data.id} (${data.provider})` +
+				(defined.teardown ? '' : ' — its record: its provider deletes nothing'),
+			run: async () => {
+				const journal = await DeployJournal.open(state, stage, () =>
+					createComposeState(stage),
+				);
+				const store = await secretsStoreFor(workspace, stage, {
+					...(deps.home ? { home: deps.home } : {}),
+					...(options.profile ? { profile: options.profile } : {}),
+				});
+				await teardownConstruct(defined, data, {
+					stage,
+					workspace: { name: workspace.name, root: workspace.root },
+					credential: credential ?? undefined,
+					state: journalState(journal),
+					writeSecrets: async (values) => {
+						const stored = await store.read(stage);
+						if (!stored) return;
+						const custom = Object.fromEntries(
+							Object.entries(stored.custom ?? {}).filter(
+								([key]) => !Object.hasOwn(values, key),
+							),
+						);
+						await store.write(stage, { ...stored, custom });
+					},
+					log,
+				});
+			},
+		});
+	}
+	// Which provider a kind was on: nothing of its own to delete.
+	const choices = records.filter((r) => r.type === CHOICE_RECORD);
+	if (choices.length > 0) {
+		steps.push({
+			label: `which providers the stage's constructs chose`,
+			keys: choices.map((r) => r.key),
+		});
+	}
+
 	// ── What gkm cannot delete, and what names nothing ──────────────────────
 	const handled = new Set<string>([
 		...(AWS_RESOURCE_TYPES as readonly string[]),
 		'dns-record',
+		PROVIDER_RECORD,
+		CHOICE_RECORD,
 	]);
 	const values = records.filter((r) => VALUE_TYPES.has(r.type));
 	for (const record of records) {

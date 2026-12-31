@@ -39,6 +39,7 @@ import {
 	mapsKeyOf,
 	providedKeyFor,
 } from '@geekmidas/manifest';
+import { googleCloud } from '../../../clouds/builtins';
 import {
 	SERVER_IPV4_KEY,
 	SERVER_IPV6_KEY,
@@ -47,7 +48,7 @@ import { appHostOn } from '../../../compose/stack.js';
 import { GkmError } from '../../../errors';
 import { type MapsHolder, mapsHolders } from '../../../reconcile/mapsKeys.js';
 import { NoDomainForStage } from '../../../target/dokploy/domain.js';
-import { stageProvider } from '../../config.js';
+import { constructsOn } from '../../choice.js';
 import { deploysWithCompose } from '../../dns.js';
 import {
 	type EasApi,
@@ -452,8 +453,13 @@ async function signingCertificates(
 		eas && identity.projectId
 			? await eas.keystoreSha1s(identity.projectId, identity.package)
 			: [];
-	const mobile = stageProvider(ctx.workspace, 'mobile', ctx.stage);
-	const play = mobile.mode === 'provider' && mobile.name === 'google-play';
+	const play = constructsOn(
+		ctx.workspace,
+		ctx.manifest,
+		ctx.stage,
+		'mobile',
+		'google-play',
+	).some(({ id }) => id === app);
 	if (configured.length === 0 && (play || fromEas.length === 0)) {
 		throw new MapsAndroidKeyUnsigned(maps, app, ctx.stage, play);
 	}
@@ -1014,7 +1020,7 @@ export function createGoogleMapsProvider(
 
 	return {
 		kind: 'maps',
-		cloud: 'google',
+		cloud: googleCloud,
 		name: 'google',
 		check: checkGoogleMapsConfig,
 		provisioning: GOOGLE_MAPS_PROVISIONING,

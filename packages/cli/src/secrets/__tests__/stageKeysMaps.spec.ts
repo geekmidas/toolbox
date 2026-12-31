@@ -48,7 +48,7 @@ describe('the Maps keys a stage must be given', () => {
 	it('lists each caller’s own where the stage’s provider makes them', () => {
 		expect(
 			listed({
-				providers: { maps: { accounted: true, hint: 'gkm deploy makes it' } },
+				providers: { Maps: { accounted: true, hint: 'gkm deploy makes it' } },
 				supplied: { MAPS_BROWSER_KEY_WEB: 'AIza-web' },
 			}),
 		).toEqual([

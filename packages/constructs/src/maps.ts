@@ -45,10 +45,12 @@ import {
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import {
 	type Consumable,
+	markConstruct,
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
 import { MAPS_HOST, type MapsClient, mapsClient } from './maps/client';
+import type { MapsProvider, ProviderOption } from './provider';
 import { traceClient } from './tracing';
 
 export type { MapsApi } from '@geekmidas/manifest';
@@ -87,6 +89,12 @@ export interface MapsOptions<TApis extends MapsApi = MapsApi> {
 	 * methods a server process's client has.
 	 */
 	apis: readonly TApis[];
+	/**
+	 * What backs it on each stage: a provider, or a function of
+	 * `{ stage, env }` returning one. Defaults to the stage's
+	 * `deploy.maps.<stage>`, which this replaces. See {@link ProviderOption}.
+	 */
+	provider?: MapsProvider;
 }
 
 /** A `Maps` that names no API would be given keys that call nothing. */
@@ -119,8 +127,17 @@ export class Maps<
 	TApis extends MapsApi = MapsApi,
 > implements Consumable<TName, MapsClient<TApis>>
 {
+	static {
+		markConstruct(Maps.prototype);
+	}
+
 	// `Consumable` for the reason `ExternalApi` gives: a client generic in
 	// `TApis` cannot satisfy `Construct`'s conditional service type.
+	/** What backs it, as written: see {@link ProviderOption}. */
+	get provider(): ProviderOption | undefined {
+		return this.options.provider;
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, MapsClient<TApis>>;
 

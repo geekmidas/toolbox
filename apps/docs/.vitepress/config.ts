@@ -67,6 +67,10 @@ export default defineConfig({
           { text: 'Deploy with Docker Compose', link: '/guide/compose' },
           { text: 'Mobile apps on a deployed stage', link: '/guide/mobile' },
           { text: 'Providers', link: '/guide/providers' },
+          {
+            text: 'Custom Constructs and Providers',
+            link: '/guide/custom-constructs',
+          },
           { text: 'Running in Production', link: '/guide/production' },
           { text: 'Telemetry', link: '/guide/telemetry' },
           { text: 'Deploy State', link: '/guide/state' },

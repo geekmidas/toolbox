@@ -48,6 +48,7 @@ import {
 	type DeclarationKind,
 	dependentsOf,
 	externalApiUrl,
+	isCustomKind,
 	mobileOrigins,
 	providedKeyFor,
 	schemeBase,
@@ -782,9 +783,22 @@ const PROVISIONERS: Partial<Record<DeclarationKind, Provisioner>> = {
 	},
 };
 
+/**
+ * A package's construct: what its provider made, from the stage's secrets, by
+ * the keys it provides.
+ */
+const provided: Provisioner = async (declaration, context) => ({
+	provides: Object.fromEntries(
+		(declaration.provides ?? []).map((key) => [
+			key,
+			supplied(declaration.id, key, context),
+		]),
+	),
+});
+
 /** The provisioner for a kind, or nothing where this target has none yet. */
 export function provisionerFor(kind: DeclarationKind): Provisioner | undefined {
-	return PROVISIONERS[kind];
+	return PROVISIONERS[kind] ?? (isCustomKind(kind) ? provided : undefined);
 }
 
 /** Which kinds this target can provision today — the rest are §6b's remainder. */

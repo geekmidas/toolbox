@@ -43,7 +43,7 @@ import {
 	serviceKey,
 	WILDCARD_SUBDOMAIN,
 } from '@geekmidas/manifest';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { environmentValues } from './environment';
 
 /** Thrown at construction for an alias or redirect that cannot be a host label. */
@@ -309,6 +309,10 @@ export class StaticSite<
 	TVariant extends SiteDeclaration['variant'] = 'static',
 > implements Declarable<TName>, Construct<TName, string>
 {
+	static {
+		markConstruct(StaticSite.prototype);
+	}
+
 	readonly id: TName;
 	readonly keys: { url: string };
 
