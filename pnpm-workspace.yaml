@@ -32,8 +32,8 @@ overrides:
   "glob@10": "10.5.0"
   "http-cache-semantics@4": "4.3.0"
   "metro>image-size": "2.0.3"
-  "js-yaml@3": "3.15.2"
-  "js-yaml@4": "4.3.2"
+  "js-yaml@3": "3.15.3"
+  "js-yaml@4": "4.3.3"
   "lodash@4": "4.18.1"
   "minimatch@3": "3.1.4"
   "minimatch@9": "9.0.7"
@@ -52,9 +52,9 @@ overrides:
   "undici@6": "6.29.1"
   "undici@8": "8.14.1"
   "vitepress>vite": "6.4.6"
-  "ws@6": "6.2.7"
-  "ws@7": "7.5.14"
-  "ws@8": "8.23.0"
+  "ws@6": "6.2.9"
+  "ws@7": "7.5.16"
+  "ws@8": "8.23.4"
 
 # Metro 0.83 still calls image-size as a default export and accepts paths.
 # Adapt those calls to the patched image-size 2 API.
