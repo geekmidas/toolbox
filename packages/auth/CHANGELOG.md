@@ -1,5 +1,15 @@
 # @geekmidas/auth
 
+## 10.0.0-alpha.226
+
+### Patch Changes
+
+- [#693](https://github.com/geekmidas/toolbox/pull/693) [`0f88de1`](https://github.com/geekmidas/toolbox/commit/0f88de16833c2dca5887b2224e0e33a3c4b9c17f) Thanks [@geekmidas](https://github.com/geekmidas)! - Raise `hono` to 4.13.28 and `ws` to 8.23.4, past published advisories against
+  the versions before them. The peer ranges start there too, so
+  `gkm upgrade --all` moves a project's own copies.
+- Updated dependencies []:
+  - @geekmidas/cache@10.0.0-alpha.226
+
 ## 10.0.0-alpha.225
 
 ### Patch Changes

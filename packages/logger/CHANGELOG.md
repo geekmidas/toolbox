@@ -1,5 +1,7 @@
 # @geekmidas/logger
 
+## 10.0.0-alpha.226
+
 ## 10.0.0-alpha.225
 
 ## 10.0.0-alpha.224

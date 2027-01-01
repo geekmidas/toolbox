@@ -1,5 +1,40 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.226
+
+### Minor Changes
+
+- [#693](https://github.com/geekmidas/toolbox/pull/693) [`0f88de1`](https://github.com/geekmidas/toolbox/commit/0f88de16833c2dca5887b2224e0e33a3c4b9c17f) Thanks [@geekmidas](https://github.com/geekmidas)! - Require MSW 3, and keep feature tests off the real network
+  - **`@geekmidas/constructs/testing` needs `msw@^3.0.9`.** MSW 2 is no longer
+    supported. `gkm init` gives new projects MSW 3.
+  - **A `featureTest` request nothing answers now fails.** It fails with
+    `UnhandledTestRequest`, which names the method and URL. Before, it reached
+    the real network. Services on this machine are still let through, now by any
+    of its addresses, so requests to a test bucket at the LAN address are too.
+
+  In your own tests, rename MSW's `onUnhandledRequest` to `onUnhandledFrame`:
+  MSW 3 ignores the old name without an error, so a server listening with
+  `onUnhandledRequest: 'error'` lets unmocked requests through.
+
+### Patch Changes
+
+- [#693](https://github.com/geekmidas/toolbox/pull/693) [`0f88de1`](https://github.com/geekmidas/toolbox/commit/0f88de16833c2dca5887b2224e0e33a3c4b9c17f) Thanks [@geekmidas](https://github.com/geekmidas)! - Raise `hono` to 4.13.28 and `ws` to 8.23.4, past published advisories against
+  the versions before them. The peer ranges start there too, so
+  `gkm upgrade --all` moves a project's own copies.
+- Updated dependencies [[`0f88de1`](https://github.com/geekmidas/toolbox/commit/0f88de16833c2dca5887b2224e0e33a3c4b9c17f), [`0f88de1`](https://github.com/geekmidas/toolbox/commit/0f88de16833c2dca5887b2224e0e33a3c4b9c17f)]:
+  - @geekmidas/constructs@10.0.0-alpha.226
+  - @geekmidas/telescope@10.0.0-alpha.226
+  - @geekmidas/cache@10.0.0-alpha.226
+  - @geekmidas/db@10.0.0-alpha.226
+  - @geekmidas/edge@10.0.0-alpha.226
+  - @geekmidas/envkit@10.0.0-alpha.226
+  - @geekmidas/errors@10.0.0-alpha.226
+  - @geekmidas/logger@10.0.0-alpha.226
+  - @geekmidas/manifest@10.0.0-alpha.226
+  - @geekmidas/schema@10.0.0-alpha.226
+  - @geekmidas/services@10.0.0-alpha.226
+  - @geekmidas/storage@10.0.0-alpha.226
+
 ## 10.0.0-alpha.225
 
 ### Minor Changes
