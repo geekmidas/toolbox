@@ -1,5 +1,25 @@
 # @geekmidas/cloud
 
+## 10.0.0-alpha.227
+
+### Minor Changes
+
+- [#689](https://github.com/geekmidas/toolbox/pull/689) [`8a76e7d`](https://github.com/geekmidas/toolbox/commit/8a76e7dfce1bf397550f0d036d36d8ab472998c2) Thanks [@geekmidas](https://github.com/geekmidas)! - :sparkles: Custom constructs and providers from a package.
+  - ✨ `defineConstruct` adds a kind of construct (`@acme/newsletter`). `defineProvider` and `defineCloud`, from `@geekmidas/cli/extend`, add what creates it and how gkm signs in. `gkm login --provider <cloud>` works for a package's cloud.
+  - A construct chooses its own provider with `provider`: a value, or a function of `{ stage, env }`. Two constructs of one kind can be on different providers on the same stage.
+  - `deploy()` takes `providers`, which win over the constructs' own, and clouds' credentials by name.
+  - `isConstruct` is the one check for a construct, by a registered symbol and its shape. A construct written by hand needs `markConstruct`; without it, discovery fails with `ConstructIncomplete`.
+  - `deploy.<kind>.<stage>` is deprecated. It is the default for a construct that names no provider.
+
+### Patch Changes
+
+- Updated dependencies [[`8a76e7d`](https://github.com/geekmidas/toolbox/commit/8a76e7dfce1bf397550f0d036d36d8ab472998c2)]:
+  - @geekmidas/envkit@10.0.0-alpha.227
+  - @geekmidas/manifest@10.0.0-alpha.227
+  - @geekmidas/db@10.0.0-alpha.227
+  - @geekmidas/events@10.0.0-alpha.227
+  - @geekmidas/storage@10.0.0-alpha.227
+
 ## 10.0.0-alpha.226
 
 ### Patch Changes

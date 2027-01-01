@@ -1,5 +1,13 @@
 # @geekmidas/client
 
+## 10.0.0-alpha.227
+
+### Patch Changes
+
+- Updated dependencies [[`8a76e7d`](https://github.com/geekmidas/toolbox/commit/8a76e7dfce1bf397550f0d036d36d8ab472998c2)]:
+  - @geekmidas/constructs@10.0.0-alpha.227
+  - @geekmidas/schema@10.0.0-alpha.227
+
 ## 10.0.0-alpha.226
 
 ### Patch Changes

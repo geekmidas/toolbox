@@ -1,5 +1,15 @@
 # @geekmidas/testkit
 
+## 10.0.0-alpha.227
+
+### Patch Changes
+
+- Updated dependencies [[`8a76e7d`](https://github.com/geekmidas/toolbox/commit/8a76e7dfce1bf397550f0d036d36d8ab472998c2)]:
+  - @geekmidas/envkit@10.0.0-alpha.227
+  - @geekmidas/emailkit@10.0.0-alpha.227
+  - @geekmidas/logger@10.0.0-alpha.227
+  - @geekmidas/services@10.0.0-alpha.227
+
 ## 10.0.0-alpha.226
 
 ### Patch Changes

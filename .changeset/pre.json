@@ -106,6 +106,7 @@
     "constructs-only-workspaces",
     "credential-test-fake",
     "credentials-schema-accessor",
+    "custom-constructs",
     "database-extensions",
     "database-hygiene",
     "db-connection-observability",
