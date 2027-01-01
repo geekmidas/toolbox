@@ -120,7 +120,7 @@ describe('deploy()', { timeout: 30_000 }, () => {
 		return { events, result: run.result };
 	};
 
-	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 	afterAll(() => server.close());
 
 	beforeEach(async () => {

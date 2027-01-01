@@ -52,7 +52,7 @@ const s3 = new S3Client({
 });
 
 const server = setupServer();
-beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'bypass' }));
 afterEach(() => {
 	server.resetHandlers();
 	vi.unstubAllEnvs();

@@ -56,16 +56,18 @@ export const testTransport: WebhookTransport = async (request) => {
 
 /**
  * The last handler of a feature test's network: a delivery that nothing
- * before it answered gets a network error. Any other request is left alone —
- * a local service is still let through, and anything else still reported as
- * unhandled.
+ * before it answered gets a network error. It matches nothing else, so any
+ * other request still counts as unhandled: a local service is let through, and
+ * the rest is refused.
  */
-export const unmatchedDelivery = http.all('*', () => {
-	const flight = inFlight.getStore();
-	if (!flight) return undefined;
-	flight.unmatched = true;
-	return Response.error();
-});
+export const unmatchedDelivery = http.all(
+	() => inFlight.getStore() !== undefined,
+	() => {
+		const flight = inFlight.getStore();
+		if (flight) flight.unmatched = true;
+		return Response.error();
+	},
+);
 
 /**
  * Put each construct's delivery on MSW and its schedule on `now`, until the

@@ -15,7 +15,7 @@ import {
  */
 
 const network = setupServer();
-beforeAll(() => network.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => network.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
 	network.resetHandlers();
 	network.events.removeAllListeners();

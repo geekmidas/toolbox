@@ -74,7 +74,7 @@ const clientWith = (env: Record<string, string>) =>
 
 beforeAll(() => {
 	registerStorageDriver(s3Driver);
-	server.listen({ onUnhandledRequest: 'error' });
+	server.listen({ onUnhandledFrame: 'error' });
 });
 afterEach(() => {
 	invalidations.length = 0;

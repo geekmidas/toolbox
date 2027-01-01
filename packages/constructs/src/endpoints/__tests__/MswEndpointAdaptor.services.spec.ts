@@ -61,7 +61,7 @@ const { handlers, registerContext } = createMswHandlers(
 );
 const server = setupServer(...handlers);
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'bypass' }));
 afterAll(() => server.close());
 
 const call = (path: string, contextId: string, method = 'GET') =>

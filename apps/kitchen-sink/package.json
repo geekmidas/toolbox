@@ -47,7 +47,7 @@
 		"@react-email/components": "~1.0.12",
 		"@react-email/render": "~2.0.6",
 		"better-auth": "~1.7.29",
-		"hono": "~4.13.23",
+		"hono": "~4.13.28",
 		"ioredis": "~6.0.0",
 		"kysely": "~0.29.6",
 		"pg": "~8.23.0",
@@ -68,7 +68,7 @@
 		"@types/node": "~26.6.11",
 		"@types/pg": "~8.23.1",
 		"@types/react": "~19.3.0",
-		"msw": "~2.15.0",
+		"msw": "~3.0.13",
 		"sst": "~4.17.1",
 		"tsx": "~4.23.15"
 	}

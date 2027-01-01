@@ -341,9 +341,9 @@
 		"dependencies": "~4.10.1"
 	},
 	"hono": {
-		"dependencies": "~4.13.23",
-		"devDependencies": "~4.13.23",
-		"peerDependencies": ">=4.13.23"
+		"dependencies": "~4.13.28",
+		"devDependencies": "~4.13.28",
+		"peerDependencies": ">=4.13.28"
 	},
 	"ioredis": {
 		"dependencies": "~6.0.0",
@@ -390,8 +390,8 @@
 		"devDependencies": "~1.1.0"
 	},
 	"msw": {
-		"devDependencies": "~2.15.0",
-		"peerDependencies": "^2.15.0 || ^3.0.9"
+		"devDependencies": "~3.0.13",
+		"peerDependencies": "^3.0.9"
 	},
 	"nanoid": {
 		"dependencies": "~6.0.1"
@@ -496,9 +496,9 @@
 		"devDependencies": "^3.5.42"
 	},
 	"ws": {
-		"dependencies": "~8.23.0",
-		"devDependencies": "~8.23.0",
-		"peerDependencies": ">=8.23.0"
+		"dependencies": "~8.23.4",
+		"devDependencies": "~8.23.4",
+		"peerDependencies": ">=8.23.4"
 	},
 	"yaml": {
 		"dependencies": "~2.9.1"
