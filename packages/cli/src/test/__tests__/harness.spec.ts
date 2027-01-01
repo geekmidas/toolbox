@@ -1,4 +1,5 @@
 import {
+	cp,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -132,6 +133,8 @@ describe('writeTestHarness', () => {
 				'clients',
 				'index.ts',
 				'manifest.json',
+				'modules.d.ts',
+				'modules.js',
 			]);
 		}
 		expect(await read(apps[1]!, 'index.ts')).toBe(
@@ -214,7 +217,7 @@ describe('writeTestHarness', () => {
 
 		expect(harness).toContain('signInWithMagicLink } from');
 		expect(harness).toContain(
-			'return signInWithMagicLink(this, this.auth, email);',
+			'return signInWithMagicLink(this, this.auth, person);',
 		);
 	});
 
@@ -223,7 +226,7 @@ describe('writeTestHarness', () => {
 		// from the kit in node_modules is left to Node, which knows none of them.
 		await write();
 
-		const harness = await read(apps[0]!, 'index.ts');
+		const harness = await read(apps[0]!, 'modules.js');
 		const manifest = JSON.parse(
 			await read(apps[0]!, 'manifest.json'),
 		) as TestManifest;
@@ -336,5 +339,84 @@ describe('writeTestHarness', () => {
 		expect(await readdir(join(apps[0]!, '.gkm', 'test', 'clients'))).toEqual([
 			'api.ts',
 		]);
+	});
+
+	describe('for a project that declares a site', () => {
+		// A copy, because the root gets a harness of its own.
+		const withSites = async (siteApps: Record<string, string> = {}) => {
+			await cp(fixture, root, { recursive: true });
+			return writeTestHarness({
+				root,
+				targets: [root, ...apps],
+				patterns: [
+					'./constructs/**/*.ts',
+					'./endpoints/**/*.ts',
+					'./sites/**/*.ts',
+				],
+				stage: 'test',
+				env,
+				cacheBackend: 'db',
+				eventsBackend: 'pgboss',
+				sites: join(root, 'test', 'sites'),
+				siteApps,
+			});
+		};
+
+		it('hands a journey each one, with its sign-in steps where it has some', async () => {
+			await withSites();
+
+			const harness = await read(root, 'index.ts');
+			expect(harness).toMatch(
+				/import \{ web as __WebSite \} from '\.\.\/\.\.\/test\/sites\/web\.js';/,
+			);
+			expect(harness).toContain(
+				'sites: { statusPage: { id: "StatusPage" }, web: { id: "Web", definition: __WebSite } }',
+			);
+			expect(harness).toContain(
+				'SiteContext<{ statusPage: TestSite; web: SiteOf<typeof __WebSite> }>',
+			);
+		});
+
+		it('leaves them out of a backend’s own, which opens no page', async () => {
+			await withSites({ [apps[1]!]: 'Web' });
+
+			expect(await read(apps[0]!, 'index.ts')).not.toContain('__WebSite');
+			expect(await read(apps[1]!, 'index.ts')).toContain('__WebSite');
+		});
+
+		it('draws the screens of a React site, inside its own providers', async () => {
+			// What tells a React site from another is React, installed in it.
+			await mkdir(join(apps[1]!, 'node_modules', 'react'), {
+				recursive: true,
+			});
+			await writeFile(
+				join(apps[1]!, 'node_modules', 'react', 'package.json'),
+				JSON.stringify({ name: 'react', main: 'index.js' }),
+			);
+			await writeFile(
+				join(apps[1]!, 'node_modules', 'react', 'index.js'),
+				'',
+			);
+
+			await withSites({ [apps[1]!]: 'Web' });
+
+			expect(await read(apps[1]!, 'index.ts')).toContain(
+				"(await import('@geekmidas/testkit/render')).renderer(__WebSite.providers)",
+			);
+			expect(await read(root, 'index.ts')).not.toContain('testkit/render');
+		});
+
+		it('writes #test/e2e at the root alone, where e2e/ is', async () => {
+			await withSites({ [apps[1]!]: 'Web' });
+
+			const e2e = await read(root, 'e2e.ts');
+			expect(e2e).toContain("import { test as base } from '@playwright/test';");
+			expect(e2e).toContain('"WEB_URL"');
+			for (const app of apps) {
+				expect(await readdir(join(app, '.gkm', 'test'))).not.toContain(
+					'e2e.ts',
+				);
+			}
+		});
 	});
 });

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ "$1" == gkm ]]; then
+# Binaries the project installed, rather than scripts it wrote.
+if [[ "$1" == gkm || "$1" == playwright ]]; then
   case "$GKM_PACKAGE_MANAGER" in
     pnpm) exec pnpm exec "$@" ;;
     npm) exec npx --no-install "$@" ;;

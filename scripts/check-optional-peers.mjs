@@ -159,6 +159,9 @@ export const ALLOWED = {
 		'./logger': ['vitest'],
 		'./os': ['vitest'],
 		'./better-auth': ['better-auth'],
+		// React screens drawn by a test: Testing Library's own `render` and
+		// `user-event`, which its result is made of.
+		'./render': ['@testing-library/react', '@testing-library/user-event'],
 		// Test databases: Postgres through Kysely or Objection, and the
 		// transaction each test runs in.
 		'./kysely': ['kysely', 'pg'],

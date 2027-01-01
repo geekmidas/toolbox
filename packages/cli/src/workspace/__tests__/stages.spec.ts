@@ -3,6 +3,8 @@ import { normalizeWorkspace } from '../index';
 import {
 	assertDeployedStage,
 	deployedProblems,
+	RUN_STAGE_ENV,
+	runStage,
 	stageProblems,
 	validateStages,
 } from '../stages';
@@ -41,6 +43,12 @@ describe('stageProblems', () => {
 		]);
 		expect(stageProblems({ local: 'dev', deployed: ['test'] })).toEqual([
 			'stage "test" is reserved for gkm test',
+		]);
+	});
+
+	it('reserves e2e for gkm test --e2e, which drops its databases', () => {
+		expect(stageProblems({ local: 'dev', deployed: ['e2e'] })).toEqual([
+			'stage "e2e" is reserved for gkm test --e2e',
 		]);
 	});
 
@@ -133,5 +141,17 @@ describe('stage errors', () => {
 		expect(() =>
 			assertDeployedStage({ local: 'dev', deployed: ['prod'] }, 'qa'),
 		).toThrow(UndeclaredStage);
+	});
+});
+
+describe('runStage', () => {
+	it('is the local stage, or e2e under gkm test --e2e', () => {
+		expect(runStage('dev', {})).toBe('dev');
+		expect(runStage('dev', { [RUN_STAGE_ENV]: 'e2e' })).toBe('e2e');
+	});
+
+	it('takes no other stage from the environment', () => {
+		// Read by commands that drop, migrate and seed what they find there.
+		expect(runStage('dev', { [RUN_STAGE_ENV]: 'prod' })).toBe('dev');
 	});
 });
