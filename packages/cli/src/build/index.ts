@@ -1245,7 +1245,7 @@ async function buildProcessors(input: {
  * construct, at the stage's sample rate — every trace locally, and on a build
  * for no stage. Off for a stage that sends no telemetry.
  */
-function clientTelemetry(options: {
+export function clientTelemetry(options: {
 	manifest: ConstructManifest;
 	surfaceId: string;
 	telemetry?: Readonly<Record<string, StageTelemetryConfig>>;

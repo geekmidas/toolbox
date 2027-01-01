@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { TestStage } from '@geekmidas/constructs';
+import { clientTelemetry } from '../build/index.js';
 import { loadWorkspaceConfig } from '../config';
 import {
 	createCredentialsPreload,
@@ -10,6 +11,7 @@ import {
 } from '../credentials';
 import { sniffAppEnvironment } from '../deploy/sniffer';
 import { GkmError } from '../errors';
+import { generateOpenApi } from '../openapi';
 import { stageProviders } from '../providers/resolution.js';
 import { pgClient } from '../reconcile/clients.js';
 import { primaryPortKey } from '../reconcile/containers';
@@ -19,6 +21,7 @@ import { readLocalCredentials } from '../reconcile/localCredentials.js';
 import { postgresDatabaseNames } from '../reconcile/provision.js';
 import { backendsOf, constructGlobs } from '../reconcile/workspace.js';
 import type { NormalizedWorkspace } from '../workspace/index.js';
+import { appKey } from '../workspace/derive.js';
 import { TEST_STAGE } from '../workspace/stages';
 import { writeStageTypes } from '../workspace/stageTypes';
 import {
@@ -392,6 +395,22 @@ export async function writeProjectHarness(
 			workspace.test.factories ?? DEFAULT_FACTORIES_DIR,
 		),
 		sites: join(workspace.root, DEFAULT_SITES_DIR),
+		// As the build writes them, telemetry and servers included.
+		writeSiteClient: async (surfaceId, endpoints, manifest) => {
+			const serving = workspace.apps[appKey(surfaceId)];
+			await generateOpenApi(endpoints, {
+				...(serving?.openapi === undefined ? {} : { openapi: serving.openapi }),
+				root: workspace.root,
+				silent: true,
+				...(workspace.domains ? { domains: workspace.domains } : {}),
+				...clientTelemetry({
+					manifest,
+					surfaceId,
+					telemetry: workspace.deploy?.telemetry,
+					localStage: workspace.stages.local,
+				}),
+			});
+		},
 		siteApps: Object.fromEntries(sites.map(({ id, dir }) => [dir, id])),
 	});
 }

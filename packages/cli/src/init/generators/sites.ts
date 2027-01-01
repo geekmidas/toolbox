@@ -1,5 +1,6 @@
 import type { GeneratedFile, TemplateOptions } from '../templates/index.js';
 import { authComponentFiles, type SiteApp } from './site-auth.js';
+import { siteTestFiles } from './site-tests.js';
 import { uiFiles } from './ui.js';
 import { nextSiteFiles } from './web.js';
 import { tanstackSiteFiles } from './web-tanstack.js';
@@ -38,6 +39,7 @@ export function generateSiteFiles(options: TemplateOptions): GeneratedFile[] {
 		...authComponentFiles(options),
 		...files(options, WEB_SITE),
 		...files(options, ADMIN_SITE),
+		...siteTestFiles(options, [WEB_SITE, ADMIN_SITE]),
 	];
 }
 

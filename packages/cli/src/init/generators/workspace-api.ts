@@ -108,6 +108,7 @@ export function can(...required: Permission[]) {
 			path: 'src/users/members.ts',
 			content: `import type { Database } from '${constructs('database')}';
 import { type Permission, SYSTEM_ROLES } from '${models}/access';
+import { ConflictError } from '@geekmidas/errors';
 import type { Kysely } from 'kysely';
 
 /** Who signed in, as the auth server's session says. */
@@ -142,15 +143,7 @@ export async function memberFor(db: Kysely<Database>, user: SignedIn) {
       .where('authUserId', 'is', null)
       .returningAll()
       .executeTakeFirst()) ??
-    (await db
-      .insertInto('users')
-      .values({ authUserId: user.id, email: user.email, name: user.name })
-      // Two first requests at once: the second finds the first's row.
-      .onConflict((oc) =>
-        oc.column('authUserId').doUpdateSet({ email: user.email }),
-      )
-      .returningAll()
-      .executeTakeFirstOrThrow());
+    (await join(db, user));
 
   const memberRole = await db
     .selectFrom('roles')
@@ -167,6 +160,32 @@ export async function memberFor(db: Kysely<Database>, user: SignedIn) {
   }
 
   return member;
+}
+
+/** A new row, for somebody nothing here knew. */
+async function join(db: Kysely<Database>, user: SignedIn) {
+  const claimed = await db
+    .selectFrom('users')
+    .select('id')
+    .where('email', '=', user.email)
+    .where('authUserId', '!=', user.id)
+    .executeTakeFirst();
+  if (claimed) {
+    throw new ConflictError(
+      'The users row with this email already belongs to another sign-in, so this one cannot claim it',
+      { code: 'email_claimed' },
+    );
+  }
+
+  return db
+    .insertInto('users')
+    .values({ authUserId: user.id, email: user.email, name: user.name })
+    // Two first requests at once: the second finds the first's row.
+    .onConflict((oc) =>
+      oc.column('authUserId').doUpdateSet({ email: user.email }),
+    )
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 /** Every permission \`userId\`'s roles grant, each once. */
@@ -341,6 +360,20 @@ describe('signing in', () => {
     });
   });
 
+  it('does not hand over a row somebody else signed in with', async ({
+    browser,
+    factories,
+  }) => {
+    const factory = await factories.get('database');
+    const taken = await factory.insert('users', { authUserId: 'someone-else' });
+
+    await browser.signIn(taken);
+
+    await expect(browser.api.get('/profiles/me')).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
   it('refuses the profile to a browser that has not signed in', async ({
     browser,
   }) => {
@@ -364,14 +397,10 @@ describe('the admin panel', () => {
     });
   });
 
-  it('lets a Super admin in', async ({ browser, factories, faker }) => {
-    const { user } = await browser.signIn(faker.internet.email());
+  it('lets a Super admin in', async ({ browser, factories }) => {
     const factory = await factories.get('database');
-    const admin = await factory.seed('superAdmin', {
-      authUserId: user.id,
-      email: user.email,
-      name: user.name,
-    });
+    const admin = await factory.seed('superAdmin');
+    await browser.signIn(admin);
 
     const { users } = await browser.api.get('/admin/users');
     expect(users).toContainEqual(expect.objectContaining({ id: admin.id }));

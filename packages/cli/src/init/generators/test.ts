@@ -108,7 +108,7 @@ import { SYSTEM_ROLES } from '@${options.name}/models/access';`
 const usersBuilder = KyselyFactory.createBuilder<Database, 'users'>(
   'users',
   ({ faker }) => ({
-    id: faker.string.uuid(),${fullstack ? '\n    authUserId: faker.string.uuid(),' : ''}
+    id: faker.string.uuid(),${fullstack ? '\n    // Nobody has signed in as them yet; their first sign-in claims the row.\n    authUserId: null,' : ''}
     name: faker.person.fullName(),
     email: faker.internet.email(),
     createdAt: new Date(),
@@ -119,15 +119,13 @@ const builders = { users: usersBuilder };
 const seeds = {${
 				fullstack
 					? `
-  superAdmin: KyselyFactory.createSeed(async ({ db, attrs }: {
+  // A Super admin who hasn't signed in yet. Their first sign-in claims the row.
+  superAdmin: KyselyFactory.createSeed(async ({ db, factory, attrs }: {
     db: Kysely<Database>;
-    attrs: { email: string; name: string; authUserId?: string };
+    factory: KyselyFactory<Database, typeof builders, Record<never, never>>;
+    attrs: { email?: string; name?: string; authUserId?: string };
   }) => {
-    const user = await db
-      .insertInto('users')
-      .values({ ...attrs, authUserId: attrs.authUserId ?? null })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    const user = await factory.insert('users', attrs);
     const role = await db
       .selectFrom('roles')
       .select('id')

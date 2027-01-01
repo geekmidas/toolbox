@@ -29,6 +29,7 @@ import type { Endpoint } from '@geekmidas/constructs/endpoints';
 import type { TestManifest } from '@geekmidas/constructs/testing';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
+	type ConstructManifest,
 	canonicalId,
 	isCustomKind,
 	kebabCase,
@@ -139,6 +140,15 @@ export interface WriteTestHarnessOptions {
 	factories?: string;
 	/** The folder of each site's sign-in steps, absolute: `test/sites`. */
 	sites?: string;
+	/**
+	 * Write the client a site's own code imports for one surface. A screen is
+	 * drawn from that code, and a fresh clone has built nothing yet.
+	 */
+	writeSiteClient?: (
+		surface: string,
+		endpoints: readonly Endpoint<any, any, any, any, any>[],
+		manifest: ConstructManifest,
+	) => Promise<void>;
 	/** Which site each site's app is, by the target it is written into. */
 	siteApps?: Readonly<Record<string, string>>;
 }
@@ -305,6 +315,18 @@ export async function writeTestHarness(
 		})),
 	);
 
+	if (options.writeSiteClient && declaresSite(declared)) {
+		for (const surface of surfaces) {
+			await options.writeSiteClient(
+				surface,
+				endpoints
+					.filter((endpoint) => endpoint.surface === surface)
+					.map(({ construct }) => construct as Endpoint<any, any, any, any>),
+				declared,
+			);
+		}
+	}
+
 	const auths = await authClients(declared, sources, options.env);
 	// The drivers the server entry registers — which cache and storage clients
 	// exist is the entry's decision, and the harness stands where the entry does.
@@ -426,6 +448,9 @@ export async function writeTestHarness(
 
 	return written[0]!;
 }
+
+const declaresSite = (manifest: ConstructManifest) =>
+	Object.values(manifest).some(({ kind }) => kind === 'site');
 
 interface AuthClient {
 	id: string;

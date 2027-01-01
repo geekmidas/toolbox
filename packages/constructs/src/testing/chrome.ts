@@ -18,6 +18,7 @@ import type {
 	BrowserContext,
 	Browser as Chrome,
 	Route,
+	WebSocketRoute,
 } from '@playwright/test';
 import { openSite, type SiteSource, type TestSites } from './sites';
 
@@ -189,6 +190,40 @@ class Tab {
 		await Promise.all(this.answering);
 	}
 
+	/**
+	 * A page's socket. A Vite dev server's only says that a file changed, which
+	 * would reload the page under the test, so nothing answers it. Next.js sends
+	 * part of the page itself down its own, and never hydrates without it.
+	 */
+	private async attend(socket: WebSocketRoute): Promise<void> {
+		const url = new URL(socket.url().replace(/^ws/, 'http'));
+		if (!url.pathname.startsWith('/_next/')) return;
+		// Until the server's is open, what the page says waits for it.
+		const said: (string | Buffer)[] = [];
+		let server: WebSocket | undefined;
+		const send = (message: string | Buffer) =>
+			server?.readyState === Socket.OPEN
+				? server.send(message as string)
+				: said.push(message);
+		socket.onMessage(send);
+		socket.onClose(() => server?.close());
+
+		const address = await this.run.serving(url);
+		if (!address) return;
+		server = new Socket(
+			`${address.replace(/^http/, 'ws')}${url.pathname}${url.search}`,
+		);
+		server.binaryType = 'arraybuffer';
+		server.addEventListener('open', () => {
+			for (const message of said.splice(0)) send(message);
+		});
+		server.addEventListener('message', ({ data }) =>
+			socket.send(typeof data === 'string' ? data : Buffer.from(data)),
+		);
+		// The page is closing, or the run is: neither is the test's failure.
+		server.addEventListener('error', () => {});
+	}
+
 	private async open(baseURL: string): Promise<BrowserContext> {
 		const chrome = await this.run.connect(this.site);
 		const context = await chrome.newContext({
@@ -197,8 +232,7 @@ class Tab {
 			serviceWorkers: 'block',
 		});
 		context.setDefaultTimeout(ACTION_TIMEOUT);
-		// A dev server's own socket reloads the page when a file changes.
-		await context.routeWebSocket('**/*', () => {});
+		await context.routeWebSocket('**/*', (socket) => this.attend(socket));
 		await context.route('**/*', (route) => {
 			const answered = this.inThisTest(() => this.answer(route)).finally(() =>
 				this.answering.delete(answered),
@@ -308,6 +342,7 @@ class Tab {
 
 /** The network itself, kept before a test puts its own `fetch` in its place. */
 const network = globalThis.fetch;
+const Socket = globalThis.WebSocket;
 
 /** The headers Chrome sent, without those that are about its own connection. */
 async function sent(route: Route): Promise<Record<string, string>> {

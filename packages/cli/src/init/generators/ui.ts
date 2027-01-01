@@ -52,7 +52,9 @@ export function uiFiles(options: TemplateOptions): GeneratedFile[] {
 			tailwindcss: versions.tailwindcss,
 		},
 		devDependencies: {
+			'@geekmidas/testkit': GEEKMIDAS_VERSIONS['@geekmidas/testkit'],
 			'@storybook/react-vite': storybook,
+			vitest: tools.vitest,
 			'@tailwindcss/vite': versions['@tailwindcss/vite'],
 			'@types/node': versions['@types/node'],
 			'@types/react': workspaceReactTypes(options),
@@ -276,6 +278,9 @@ export const siteConfig = defineConfig({
   resolve: { tsconfigPaths: true },
   server: {
     port: Number(Credentials.PORT ?? 3001),
+    // The local edge is a container: on Linux it cannot reach a server that
+    // listens on localhost alone, and the site answers 502.
+    host: true,
   },
   // VITE_* vars are inlined automatically; no manual loadEnv needed.
   envPrefix: 'VITE_',

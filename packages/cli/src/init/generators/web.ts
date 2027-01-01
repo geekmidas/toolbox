@@ -8,6 +8,7 @@ import {
 	workspaceReactTypes,
 } from './react.js';
 import type { SiteApp } from './site-auth.js';
+import { siteTestDependencies } from './site-tests.js';
 
 /**
  * One of the fullstack template's sites — the web site or the admin panel —
@@ -52,7 +53,10 @@ export function nextSiteFiles(
 			tailwindcss: DEPENDENCY_VERSIONS['tailwindcss'],
 			tsx: TOOLCHAIN_VERSIONS['tsx'],
 			typescript: TOOLCHAIN_VERSIONS['typescript'],
+			...siteTestDependencies(),
 		},
+		// The harness `gkm test` generates for this site.
+		imports: { '#test': './.gkm/test/index.ts' },
 	};
 
 	// next.config.ts
@@ -61,6 +65,9 @@ export function nextSiteFiles(
 const nextConfig: NextConfig = {
   output: 'standalone',
   reactStrictMode: true,
+  // The app without its tests: they import \`#test\`, which \`gkm test\`
+  // generates and a build has not.
+  typescript: { tsconfigPath: 'tsconfig.build.json' },
   // Workspace packages ship TypeScript, not a build.
   transpilePackages: ['${modelsPackage}', '@${options.name}/auth', '${ui}'],
 };
@@ -103,6 +110,9 @@ export default nextConfig;
 				'~/*': ['./src/*'],
 				// Every API's client, generated at the workspace root.
 				[`@${options.name}/client/*`]: ['../../.gkm/client/*'],
+				// The harness types itself by the constructs, which import each
+				// other this way.
+				[`@${options.name}/constructs/*`]: ['../../constructs/*'],
 				[`${modelsPackage}`]: ['../../packages/models/src'],
 				[`${modelsPackage}/*`]: ['../../packages/models/src/*'],
 			},
@@ -112,6 +122,12 @@ export default nextConfig;
 		// No project `references`: the `paths` above already point at the
 		// sources, and a reference to a project that is not `composite` makes
 		// `tsc --noEmit` — the app's `typecheck` — an error.
+	};
+
+	// What `next build` typechecks. `exclude` replaces the one it extends.
+	const tsConfigBuild = {
+		extends: './tsconfig.json',
+		exclude: ['node_modules', '**/__tests__/**', 'vitest.config.ts'],
 	};
 
 	// App layout
@@ -144,6 +160,10 @@ node_modules/
 		{
 			path: `${app.dir}/tsconfig.json`,
 			content: `${JSON.stringify(tsConfig, null, 2)}\n`,
+		},
+		{
+			path: `${app.dir}/tsconfig.build.json`,
+			content: `${JSON.stringify(tsConfigBuild, null, 2)}\n`,
 		},
 		{ path: `${app.dir}/src/app/layout.tsx`, content: layoutTsx },
 		...[...pages, ...signInPages(ui)].map(({ path, content }) => ({

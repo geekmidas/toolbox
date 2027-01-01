@@ -107,8 +107,10 @@ export function e2eTest<
 		E2eContext<TestSites, TFactories>,
 		E2eWorker
 	>({
+		// biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures it needs from this pattern
 		faker: async ({}, use) => use(faker),
 
+		// biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures it needs from this pattern
 		mailbox: async ({}, use) => {
 			const opened = new Map<string, Mailbox>();
 			await use((address) => {
@@ -157,6 +159,7 @@ export function e2eTest<
 		// One connection per worker: a test's rows are committed, so there is no
 		// transaction to keep them apart by.
 		savedFactories: [
+			// biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures it needs from this pattern
 			async ({}, use) => {
 				const connections: Promise<Kysely<any>>[] = [];
 				const built = new Map<string, Promise<unknown>>();
