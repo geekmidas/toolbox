@@ -107,6 +107,31 @@ describe('Browser', () => {
 		expect(last().cookie).toBeUndefined();
 	});
 
+	it('keeps them apart when one is the global `fetch`', async () => {
+		const ada = new Browser();
+		const restore = ada.install();
+		try {
+			const bob = new Browser();
+			await ada.fetch(`${base}/sign-in`);
+
+			// Bob came after, and has signed in to nothing.
+			await bob.fetch(`${base}/profile`);
+			expect(last().cookie).toBeUndefined();
+			expect(last().forwardedFor).toBe(bob.address);
+
+			// Nor does what Bob signs in to reach Ada.
+			const carol = new Browser();
+			await bob.fetch(`${base}/sign-in`);
+			await carol.fetch(`${base}/profile`);
+			expect(last().cookie).toBeUndefined();
+
+			await ada.fetch(`${base}/profile`);
+			expect(last().cookie).toBe('session=ada');
+		} finally {
+			restore();
+		}
+	});
+
 	it('connects from an address of its own, on every request', async () => {
 		const ada = new Browser();
 		const bob = new Browser();

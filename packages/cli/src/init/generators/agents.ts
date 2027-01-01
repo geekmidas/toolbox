@@ -609,9 +609,29 @@ ${
 		? `
 Import \`it\` from \`#test\`. Get the database factory with
 \`await factories.get('database')\` and use the context's \`faker\` for
-example data. Sign in through \`browser.signIn\` and pass the session's
-user ID to the seed. See the Super admin example beside the admin users
-route and its seed in \`test/factories/database.ts\`.
+example data. Make the person first, then sign them in:
+\`await browser.signIn(await factory.seed('superAdmin'))\`. See the Super
+admin example beside the admin users route and its seed in
+\`test/factories/database.ts\`.
+
+Every kind of test reaches the real endpoints; never write an MSW handler
+that answers for our own API. Use the first of these that can show it:
+
+- **Endpoint** — \`#test\`, \`browser.api\`. Rules, permissions, errors.
+- **Screen** — \`#test\`'s \`render\`, in a site's \`.spec.tsx\`. Every
+  state of one screen. \`render\` draws inside the app's providers.
+- **Journey** — \`#test\`'s \`sites\`, in a \`.spec.ts\` that starts with
+  \`// @vitest-environment node\`. Paths across screens and sites, in Chrome,
+  with the data rolled back: \`sites.admin.signIn(admin)\`, then
+  \`sites.admin.open('/')\`.
+- **e2e** — \`e2e/*.e2e.ts\` at the root, with \`test\` from
+  \`#test/e2e\`, run by \`gkm test --e2e\`. Every app running and the data
+  saved, so they are slow: only the critical paths, those without which people
+  can't get in, can't pay, or can't do the one thing the product is for.
+
+How people sign in on a site, and the providers its screens need, are in
+\`test/sites/<site>.ts\`. Chrome is downloaded once with
+\`pnpm exec playwright install chromium\`.
 `
 		: `
 Import the transaction-wrapped \`it\` from \`test/config.ts\`. See

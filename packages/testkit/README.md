@@ -826,9 +826,10 @@ Each of these entries imports an optional peer when it loads, so using it means 
 | `@geekmidas/testkit/objection` | `pg` |
 | `@geekmidas/testkit/os` | `vitest` |
 | `@geekmidas/testkit/postgres` | `pg` |
+| `@geekmidas/testkit/render` | `@testing-library/react`, `@testing-library/user-event` |
 | `@geekmidas/testkit/transactions` | `kysely`, `pg` |
 
-No other entry imports an optional peer when it loads. `@geekmidas/emailkit`, `@types/aws-lambda`, `db-errors`, `knex`, `objection` are loaded only when a feature that uses one runs (an `import()` inside a `try`, whose error names the package to install), or named only in types.
+No other entry imports an optional peer when it loads. `@geekmidas/emailkit`, `@tanstack/react-query`, `@testing-library/jest-dom`, `@types/aws-lambda`, `db-errors`, `happy-dom`, `knex`, `objection`, `react` are loaded only when a feature that uses one runs (an `import()` inside a `try`, whose error names the package to install), or named only in types.
 
 <!-- optional-peers:end -->
 

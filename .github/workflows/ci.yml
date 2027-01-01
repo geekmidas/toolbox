@@ -194,6 +194,11 @@ jobs:
       - name: Typecheck
         run: pnpm run ts:check
 
+      # Kitchen-sink's two sites are opened by its journeys and its e2e test.
+      - name: Install Chrome
+        working-directory: apps/kitchen-sink
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
       # An application, driven the way one is: `gkm test` reconciles its test
       # stage (its own containers, on ports it allocates), writes the test
       # manifest and the harness generated from it, and runs its suite through
@@ -230,6 +235,28 @@ jobs:
           pnpm exec gkm secrets:set MAPS_API_KEY kitchen-sink-smoke-test --stage development
           pnpm migrate
           GKM_FAKE=1 pnpm --dir ../.. run check:dev
+
+      # The same apps, on a stage and databases of their own, with Chrome
+      # asking them over the network. After Dev, which stored the secrets they
+      # start with; a run refuses to begin while a dev server has their ports.
+      - name: E2E (kitchen-sink, through gkm test --e2e)
+        timeout-minutes: 10
+        working-directory: apps/kitchen-sink
+        env:
+          CI: true
+        run: pnpm test:e2e
+
+      - name: Keep what a failed e2e run left
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitchen-sink-e2e
+          path: |
+            apps/kitchen-sink/.gkm/e2e/apps.log
+            apps/kitchen-sink/.gkm/e2e/results
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Test nightly image issue reporting
         if: github.event_name == 'pull_request'

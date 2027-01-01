@@ -478,6 +478,9 @@ gkm test users.spec.ts
 
 # Self-provision the stage when none exists (CI)
 gkm test --run --auto-setup
+
+# The .e2e.ts files, in Chrome, with every app running
+gkm test --e2e
 ```
 
 **Options:**
@@ -488,7 +491,8 @@ gkm test --run --auto-setup
 | `--run` | Run tests once without watch mode |
 | `--watch` | Enable watch mode |
 | `--coverage` | Generate coverage report |
-| `--ui` | Open Vitest UI |
+| `--ui` | Open the runner's UI |
+| `--e2e` | Run the `.e2e.ts` files against every app, on the `e2e` stage. See [Testing a site](/guide/testing#testing-a-site) |
 | `--auto-setup` | Generate a fresh stage (secrets + key) from `gkm.config.ts` when none exists (also via `GKM_AUTO_SETUP`) |
 | `[pattern]` | Pattern to filter tests |
 

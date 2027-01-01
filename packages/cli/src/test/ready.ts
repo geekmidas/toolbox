@@ -13,11 +13,19 @@ export const TEST_READY_ENV = 'GKM_TEST_READY';
 /** Where `gkm test` records what it prepared, from where it ran. */
 export const TEST_READY_FILE = '.gkm/test-ready.json';
 
+/** Where the run of `stage` — `test`, or `e2e` — records the same. */
+export const readyFile = (stage: string) => `.gkm/${stage}-ready.json`;
+
 export interface TestReady {
 	/** The resolved environment, as a JSON object of strings. */
 	env: string;
 	/** The test manifest the `#test` harness reads. */
 	manifest?: string;
+	/**
+	 * The project's sites and what each one's dev server is started with, as a
+	 * JSON array: what is served to the tests that open one.
+	 */
+	sites?: string;
 	/**
 	 * The test stage's databases this run created, and the port of the
 	 * Postgres that holds them: what `gkm test --teardown` drops when the

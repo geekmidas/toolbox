@@ -434,6 +434,7 @@ ${apps}
 				'run',
 				'dev',
 				'--filter=web',
+				'--env-mode=loose',
 			]);
 			expect(turbo!.options.cwd).toBe(dir);
 			expect(turbo!.options.env?.GKM_CONFIG_PATH).toBe(
@@ -455,9 +456,9 @@ ${apps}
 
 		// A Yarn or npm workspace need not have pnpm installed at all.
 		it.each([
-			['yarn.lock', 'yarn', ['turbo', 'run', 'dev', '--filter=web']],
-			['package-lock.json', 'npx', ['turbo', 'run', 'dev', '--filter=web']],
-		])('runs turbo through the package manager its %s names', async (lockfile, command, args) => {
+			['yarn.lock', 'yarn'],
+			['package-lock.json', 'npx'],
+		])('runs turbo through the package manager its %s names', async (lockfile, command) => {
 			workspace([api, web].join('\n'));
 			nextApp();
 			writeFileSync(join(dir, lockfile), '');
@@ -467,7 +468,13 @@ ${apps}
 
 			const [turbo] = fakes.spawned;
 			expect(turbo!.command).toBe(command);
-			expect(turbo!.args).toEqual(args);
+			expect(turbo!.args).toEqual([
+				'turbo',
+				'run',
+				'dev',
+				'--filter=web',
+				'--env-mode=loose',
+			]);
 
 			turbo!.emit('exit', 0);
 			await expect(running).resolves.toBeUndefined();
@@ -530,6 +537,7 @@ ${apps}
 				'run',
 				'dev',
 				'--filter=api',
+				'--env-mode=loose',
 			]);
 
 			fakes.spawned[0]!.emit('exit', 1);
@@ -541,7 +549,7 @@ ${apps}
 
 			const running = devCommand({ filter: './apps/*' });
 			await until(() => fakes.spawned.length === 1);
-			expect(fakes.spawned[0]!.args.at(-1)).toBe('--filter=./apps/*');
+			expect(fakes.spawned[0]!.args).toContain('--filter=./apps/*');
 
 			fakes.spawned[0]!.emit('error', new Error('pnpm: not found'));
 			await expect(running).rejects.toThrow('pnpm: not found');

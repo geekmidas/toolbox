@@ -6,9 +6,11 @@
  * HTTP API, so a magic link is signed in with by opening the email that was
  * actually sent rather than a token pulled from somewhere else.
  *
- * Mailpit has one inbox for everything, and transactions do not reach it, so a
- * test keeps to its own mail by address: a unique recipient per test, read by
- * `to:`, and cleared afterwards.
+ * Mailpit has one inbox for everything, and transactions do not reach it. What
+ * sent an email knows its `Message-ID`, so a test that can see its own sends
+ * reads exactly those ({@link MailboxScope}) — another test using the same
+ * address at the same time is never mixed in. One that cannot, because the app
+ * is another process, keeps to its own mail by a unique recipient.
  */
 
 import type { ReceivedAttachment } from '@geekmidas/emailkit/inbound';
@@ -16,6 +18,8 @@ import type { ReceivedAttachment } from '@geekmidas/emailkit/inbound';
 /** How long `last()` waits for mail that is still on its way. */
 const DEFAULT_TIMEOUT = 5_000;
 const POLL_INTERVAL = 50;
+/** How many emails to one address a search returns. */
+const SEARCH_LIMIT = 200;
 
 export interface MailboxOptions {
 	/** Mailpit's HTTP address — what `gkm test` injects as `<ID>_INBOX_URL`. */
@@ -24,6 +28,16 @@ export interface MailboxOptions {
 	fetch?: typeof fetch;
 	/** How long `last()` waits for mail to arrive. */
 	timeout?: number;
+}
+
+/** Which of the emails to an address are this reader's. */
+export interface MailboxScope {
+	/**
+	 * The `Message-ID` of every email that is, as sending each returned it —
+	 * asked again on every read, since mail is sent while `last()` waits.
+	 * Without it, every email to the address is.
+	 */
+	sent?: () => readonly string[];
 }
 
 /** One email, as it arrived. */
@@ -52,29 +66,39 @@ export interface Mailbox {
 	last(): Promise<Email>;
 	/** Every email to this address, newest first. */
 	all(): Promise<Email[]>;
-	/** Delete every email to this address. */
+	/** Delete every email this mailbox reads. */
 	clear(): Promise<void>;
 }
 
 /** A way to read the mail sent to one address. */
 export function createMailbox(
 	options: MailboxOptions,
-): (address: string) => Mailbox {
+): (address: string, scope?: MailboxScope) => Mailbox {
 	const inbox = options.inbox.replace(/\/$/, '');
 	const timeout = options.timeout ?? DEFAULT_TIMEOUT;
 	const get = (path: string, init?: RequestInit) =>
 		(options.fetch ?? globalThis.fetch)(`${inbox}${path}`, init);
 
-	return (address) => {
-		const query = `?query=${encodeURIComponent(`to:"${address}"`)}`;
+	return (address, { sent } = {}) => {
+		const query = `?limit=${SEARCH_LIMIT}&query=${encodeURIComponent(`to:"${address}"`)}`;
 
-		const all = async (): Promise<Email[]> => {
-			const found = await json<SearchResult>(
+		/** What is here now, newest first. */
+		const found = async (): Promise<SearchResult['messages']> => {
+			// Nothing sent is nothing to ask for.
+			const ids = sent && new Set(sent().map(bareId));
+			if (ids?.size === 0) return [];
+			const { messages } = await json<SearchResult>(
 				await get(`/api/v1/search${query}`),
 				inbox,
 			);
-			return Promise.all(
-				found.messages.map(async ({ ID }) => {
+			return ids
+				? messages.filter(({ MessageID }) => ids.has(bareId(MessageID)))
+				: messages;
+		};
+
+		const all = async (): Promise<Email[]> =>
+			Promise.all(
+				(await found()).map(async ({ ID }) => {
 					const response = await get(`/api/v1/message/${ID}/raw`);
 					if (!response.ok) {
 						throw new InboxUnreachable(inbox, response.status);
@@ -82,7 +106,6 @@ export function createMailbox(
 					return email(ID, new Uint8Array(await response.arrayBuffer()));
 				}),
 			);
-		};
 
 		return {
 			all,
@@ -96,8 +119,13 @@ export function createMailbox(
 				}
 			},
 			async clear() {
-				const response = await get(`/api/v1/search${query}`, {
+				const IDs = (await found()).map(({ ID }) => ID);
+				// An empty list is Mailpit's way of saying everything.
+				if (IDs.length === 0) return;
+				const response = await get('/api/v1/messages', {
 					method: 'DELETE',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ IDs }),
 				});
 				if (!response.ok) {
 					throw new InboxUnreachable(inbox, response.status);
@@ -108,7 +136,12 @@ export function createMailbox(
 }
 
 interface SearchResult {
-	messages: { ID: string }[];
+	messages: { ID: string; MessageID: string }[];
+}
+
+/** A `Message-ID` without its angle brackets, which Mailpit drops. */
+function bareId(id: string): string {
+	return id.replace(/^<|>$/g, '');
 }
 
 async function json<T>(response: Response, inbox: string): Promise<T> {

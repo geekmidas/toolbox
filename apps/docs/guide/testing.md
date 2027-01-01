@@ -102,6 +102,8 @@ it('updates my profile', async ({ browser, faker }) => {
   a person does: the email really sent to Mailpit, the link really followed.
   With no address it signs in as somebody new, unique to the test, and
   `user.email` says who. Pass an address when the test needs a particular one.
+- **`mailbox(address)`** reads what this test itself sent, by the id of each
+  message, so tests running at once can use the same address.
 - **`faker`** is testkit's faker, the same one factories are given, seeded
   from the test's name: a failing test fails again with the same data.
 - **An `ExternalApi`'s fake** — `test/fakes/<id>.ts` — answers at the URL the
@@ -120,6 +122,191 @@ it('updates my profile', async ({ browser, faker }) => {
     expect(await browser.on('globex').api.get('/orders')).toEqual([]);
   });
   ```
+
+## Testing a site
+
+A declared `StaticSite` is all it takes: there is no setting to turn on. Three
+kinds of test use it, and all three get their people from the same factories.
+
+| | What runs | File | Use it for |
+|---|---|---|---|
+| **Screen test** | One screen, drawn in Vitest, answered by the real API | `*.spec.tsx` in the site's app | What a screen shows and sends |
+| **Journey** | The whole site in Chrome, answered by the real API in the test's transaction | `*.spec.ts` in the site's app | A feature across pages |
+| **E2E test** | Every app as its own process, in Chrome, rows saved | `e2e/*.e2e.ts` at the root | The few paths the product can't lose |
+
+The first two are part of `gkm test`, and what they write is rolled back. The
+third runs only with `gkm test --e2e`.
+
+### What to install
+
+`gkm init` sets all of this up. In an existing project `gkm test` names what is
+missing, with the command that installs it: `@playwright/test` and `happy-dom`
+for any site, and Testing Library (`react`, `user-event`, `jest-dom`) for a
+React one. Chrome itself is downloaded once per machine:
+
+```bash
+pnpm exec playwright install chromium
+```
+
+Give the site's app the page its screens are drawn on, and map `#test` in its
+`package.json` as an API's app does:
+
+```typescript
+// apps/web/vitest.config.ts
+import { screens } from '@geekmidas/testkit/screen';
+import viteReact from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  plugins: [viteReact()],
+  test: { ...screens() },
+});
+```
+
+### What a site needs, said once
+
+`test/sites/<site>.ts` says how somebody signs in on the site, and what its
+screens are drawn inside. Every test uses it:
+
+```typescript
+// test/sites/web.ts
+import { defineSite } from '@geekmidas/constructs/testing';
+import { web as site } from '../../constructs/site.ts';
+
+export const web = defineSite(site, {
+  providers: async () => (await import('@shop/ui/providers')).Providers,
+
+  async signIn({ page, mailbox }, { email }: { email: string }) {
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Email me a link' }).click();
+    await page.getByText('Check your email').waitFor();
+    await page.goto((await mailbox(email).last()).link!);
+  },
+});
+```
+
+`signIn` goes through the site's own sign-in page, so changing that page
+changes one file. What its second parameter takes is what
+`sites.web.signIn(…)` takes, so a site with passwords asks for one. When only
+an address is needed, a string will do. A site nobody signs in on needs no
+file.
+
+### Screen tests
+
+```tsx
+import { expect } from 'vitest';
+import { it } from '#test';
+import { Suggestions } from '../suggestions';
+
+it('adds a suggestion to the list', async ({ browser, factories, render }) => {
+  const factory = await factories.get('database');
+  const member = await factory.insert('users');
+  await browser.signIn(member);
+
+  const { screen, user } = render(<Suggestions />);
+  await user.type(screen.getByLabelText('Title'), 'Middlemarch');
+  await user.click(screen.getByRole('button', { name: 'Suggest' }));
+
+  expect(await screen.findByText('Middlemarch')).toBeVisible();
+  const { suggestions } = await browser.api.get('/suggestions');
+  expect(suggestions).toMatchObject([{ title: 'Middlemarch' }]);
+});
+```
+
+`render` draws inside the site's providers, as whoever `browser` is signed in
+as, and returns Testing Library's `screen` and a `user` to type and click with.
+Nothing stands in for the API: the screen's requests reach the real endpoints.
+MSW carries them there, so never write a handler that answers for your own API.
+
+### Journeys
+
+```typescript
+import { expect } from '@playwright/test';
+import { it } from '#test';
+
+it('lists the members', async ({ factories, sites }) => {
+  const factory = await factories.get('database');
+  const member = await factory.insert('users');
+  const admin = await factory.seed('superAdmin');
+
+  await sites.admin.signIn(admin);
+  const page = await sites.admin.open('/members');
+
+  await expect(page.getByText(member.email)).toBeVisible();
+});
+```
+
+`open` returns Playwright's own `page`. Each of `sites` is a person of its own,
+signed out to begin with, so `sites.web` and `sites.admin` can be two people in
+one test. A site on every subdomain is opened at one tenant's with
+`sites.web.on('acme')`.
+
+The site's dev server is started by the first test that opens it and serves the
+whole run. Chrome never reaches the network: what a page asks the API, the auth
+server or a third party is answered inside the test, on its transaction.
+
+Three things a journey does not show, and an e2e test does:
+
+- whether the API's CORS lets the site read an answer;
+- what a site's own server loads from the API, since that server is another
+  process and is not part of the test's transaction;
+- an app's WebSocket: no socket a page opens to the API is answered.
+
+What a handler keeps outside the database transaction, such as a cache, is not
+rolled back either, as in every feature test.
+
+### E2E tests
+
+```typescript
+// e2e/suggest-a-book.e2e.ts
+import { expect, test } from '#test/e2e';
+
+test('a member suggests a book', async ({ faker, sites }) => {
+  await sites.web.signIn(faker.internet.email());
+  const page = await sites.web.open('/suggestions');
+
+  await page.getByLabel('Title').fill('Middlemarch');
+  await page.getByRole('button', { name: 'Suggest' }).click();
+
+  await expect(page.getByText('Middlemarch')).toBeVisible();
+});
+```
+
+```bash
+gkm test --e2e                       # every e2e file
+gkm test --e2e e2e/suggest-a-book    # one of them
+gkm test --e2e --ui                  # in Playwright's UI
+```
+
+This starts every app with `gkm dev` on a stage of its own, named `e2e`, with
+its own databases, migrated and seeded. It runs the files with Playwright,
+then stops the apps and drops the databases, also when a test fails. Your
+development data is not touched.
+
+- **They live in `e2e/` at the root**, because one crosses several apps, and end
+  in `.e2e.ts`, so `gkm test` never picks them up. The root's `package.json`
+  maps them: `"imports": { "#test/e2e": "./.gkm/test/e2e.ts" }`.
+- **Nothing is rolled back.** Tests share the database, so give each its own
+  people (`faker` is unseeded here) and look for its own rows.
+- **Stop `gkm dev` first.** Both need the same ports, and the run refuses to
+  start beside it.
+- **Keep them few.** They are the slowest tests and the hardest to debug. Write
+  one for what would stop people using the product: getting in, paying, the one
+  thing it is for. Everything else is a journey or a screen test.
+- After a failure, what the apps printed is in `.gkm/e2e/apps.log` and
+  Playwright's results are in `.gkm/e2e/results`. A `playwright.config.ts` at the
+  root is merged in, for traces or a second browser.
+
+::: tip Vite on Linux
+The local edge runs in a container, and on Linux it can't reach a server that
+listens on localhost alone. Set `server: { host: true }` in the site's
+`vite.config.ts`.
+:::
+
+In CI, the workflow `gkm init` writes installs Chrome and runs the e2e tests
+after the suite. Elsewhere, run `playwright install --with-deps chromium` first.
 
 ## Fakes
 
@@ -829,6 +1016,11 @@ pnpm test:once --coverage
 ### Test File Organization
 
 ```
+e2e/
+└── sign-in.e2e.ts                # Every app running: gkm test --e2e
+test/
+├── factories/database.ts         # People and rows, for every kind of test
+└── sites/web.ts                  # How to sign in on a site, and its providers
 src/
 ├── users/
 │   ├── user-service.ts

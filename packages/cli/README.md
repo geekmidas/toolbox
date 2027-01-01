@@ -602,7 +602,8 @@ gkm test [options]
 - `--run`: Run tests once without watch mode
 - `--watch`: Enable watch mode
 - `--coverage`: Generate coverage report
-- `--ui`: Open Vitest UI
+- `--ui`: Open the runner's UI
+- `--e2e`: Run the `.e2e.ts` files in Chrome against every app, on a stage and databases of their own
 - `--auto-setup`: Generate a fresh stage (secrets + key) from `gkm.config.ts` when none exists — for CI (also via `GKM_AUTO_SETUP`)
 - `--pattern <pattern>`: Pattern to filter tests
 

@@ -97,6 +97,11 @@ const OPTIONAL = new Set([
 	// Test-only. `@geekmidas/testkit` is imported by test files, which run under
 	// a runner the consumer already has.
 	'vitest',
+	// `@geekmidas/testkit/render` is Testing Library's `render`, inside a site's
+	// providers. Only a React site's tests load it, and `gkm test` names both
+	// when they are missing.
+	'@testing-library/react',
+	'@testing-library/user-event',
 	// `@geekmidas/constructs/testing` is the feature-test harness, built on
 	// testkit (see ALLOWED in check-optional-peers.mjs). It used to fail on
 	// emailkit or audit first, which the harness no longer loads up front, so

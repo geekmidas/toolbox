@@ -10,7 +10,7 @@ import {
 	NotInAnApp,
 	type WorkspaceAppInfo,
 } from '../config';
-import type { ReconcileResult } from '../reconcile/index.js';
+import type { WorkspaceReconciled } from '../reconcile/workspace.js';
 import { toEmbeddableSecrets } from '../secrets/storage.js';
 import {
 	FileSecretsStore,
@@ -18,6 +18,7 @@ import {
 	secretsStoreFor,
 } from '../secrets/store.js';
 import type { NormalizedWorkspace } from '../workspace/index.js';
+import { runStage } from '../workspace/stages';
 
 const logger = console;
 
@@ -294,7 +295,7 @@ export interface EntryCredentialsResult {
 	 */
 	declaredKeys: string[];
 	/** The reconcile just run, in a workspace: its plan and its ports. */
-	reconciled?: ReconcileResult;
+	reconciled?: WorkspaceReconciled;
 }
 
 /**
@@ -421,7 +422,7 @@ export async function prepareEntryCredentials(options: {
 	Object.assign(credentials, portEnvironment);
 
 	const declaredKeys: string[] = [];
-	let reconciled: ReconcileResult | undefined;
+	let reconciled: WorkspaceReconciled | undefined;
 
 	// Every address — containers, the edge, each app — comes from what the
 	// workspace declares. Outside a workspace (a non-gkm app using `gkm exec`)
@@ -429,7 +430,7 @@ export async function prepareEntryCredentials(options: {
 	if (workspace) {
 		const { reconcileWorkspace } = await import('../reconcile/workspace.js');
 		const result = await reconcileWorkspace(workspace, {
-			stage: options.reconcileStage ?? workspace.stages.local,
+			stage: options.reconcileStage ?? runStage(workspace.stages.local),
 			start: options.startDocker ?? false,
 		});
 		reconciled = result;

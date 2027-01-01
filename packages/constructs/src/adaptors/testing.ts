@@ -10,10 +10,29 @@ export { TestFunctionAdaptor } from '../functions/TestFunctionAdaptor';
 export { TestQueueAdaptor } from '../queue/TestQueueAdaptor';
 export { TestSubscriberAdaptor } from '../subscribers/TestSubscriberAdaptor';
 export {
+	type ChromeAnswer,
+	ChromeDidNotStart,
+	ChromeNotInstalled,
+	NoSiteServer,
+	SITE_SERVER_ENV,
+	type SiteAnswer,
+	SiteDidNotStart,
+} from '../testing/chrome';
+export {
 	InvalidClockDuration,
 	InvalidClockTime,
 	type TestClock,
 } from '../testing/clock';
+export {
+	E2E_RUN_ENV,
+	type E2eContext,
+	type E2eFactory,
+	type E2eTestOptions,
+	e2eTest,
+	NoE2eInbox,
+	NotAnE2eRun,
+	UnknownE2eFactory,
+} from '../testing/e2e';
 export {
 	type ClientOf,
 	type DatabaseOf,
@@ -29,8 +48,10 @@ export {
 	type MagicLinkAuthClient,
 	MessageRejected,
 	NoInbox,
+	NoPageToDrawOn,
 	type ServiceClients,
 	SignInFailed,
+	type SiteContext,
 	signInWithMagicLink,
 	type TestCron,
 	type TestDatabases,
@@ -63,6 +84,21 @@ export {
 	ReceiveFieldsOrRaw,
 	ReceiveNeedsRecipient,
 } from '../testing/receive';
+export {
+	defineSite,
+	NobodySignedIn,
+	NotAWildcardSite,
+	type Person,
+	type SignInSite,
+	type SignInTools,
+	type SiteDefinition,
+	type SiteOf,
+	type SiteProviders,
+	type SiteSource,
+	type SiteSteps,
+	type TestSite,
+	type TestSites,
+} from '../testing/sites';
 export { WebhookReceiverNotFaked } from '../testing/webhooks';
 export {
 	type CreateMswWebSocketHandlersOptions,

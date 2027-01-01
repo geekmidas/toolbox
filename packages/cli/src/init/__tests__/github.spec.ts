@@ -132,6 +132,20 @@ describe('Toolbox reusable workflows', () => {
 		}
 	});
 
+	it('opens a project that has Playwright in Chrome, and runs its e2e tests once', () => {
+		const steps: { name?: string; if?: string; run?: string }[] =
+			workflow('project-ci').jobs.test.steps;
+		const at = (name: string) => steps.findIndex((step) => step.name === name);
+
+		expect(at('Install Chrome')).toBeGreaterThan(-1);
+		expect(at('Install Chrome')).toBeLessThan(at('Run tests'));
+		expect(at('Run tests')).toBeLessThan(at('Run e2e tests'));
+		expect(steps[at('Run e2e tests')]).toMatchObject({
+			if: expect.stringContaining('matrix.shard == 1'),
+			run: 'project-run gkm test --e2e',
+		});
+	});
+
 	it('builds and deploys the commit that supplied its stage plan', () => {
 		const { jobs } = workflow('project-deploy');
 		expect(jobs.stages.steps[0].with.ref).toBe(

@@ -19,7 +19,14 @@
 
 import { randomInt } from 'node:crypto';
 import { CookieJar } from 'tough-cookie';
-import { currentTestContext } from './context';
+import { asLeaving, currentTestContext } from './context';
+
+/**
+ * What each browser's `fetch` sends through. A browser installed as the global
+ * `fetch` is somebody's: another made meanwhile sends through what is beneath
+ * it, or its requests would pick up the first one's cookies.
+ */
+const beneath = new WeakMap<typeof fetch, typeof fetch>();
 
 /** How many redirects `fetch` follows before giving up, as browsers do. */
 const MAX_REDIRECTS = 20;
@@ -28,8 +35,8 @@ export interface BrowserOptions {
 	/**
 	 * The `fetch` requests go out on. Defaults to the global one at the time
 	 * the browser is created — so a browser made inside a test goes through
-	 * whatever the test installed (MSW, the context stamp) and never through
-	 * itself once installed.
+	 * whatever the test installed (MSW, the context stamp), and never through
+	 * itself or another browser that is installed.
 	 */
 	fetch?: typeof fetch;
 	/**
@@ -94,17 +101,19 @@ export class Browser {
 	private readonly site?: string;
 
 	constructor(options: BrowserOptions = {}) {
-		this.send = options.fetch ?? globalThis.fetch;
+		this.send =
+			options.fetch ?? beneath.get(globalThis.fetch) ?? globalThis.fetch;
 		this.address = options.address ?? privateAddress();
 		this.jar = options.jar ?? new CookieJar();
 		if (options.site) this.site = options.site;
 		if (options.origin) this.origin = options.origin;
 		this.fetch = (input, init) => {
 			if (currentTestContext()?.side === 'server') {
-				return this.send(input, init);
+				return asLeaving(() => this.send(input, init));
 			}
 			return this.start(new Request(input, init), init?.redirect);
 		};
+		beneath.set(this.fetch, this.send);
 	}
 
 	/**
@@ -201,12 +210,14 @@ export class Browser {
 			headers.set('cookie', existing ? `${existing}; ${cookie}` : cookie);
 		}
 
-		const response = await this.send(request.url, {
-			method: request.method,
-			headers,
-			body: request.body,
-			redirect: 'manual',
-		});
+		const response = await asLeaving(() =>
+			this.send(request.url, {
+				method: request.method,
+				headers,
+				body: request.body,
+				redirect: 'manual',
+			}),
+		);
 
 		for (const set of response.headers.getSetCookie()) {
 			// A cookie a browser would refuse — the wrong domain, Secure over

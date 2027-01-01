@@ -8,6 +8,7 @@ import {
 	workspaceReactTypes,
 } from './react.js';
 import type { SiteApp } from './site-auth.js';
+import { siteTestDependencies } from './site-tests.js';
 
 /**
  * One of the fullstack template's sites — the web site or the admin panel —
@@ -56,7 +57,10 @@ export function tanstackSiteFiles(
 			tsx: TOOLCHAIN_VERSIONS['tsx'],
 			typescript: TOOLCHAIN_VERSIONS['typescript'],
 			vite: TOOLCHAIN_VERSIONS['vite'],
+			...siteTestDependencies(),
 		},
+		// The harness `gkm test` generates for this site.
+		imports: { '#test': './.gkm/test/index.ts' },
 	};
 
 	const viteConfig = `export { siteConfig as default } from '${ui}/lib/vite';
@@ -85,6 +89,9 @@ export function tanstackSiteFiles(
 				[`${modelsPackage}/*`]: ['../../packages/models/src/*'],
 				// Every API's client, generated at the workspace root.
 				[`@${options.name}/client/*`]: ['../../.gkm/client/*'],
+				// The harness types itself by the constructs, which import each
+				// other this way.
+				[`@${options.name}/constructs/*`]: ['../../constructs/*'],
 			},
 		},
 		include: ['**/*.ts', '**/*.tsx', 'src/routeTree.gen.ts'],

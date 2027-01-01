@@ -17,6 +17,7 @@
 		"apps/api/**/*",
 		"test/**/*",
 		"db/**/*",
+		"e2e/**/*",
 		"gkm.config.ts",
 		".gkm/stages.d.ts"
 	],

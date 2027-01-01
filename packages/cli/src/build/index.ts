@@ -1245,7 +1245,7 @@ async function buildProcessors(input: {
  * construct, at the stage's sample rate — every trace locally, and on a build
  * for no stage. Off for a stage that sends no telemetry.
  */
-function clientTelemetry(options: {
+export function clientTelemetry(options: {
 	manifest: ConstructManifest;
 	surfaceId: string;
 	telemetry?: Readonly<Record<string, StageTelemetryConfig>>;
@@ -1494,6 +1494,9 @@ export function getTurboArgs(
 		task,
 		...list.map((f) => `--filter=${f}`),
 		...(only ? ['--only'] : []),
+		// Strict, turbo keeps from each app what `gkm dev` tells it: the stage it
+		// runs as, that fakes are on, where the config is.
+		...(task === 'dev' ? ['--env-mode=loose'] : []),
 	];
 	switch (pm) {
 		case 'pnpm':

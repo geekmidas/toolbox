@@ -25,6 +25,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
+import type {
+	EmailClient,
+	SendResult,
+	TemplateRecord,
+} from '@geekmidas/emailkit';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
 	environmentOf,
@@ -87,6 +92,7 @@ import { Webhooks } from '../webhooks/Webhooks';
 import type { WebSocketMessages } from '../websocket/publisher';
 import type { TestWebSocketPublisher } from '../websocket/testing';
 import { WebSocketApi } from '../websocket-api';
+import { ChromeSites, SiteRun } from './chrome';
 import { type TestClock, testClock } from './clock';
 import { loadTestManifest, type TestManifest } from './manifest';
 import { inProcessBindings } from './peer';
@@ -96,6 +102,7 @@ import {
 	receiveInTest,
 	type TestInbox,
 } from './receive';
+import type { SiteSource } from './sites';
 import { onTestSeams, unmatchedDelivery } from './webhooks';
 
 /** How each database's test factory is built, keyed by its service name. */
@@ -137,6 +144,33 @@ export interface FeatureTestOptions<
 	 * replaces it.
 	 */
 	fakes?: Readonly<Record<string, Fake>>;
+	/**
+	 * Each declared site, by the name a test opens it as, with what
+	 * `test/sites/` says of it: what a test is handed as `sites`.
+	 */
+	sites?: Readonly<Record<string, SiteSource>>;
+	/** Each auth server's session address: who a site's steps signed in. */
+	sessions?: readonly string[];
+	/**
+	 * What draws one of this app's screens, loaded before the first test when
+	 * there is a page to draw on: what a test is handed as `render`.
+	 */
+	screen?: () => Promise<(ui: never) => unknown>;
+}
+
+/** What a test is handed in a project with sites, beside the rest. */
+export interface SiteContext<TSites, TRender = never> {
+	/**
+	 * The product's sites, each opened in Chrome by what a test does with it:
+	 * `await sites.admin.signIn(admin)`, `await sites.admin.open('/members')`.
+	 * Each is a person of its own, signed out to begin with.
+	 */
+	sites: TSites;
+	/**
+	 * Draw a screen of this site, inside its providers, as whoever `browser`
+	 * is signed in as: `const { screen, user } = render(<Suggestions />)`.
+	 */
+	render: TRender;
 }
 
 /** Each database's schema, keyed by its service name. */
@@ -389,31 +423,61 @@ type FeatureFn<
 	TDatabases extends DatabaseSchemas,
 	TFactories extends FactoryBuilders,
 	TServices extends ServiceClients,
+	TExtra,
 > = (
-	context: FeatureContext<TBrowser, TDatabases, TFactories, TServices>,
+	context: FeatureContext<TBrowser, TDatabases, TFactories, TServices> & TExtra,
 ) => unknown;
+
+/** Registers one test, as `it`, `it.only` and `it.skip` do. */
+type RegisterTest<TContext> = (
+	name: string,
+	fn: (context: TContext) => unknown,
+	timeout?: number,
+) => void;
 
 export interface FeatureIt<
 	TBrowser extends TestBrowser,
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
-> {
-	(
+	TExtra = {},
+	TContext = FeatureContext<TBrowser, TDatabases, TFactories, TServices> &
+		TExtra,
+> extends RegisterTest<TContext> {
+	only: RegisterTest<TContext>;
+	skip: RegisterTest<TContext>;
+	/**
+	 * A test per case, as Vitest's `it.each`: an array is spread over the
+	 * parameters, and the context is the last of them.
+	 *
+	 * ```ts
+	 * it.each([['', 422], ['a@b.test', 200]])('%s is %i', async (email, status, { browser }) => …)
+	 * ```
+	 */
+	each: {
+		<T extends unknown[] | [unknown]>(
+			cases: readonly T[],
+		): (
+			name: string,
+			fn: (...args: [...T, TContext]) => unknown,
+			timeout?: number,
+		) => void;
+		<T>(
+			cases: readonly T[],
+		): (
+			name: string,
+			fn: (value: T, context: TContext) => unknown,
+			timeout?: number,
+		) => void;
+	};
+	/** A test per case, as Vitest's `it.for`: the case, whole, then the context. */
+	for: <T>(
+		cases: readonly T[],
+	) => (
 		name: string,
-		fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
+		fn: (value: T, context: TContext) => unknown,
 		timeout?: number,
-	): void;
-	only(
-		name: string,
-		fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
-		timeout?: number,
-	): void;
-	skip(
-		name: string,
-		fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
-		timeout?: number,
-	): void;
+	) => void;
 }
 
 /** Everything one test owns, found again from its id. */
@@ -428,6 +492,8 @@ interface ContextState {
 	auth: Map<BetterAuth, Promise<Hono>>;
 	/** The addresses this test read mail for, cleared after it. */
 	addresses: Set<string>;
+	/** The `Message-ID` of each email this test's own code sent, in order. */
+	sent: string[];
 	/** This test's inbox, when the app sends mail — what `browser.signIn` reads. */
 	mailbox?: (address: string) => Mailbox;
 	/** What this test published, by topic or queue id. */
@@ -450,6 +516,9 @@ const contexts = new Map<string, ContextState>();
 
 /** Databases already resolving to test transactions — patched once each. */
 const bound = new WeakSet<KyselyDatabase>();
+
+/** Mailers already noting what each test sends — patched once each. */
+const recorded = new WeakSet<Email>();
 
 /** What the manifest points at, imported: the app's own instances. */
 interface LoadedApp {
@@ -477,7 +546,7 @@ interface LoadedApp {
 		name: string;
 		subscriber: Subscriber<any, any, any, any, any>;
 	}[];
-	readMail?: (address: string) => Mailbox;
+	readMail?: ReturnType<typeof createMailbox>;
 }
 
 export function featureTest<
@@ -485,15 +554,28 @@ export function featureTest<
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
+	TExtra = {},
 >(
 	options: FeatureTestOptions<TBrowser, TFactories> = {},
-): FeatureIt<TBrowser, TDatabases, TFactories, TServices> {
+): FeatureIt<TBrowser, TDatabases, TFactories, TServices, TExtra> {
 	const manifest = withMapsKeys(options.manifest ?? loadTestManifest());
 	const BrowserClass = (options.browser ?? TestBrowser) as new (
 		options?: BrowserOptions,
 	) => TBrowser;
 	const site = wildcardSiteUrl(manifest);
+	const siteSources = options.sites ?? {};
+	const siteRun = new SiteRun(
+		Object.fromEntries(
+			Object.values(siteSources).map(({ id }) => [
+				id,
+				manifest.env[providedKeyFor(id, 'site', 'url')]!,
+			]),
+		),
+	);
 
+	let render: (ui: never) => unknown = () => {
+		throw new NoPageToDrawOn();
+	};
 	let app: LoadedApp;
 	let factoryDatabases: [string, KyselyDatabase][] = [];
 	let owned: KyselyDatabase[] = [];
@@ -502,10 +584,14 @@ export function featureTest<
 	let restoreSeams: () => void = () => {};
 
 	beforeAll(async () => {
+		if (options.screen && 'document' in globalThis) {
+			render = await options.screen();
+		}
 		app = await load(manifest, options.modules ?? {});
 		owned = ownDatabases(app, manifest);
 		factoryDatabases = databasesFor(options.factories ?? {}, owned);
 		for (const database of app.databases) bindToTests(database);
+		for (const email of app.emails) recordSends(email);
 
 		network = setupServer(
 			...surfaceHandlers(app, manifest),
@@ -540,7 +626,8 @@ export function featureTest<
 			return state ? state.clock.now() : fallback();
 		});
 	});
-	afterAll(() => {
+	afterAll(async () => {
+		await siteRun.close();
 		restoreSeams();
 		restoreFetch();
 		network?.close();
@@ -549,7 +636,7 @@ export function featureTest<
 	const run =
 		(
 			name: string,
-			fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
+			fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices, TExtra>,
 		) =>
 		async (): Promise<void> => {
 			const id = randomUUID();
@@ -560,6 +647,7 @@ export function featureTest<
 				surfaces: new Map(),
 				auth: new Map(),
 				addresses: new Set(),
+				sent: [],
 				published: new Map(),
 				sockets: new Map(),
 				pending: [],
@@ -571,7 +659,7 @@ export function featureTest<
 			if (readMail) {
 				state.mailbox = (address) => {
 					state.addresses.add(address);
-					return readMail(address);
+					return readMail(address, { sent: () => state.sent });
 				};
 			}
 			contexts.set(id, state);
@@ -583,6 +671,14 @@ export function featureTest<
 				await runInTestContext(id, async () => {
 					const browser = new BrowserClass(site ? { site } : {});
 					const restore = browser.install();
+					const mailboxOf = (address: string) => {
+						if (!state.mailbox) throw new NoInbox();
+						return state.mailbox(address);
+					};
+					const opened = new ChromeSites(siteRun, siteSources, {
+						mailbox: mailboxOf,
+						sessions: options.sessions ?? [],
+					});
 					try {
 						// A database's transaction for this test, opened on first use —
 						// the registry hands everyone in the test the same one.
@@ -630,33 +726,29 @@ export function featureTest<
 						};
 						await fn({
 							browser,
+							...(options.sites && { sites: opened.sites }),
+							...(options.screen && { render }),
 							db: db as TestDatabases<TDatabases>,
 							factories: factories as TestFactories<TFactories>,
 							faker,
-							mailbox: Object.assign(
-								(address: string) => {
-									if (!state.mailbox) throw new NoInbox();
-									return state.mailbox(address);
+							mailbox: Object.assign(mailboxOf, {
+								receive: async (mail: MailToReceive) => {
+									await receiveInTest(
+										mail,
+										app.inboxes,
+										app.env,
+										async (inbox, notification) => {
+											state.pending.push({
+												channel: inbox.topic,
+												messages: [
+													{ type: INBOX_EVENT, payload: notification },
+												],
+											});
+										},
+									);
+									await deliver(app, state, id);
 								},
-								{
-									receive: async (mail: MailToReceive) => {
-										await receiveInTest(
-											mail,
-											app.inboxes,
-											app.env,
-											async (inbox, notification) => {
-												state.pending.push({
-													channel: inbox.topic,
-													messages: [
-														{ type: INBOX_EVENT, payload: notification },
-													],
-												});
-											},
-										);
-										await deliver(app, state, id);
-									},
-								},
-							),
+							}),
 							published: (channel) => [
 								...(state.published.get(channel.id) ?? []),
 							],
@@ -718,8 +810,11 @@ export function featureTest<
 									await deliver(app, state, id);
 								},
 							}),
-						} as FeatureContext<TBrowser, TDatabases, TFactories, TServices>);
+						} as FeatureContext<TBrowser, TDatabases, TFactories, TServices> &
+							TExtra);
 					} finally {
+						// First: what a page is still asking for is this test's.
+						await opened.close();
 						restore();
 					}
 				});
@@ -732,21 +827,43 @@ export function featureTest<
 				await Promise.all([
 					state.transactions.rollbackAll(),
 					...[...state.addresses].map((address) =>
-						app.readMail?.(address).clear(),
+						app.readMail?.(address, { sent: () => state.sent }).clear(),
 					),
 				]);
 			}
 		};
 
-	const it = ((name, fn, timeout) =>
-		test(name, run(name, fn), timeout)) as FeatureIt<
-		TBrowser,
-		TDatabases,
-		TFactories,
-		TServices
-	>;
+	type It = FeatureIt<TBrowser, TDatabases, TFactories, TServices, TExtra>;
+	type Context = Parameters<Parameters<It>[1]>[0];
+
+	// Each case's test has a name of its own once its values are in it, and the
+	// name is what seeds its data.
+	const perCase =
+		<T>(cases: readonly T[]) =>
+		(
+			name: string,
+			fn: (value: T, context: Context) => unknown,
+			timeout?: number,
+		) =>
+			test.for<T>(cases)(
+				name,
+				timeout === undefined ? {} : { timeout },
+				(value, { task }) =>
+					run(task.name, (context) => fn(value, context as Context))(),
+			);
+
+	const it = ((name, fn, timeout) => test(name, run(name, fn), timeout)) as It;
 	it.only = (name, fn, timeout) => test.only(name, run(name, fn), timeout);
 	it.skip = (name, fn, timeout) => test.skip(name, run(name, fn), timeout);
+	it.for = perCase;
+	it.each = ((cases: readonly unknown[]) =>
+		(name: string, fn: (...args: unknown[]) => unknown, timeout?: number) =>
+			perCase(cases)(
+				name,
+				(value, context) =>
+					Array.isArray(value) ? fn(...value, context) : fn(value, context),
+				timeout,
+			)) as It['each'];
 	return it;
 }
 
@@ -1292,6 +1409,36 @@ function bindToTests(database: KyselyDatabase): void {
 	};
 }
 
+/**
+ * Note the id of every email a test sends. The mail is real and lands in one
+ * inbox every test shares; its id is what says which test it belongs to.
+ */
+function recordSends(email: Email): void {
+	if (recorded.has(email)) return;
+	recorded.add(email);
+
+	const service = email.service as { register: (options: any) => unknown };
+	const register = service.register;
+
+	service.register = async (options) => {
+		const client = (await register(options)) as EmailClient<TemplateRecord>;
+		const noting =
+			<TArgs extends unknown[]>(
+				send: (...args: TArgs) => Promise<SendResult>,
+			) =>
+			async (...args: TArgs) => {
+				const result = await send.apply(client, args);
+				const context = currentTestContext();
+				if (context) contexts.get(context.id)?.sent.push(result.messageId);
+				return result;
+			};
+		return Object.assign(Object.create(client), {
+			send: noting(client.send),
+			sendTemplate: noting(client.sendTemplate as never),
+		});
+	};
+}
+
 function urlOf(database: { id: string }, envParser: EnvironmentParser<{}>) {
 	return envParser
 		.create((get) => ({
@@ -1604,7 +1751,7 @@ function wildcardSiteUrl(manifest: TestManifest): string | undefined {
  * Sign a test's browser in the way a person does: ask the auth server for a
  * magic link, open the email it sent, follow the link.
  *
- * What the generated `browser.signIn(email)` calls. The address's mail is
+ * What the generated `browser.signIn(person)` calls. The address's mail is
  * cleared first — so the link is this request's, not one an earlier test left
  * — and cleared again after the test, like any address a test reads. Returns
  * the session the auth server then reports, as better-auth hands it back.
@@ -1612,8 +1759,9 @@ function wildcardSiteUrl(manifest: TestManifest): string | undefined {
 export async function signInWithMagicLink<TSession>(
 	browser: TestBrowser,
 	auth: MagicLinkAuthClient<TSession>,
-	email: string = freshAddress(),
+	person: string | { readonly email: string } = freshAddress(),
 ): Promise<TSession> {
+	const email = typeof person === 'string' ? person : person.email;
 	const context = currentTestContext();
 	const state = context && contexts.get(context.id);
 	if (!state) throw new UnknownTestContext('signIn', context?.id);
@@ -1687,6 +1835,19 @@ export class UnknownTestContext extends Error {
 						`featureTest, so it reaches that test's transactions.`,
 		);
 		this.name = 'UnknownTestContext';
+	}
+}
+
+/** `render` was used where there is no page. */
+export class NoPageToDrawOn extends Error {
+	constructor() {
+		super(
+			`render() draws on a page, and this test has none. Add ` +
+				`\`test: { ...screens() }\` from @geekmidas/testkit/screen to the ` +
+				`site's vitest.config.ts, and remove \`@vitest-environment node\` ` +
+				`from a spec that draws.`,
+		);
+		this.name = 'NoPageToDrawOn';
 	}
 }
 

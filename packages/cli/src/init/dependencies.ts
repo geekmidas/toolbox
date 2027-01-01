@@ -36,6 +36,13 @@ export const DEPENDENCY_VERSIONS = {
 	'@aws-sdk/s3-request-presigner': '~3.1136.0',
 	// What `gkm test`'s feature-test harness intercepts HTTP with.
 	msw: '~3.0.13',
+	// What a site's tests are drawn in and opened with. Playwright downloads a
+	// Chrome of its own version, so a runner and its tests share one.
+	'@playwright/test': '~1.63.0',
+	'@testing-library/jest-dom': '~8.0.0',
+	'@testing-library/react': '~16.3.3',
+	'@testing-library/user-event': '~14.6.15',
+	'happy-dom': '~21.0.4',
 	// The mailer's templates, rendered on the auth server.
 	'@react-email/components': '~1.0.12',
 	// What `@geekmidas/emailkit` renders them with — the version the

@@ -1,3 +1,4 @@
+import { screens } from '@geekmidas/testkit/screen';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -23,9 +24,29 @@ export default defineConfig({
 	// `@kitchen-sink/constructs/*` is a tsconfig path; Vite reads those itself.
 	resolve: { tsconfigPaths: true },
 	test: {
-		name: 'kitchen-sink',
-		include: ['**/__tests__/**/*.spec.ts'],
-		exclude: ['**/node_modules/**', '**/.gkm/**'],
+		// Two kinds of file, and what differs is whether there is a page: the
+		// admin's screens are drawn on one, and everything else runs as a server
+		// does.
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: 'kitchen-sink',
+					include: ['**/__tests__/**/*.spec.ts'],
+					exclude: ['**/node_modules/**', '**/.gkm/**'],
+				},
+			},
+			{
+				extends: true,
+				// Next leaves JSX to its own compiler; here it is Vite's to do.
+				oxc: { jsx: { runtime: 'automatic' } },
+				test: {
+					name: 'admin-screens',
+					include: ['apps/admin/src/**/*.spec.tsx'],
+					...screens(),
+				},
+			},
+		],
 		// The test stage, reconciled and every construct's `db/<construct>/`
 		// migrated, however the suite is started — `gkm test`, plain `vitest`, an
 		// editor. Nothing is torn down: the next run applies only what is new.

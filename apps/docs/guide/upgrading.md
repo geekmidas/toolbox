@@ -12,6 +12,34 @@ gkm upgrade --all
 `10.0.0-alpha.x` project), never goes backwards, and with `--all` also raises
 third-party packages to the floor of the peer ranges the new version declares.
 
+## After 10.0.0-alpha.227: `gkm test` tests your sites {#site-tests}
+
+A project that declares a `StaticSite` can now draw its screens and open it in
+Chrome from `#test`, and run e2e tests with `gkm test --e2e`. The
+[testing guide](./testing.md#testing-a-site) shows each.
+
+**Install what they need.** `gkm test` in a project with a site stops until the
+packages are there, and prints the command:
+
+```bash
+pnpm add -D @playwright/test happy-dom
+# and in a React site
+pnpm add -D @testing-library/react @testing-library/user-event @testing-library/jest-dom
+```
+
+**`e2e` is now a reserved stage name**, as `test` is, because its databases are
+dropped after a run. A project with a stage called `e2e` must rename it. Seeds run
+on it, so a seed that switches on `stage` has one more case, `'e2e'`, best
+treated as `'test'` is.
+
+**A Vite site on Linux needs `server: { host: true }`**, or the local edge can't
+reach it. New projects have it.
+
+**`gkm dev` no longer hides its own settings from your apps.** It runs turbo
+with `--env-mode=loose`. Before, turbo dropped every variable `turbo.json`
+doesn't list, so `gkm dev --fake` had no effect in a project that listed none.
+Builds are unchanged.
+
 ## After 10.0.0-alpha.225: feature tests need MSW 3 {#msw-3}
 
 `@geekmidas/constructs/testing` works with MSW 3 only. `gkm upgrade --all`

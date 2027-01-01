@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_MANIFEST_ENV } from './test/harness';
+import { SITE_SERVER_ENV, TEST_MANIFEST_ENV } from './test/harness';
 import { TEST_READY_ENV, TEST_READY_FILE, type TestReady } from './test/ready';
 
 /** This package's `gkm`, whichever install of it loaded this file. */
@@ -40,7 +40,9 @@ export interface RerunningProject {
 	onTestsRerun(callback: () => void | Promise<void>): void;
 }
 
-export default function setup(project?: RerunningProject): () => void {
+export default async function setup(
+	project?: RerunningProject,
+): Promise<() => Promise<void>> {
 	const cwd = process.cwd();
 
 	// `gkm test` did the work before starting Vitest; anything else — plain
@@ -57,6 +59,17 @@ export default function setup(project?: RerunningProject): () => void {
 	Object.assign(process.env, env);
 	if (ready.manifest) process.env[TEST_MANIFEST_ENV] = ready.manifest;
 
+	// Asked for Chrome and the sites by the tests that open one, and by nothing
+	// until then. Loaded only where there is a site to serve.
+	const siteServer = ready.sites
+		? await (await import('./test/siteServer')).startSiteServer({
+				root: cwd,
+				sites: JSON.parse(readFileSync(ready.sites, 'utf-8')),
+				suiteKeys: Object.keys(env),
+			})
+		: undefined;
+	if (siteServer) process.env[SITE_SERVER_ENV] = siteServer.url;
+
 	// A migration or seed written while watching is applied on the next run,
 	// rather than waiting for Vitest to be restarted.
 	project?.onTestsRerun(() => {
@@ -65,7 +78,8 @@ export default function setup(project?: RerunningProject): () => void {
 
 	// When the suite ends — once, after the last run in watch mode. Every test
 	// rolled back, so nothing in the databases is anyone's.
-	return () => {
+	return async () => {
+		await siteServer?.close();
 		gkm(['test', '--teardown'], cwd);
 	};
 }

@@ -22,5 +22,8 @@ export default defineConfig({
 	server: {
 		port: Number(Credentials.PORT),
 		strictPort: true,
+		// The local edge runs in a container, which on Linux reaches this machine
+		// by its address: a server on localhost alone is out of its reach.
+		host: true,
 	},
 });

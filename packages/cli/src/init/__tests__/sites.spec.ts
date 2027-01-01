@@ -81,6 +81,22 @@ describe('generateSiteFiles', () => {
 			expect(admin).toContain('.dependsOn([api, auth])');
 		});
 
+		it('starts with one of each kind of test for a site', () => {
+			for (const path of [
+				'test/sites/web.ts',
+				'test/sites/admin.ts',
+				'apps/web/src/auth/__tests__/account.spec.tsx',
+				'apps/admin/src/admin/__tests__/users.spec.ts',
+				'e2e/sign-in.e2e.ts',
+			]) {
+				expect(paths).toContain(path);
+			}
+			// Nothing but `gkm test --e2e` may pick an e2e test up.
+			expect(contentOf(files, 'e2e/sign-in.e2e.ts')).toContain(
+				"from '#test/e2e'",
+			);
+		});
+
 		it.each([
 			'apps/web',
 			'apps/admin',

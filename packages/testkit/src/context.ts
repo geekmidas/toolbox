@@ -37,6 +37,30 @@ export interface TestContext {
 
 const storage = new AsyncLocalStorage<TestContext>();
 
+/**
+ * Whether the running code is a request on its way out: past the test's own
+ * `fetch`, and not yet handled. A `fetch` that looks up the global one when it
+ * is called — `lateFetch`, under `screens()` — stops looking here, or the
+ * request would go through the test's twice.
+ *
+ * One per process, by a name every copy of this module finds: Vitest loads the
+ * environment itself, and may load the harness through Vite.
+ */
+const LEAVING = Symbol.for('@geekmidas/testkit/leaving');
+const shared = globalThis as { [LEAVING]?: AsyncLocalStorage<boolean> };
+shared[LEAVING] ??= new AsyncLocalStorage<boolean>();
+const leaving = shared[LEAVING];
+
+/** Whether the running code is a request on its way out. */
+export function isLeaving(): boolean {
+	return leaving.getStore() === true;
+}
+
+/** Send a request the test's `fetch` has already been through. */
+export function asLeaving<T>(send: () => T): T {
+	return leaving.run(true, send);
+}
+
 /** The context the running code belongs to, if any. */
 export function currentTestContext(): TestContext | undefined {
 	return storage.getStore();
@@ -52,7 +76,8 @@ export function runInTestContext<T>(id: string, fn: () => T): T {
  * serves a URL in-process wraps each request in.
  */
 export function runAsServer<T>(id: string, fn: () => T): T {
-	return storage.run({ id, side: 'server' }, fn);
+	// It has arrived, and what the server sends is a request of its own.
+	return storage.run({ id, side: 'server' }, () => leaving.run(false, fn));
 }
 
 /** The test a request was made for, read off its header. */

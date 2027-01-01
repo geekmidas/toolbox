@@ -32,7 +32,7 @@ import {
 	reconcileWorkspace,
 } from '../reconcile/workspace.js';
 import { secretsStoreFor } from '../secrets/store.js';
-import { TEST_STAGE } from '../workspace/stages';
+import { runStage, TEST_STAGE } from '../workspace/stages';
 import type { NormalizedWorkspace } from '../workspace/types.js';
 import {
 	type MigrationRun,
@@ -310,7 +310,7 @@ export async function prepareDevDatabases(
 
 	const { migrations, seeds } = await migrateAndSeed({
 		...options,
-		stage: workspace.stages.local,
+		stage: runStage(workspace.stages.local),
 		backends: backendsOf(workspace),
 	});
 	logMigrations(migrations);

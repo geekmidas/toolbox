@@ -497,7 +497,11 @@ program
 	.option('--shard <index/total>', 'Run one Vitest file shard')
 	.option('--watch', 'Enable watch mode')
 	.option('--coverage', 'Generate coverage report')
-	.option('--ui', 'Open Vitest UI')
+	.option('--ui', "Open the runner's UI")
+	.option(
+		'--e2e',
+		'Start every app on a stage of its own and run the .e2e.ts files against them, in Chrome',
+	)
 	.option(
 		'--auto-setup',
 		'Generate a fresh stage (secrets + key) from the workspace config when none exists (for CI; also via GKM_AUTO_SETUP)',

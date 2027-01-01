@@ -229,6 +229,11 @@ jobs:
       - name: Start test services
         if: inputs.compose
         uses: hoverkraft-tech/compose-action@v2.2.0
+      # A project with a site opens it in Chrome. Its own Playwright installs
+      # the build it was released with; no other version finds it.
+      - name: Install Chrome
+        if: inputs.workspace && hashFiles('node_modules/@playwright/test/package.json') != ''
+        run: project-run playwright install --with-deps --only-shell chromium
       - name: Run tests
         shell: bash
         env:
@@ -256,6 +261,21 @@ jobs:
             fi
             project-run test:once "${args[@]:1}"
           fi
+      # Against every app running, so once rather than once a shard.
+      - name: Run e2e tests
+        if: inputs.workspace && matrix.shard == 1 && hashFiles('e2e/**/*.e2e.ts') != ''
+        run: project-run gkm test --e2e
+      - name: Keep what a failed e2e run left
+        if: failure() && inputs.workspace && matrix.shard == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbox-e2e
+          path: |
+            .gkm/e2e/apps.log
+            .gkm/e2e/results
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: inputs.coverage && !inputs.workspace && inputs.shards > 1
         with:

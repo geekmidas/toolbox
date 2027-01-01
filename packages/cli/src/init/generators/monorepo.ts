@@ -29,6 +29,7 @@ import {
 	magicLinkTemplate,
 	workspaceUsersMigration,
 } from './root-constructs.js';
+import { rootSiteTestDependencies } from './site-tests.js';
 import { stagesBlock } from './stages.js';
 
 /**
@@ -158,6 +159,7 @@ export function generateMonorepoFiles(
 			build: isFullstack ? 'gkm build' : 'turbo build',
 			test: isFullstack ? 'gkm test' : 'turbo test',
 			'test:once': isFullstack ? 'gkm test --run' : 'turbo test:once',
+			...(isFullstack ? { 'test:e2e': 'gkm test --e2e' } : {}),
 			typecheck: 'turbo typecheck',
 			lint: isFullstack
 				? 'biome lint . && node scripts/check-ui.mjs && jscpd .'
@@ -188,8 +190,11 @@ export function generateMonorepoFiles(
 			// database, not to an app — and resolve their imports from the root
 			// `node_modules`, as the constructs do.
 			...(options.constructs.database ? rootFactoryDependencies(options) : {}),
+			...(isFullstack ? rootSiteTestDependencies(options) : {}),
 			...deploy.devDependencies,
 		},
+		// What `e2e/` imports, which runs across every app.
+		...(isFullstack ? { imports: { '#test/e2e': './.gkm/test/e2e.ts' } } : {}),
 	};
 
 	// pnpm-workspace.yaml - detect folder structure from apiPath

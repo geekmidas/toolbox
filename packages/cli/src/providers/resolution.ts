@@ -24,7 +24,7 @@ import type {
 } from '@geekmidas/manifest';
 import { GkmError } from '../errors';
 import { secretsStoreFor } from '../secrets/store.js';
-import { TEST_STAGE } from '../workspace/stages.js';
+import { isSuiteStage } from '../workspace/stages.js';
 import type { NormalizedWorkspace } from '../workspace/types.js';
 import { assertConstructProviders, providerKindOf } from './choice.js';
 import { LOCAL_PROVIDER_RULES, PROVIDER_KINDS } from './types.js';
@@ -86,9 +86,9 @@ export function stageProviders(
 	named: string,
 	options: StageProvidersOptions = {},
 ): StageProviders {
-	// `test` runs on what the local stage runs on, and is asked as it.
+	// `test` and `e2e` run on what the local stage runs on, and are asked as it.
 	const stage =
-		named === TEST_STAGE && !workspace.stages.deployed.includes(TEST_STAGE)
+		isSuiteStage(named) && !workspace.stages.deployed.includes(named)
 			? workspace.stages.local
 			: named;
 	const current = active.getStore();

@@ -127,7 +127,7 @@ describe('typed stages', { timeout: 60_000 }, () => {
 			const errors = await typecheck(`
 assertType<Equal<LocalStage, 'dev'>>();
 assertType<Equal<DeployedStage, 'staging' | 'prod'>>();
-assertType<Equal<AnyStage, 'dev' | 'test' | 'staging' | 'prod'>>();
+assertType<Equal<AnyStage, 'dev' | 'test' | 'e2e' | 'staging' | 'prod'>>();
 `);
 
 			expect(errors).toEqual([]);
@@ -135,7 +135,7 @@ assertType<Equal<AnyStage, 'dev' | 'test' | 'staging' | 'prod'>>();
 
 		it('hands a seed the union as its `stage`', async () => {
 			const errors = await typecheck(`
-assertType<Equal<SeedContext['stage'], 'dev' | 'test' | 'staging' | 'prod'>>();
+assertType<Equal<SeedContext['stage'], 'dev' | 'test' | 'e2e' | 'staging' | 'prod'>>();
 
 export async function seed(_db: unknown, { stage }: SeedContext) {
 	if (stage === 'prod') return;
@@ -173,7 +173,7 @@ new ObjectStorage('Uploads', {
 
 			expect(
 				await typecheck(
-					"assertType<Equal<AnyStage, 'dev' | 'test' | 'preview' | 'live'>>();",
+					"assertType<Equal<AnyStage, 'dev' | 'test' | 'e2e' | 'preview' | 'live'>>();",
 				),
 			).toEqual([]);
 		});

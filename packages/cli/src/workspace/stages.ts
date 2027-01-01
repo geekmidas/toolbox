@@ -7,6 +7,35 @@ import type { StagesConfig } from './types.js';
  */
 export const TEST_STAGE = 'test';
 
+/**
+ * What `gkm test --e2e` runs the apps as. Reserved like `test`: its databases
+ * are dropped when the run ends.
+ */
+export const E2E_STAGE = 'e2e';
+
+/**
+ * Set on every process `gkm test --e2e` starts: the stage they reconcile and
+ * run as, in place of the local one.
+ */
+export const RUN_STAGE_ENV = 'GKM_RUN_STAGE';
+
+/**
+ * The stage a command that runs the project locally runs it as: its local
+ * stage, or `e2e` under `gkm test --e2e`. Nothing else can be asked for here —
+ * the variable names no deployed stage.
+ */
+export function runStage(
+	local: string,
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	return env[RUN_STAGE_ENV] === E2E_STAGE ? E2E_STAGE : local;
+}
+
+/** A stage of the CLI's own, which only ever holds what a test put there. */
+export function isSuiteStage(stage: string): boolean {
+	return stage === TEST_STAGE || stage === E2E_STAGE;
+}
+
 /** A stage becomes part of every physical name, so it has to fit in one. */
 const STAGE_NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -20,6 +49,9 @@ function nameProblems(name: string): string[] {
 	}
 	if (name === TEST_STAGE) {
 		problems.push(`stage "${TEST_STAGE}" is reserved for gkm test`);
+	}
+	if (name === E2E_STAGE) {
+		problems.push(`stage "${E2E_STAGE}" is reserved for gkm test --e2e`);
 	}
 	return problems;
 }

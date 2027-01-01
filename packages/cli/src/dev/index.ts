@@ -78,6 +78,7 @@ import {
 	type MobileFramework,
 	type NormalizedWorkspace,
 } from '../workspace/index.js';
+import { runStage } from '../workspace/stages.js';
 import { writeStageTypes } from '../workspace/stageTypes.js';
 import { describeAddress } from './addresses.js';
 import {
@@ -422,7 +423,7 @@ export async function devCommand(options: DevOptions): Promise<void> {
 		// the containers from what the app declares, start them, create what the
 		// URLs name, and inject those URLs.
 		const reconciled = await reconcileWorkspace(workspace, {
-			stage: workspace.stages.local,
+			stage: runStage(workspace.stages.local),
 			...(options.fake ? { fake: true } : {}),
 			progress: (message) => logger.log(message),
 		});
@@ -547,7 +548,7 @@ export async function devCommand(options: DevOptions): Promise<void> {
 		workspace: {
 			name: workspace.name,
 			root: workspace.root,
-			stage: workspace.stages.local,
+			stage: runStage(workspace.stages.local),
 		},
 		allowedOrigins: workspace.dev?.allowedOrigins ?? [],
 		...(manifest ? { manifest } : {}),
@@ -1063,9 +1064,9 @@ async function workspaceDevCommand(
 	// the URLs name, and inject those URLs. Safe to do on every start because
 	// the blast radius is this project's containers and `.gkm/`, and because the
 	// converged case costs one hash and one health check.
-	const faked = fakesApply(workspace.stages.local, options.fake);
+	const faked = fakesApply(runStage(workspace.stages.local), options.fake);
 	const reconciled = await reconcileWorkspace(workspace, {
-		stage: workspace.stages.local,
+		stage: runStage(workspace.stages.local),
 		fake: faked,
 		progress: (message) => logger.log(message),
 	});
@@ -1237,7 +1238,7 @@ async function workspaceDevCommand(
 		workspace: {
 			name: workspace.name,
 			root: workspace.root,
-			stage: workspace.stages.local,
+			stage: runStage(workspace.stages.local),
 		},
 		allowedOrigins: workspace.dev?.allowedOrigins ?? [],
 		...(reconciled.manifest ? { manifest: reconciled.manifest } : {}),

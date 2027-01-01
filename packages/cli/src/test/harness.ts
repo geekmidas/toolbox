@@ -8,6 +8,11 @@
  *   environment the test stage resolved, keyed as the constructs derive keys.
  * - `clients/<surface>.ts` — each surface's typed client, from the same
  *   generator `gkm build` uses for the app's own.
+ * - `modules.js` — every construct and endpoint module, imported. JavaScript
+ *   beside a declaration, so typechecking one app's tests does not check
+ *   another's source against this one's path aliases.
+ * - `e2e.ts` — at the root, Playwright's `test` for `gkm test --e2e`, with
+ *   the same sites and factories.
  * - `index.ts` — the configured `it`, and a `Browser` holding one client per
  *   surface and one per auth server, each on the browser's `fetch`.
  *
@@ -24,6 +29,7 @@ import type { Endpoint } from '@geekmidas/constructs/endpoints';
 import type { TestManifest } from '@geekmidas/constructs/testing';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
+	type ConstructManifest,
 	canonicalId,
 	isCustomKind,
 	kebabCase,
@@ -49,6 +55,12 @@ import {
 	readProviderFakes,
 } from '../reconcile/fakes.js';
 import type { CacheBackend, EventsBackend } from '../types.js';
+import { isModuleFile } from './files';
+import {
+	drawsReact,
+	type SiteDefinitionSource,
+	siteDefinitionsIn,
+} from './sites';
 
 /**
  * The variable the manifest's path travels in — what
@@ -57,6 +69,9 @@ import type { CacheBackend, EventsBackend } from '../types.js';
  * here put all of it on the start-up path of every `gkm` command.
  */
 export const TEST_MANIFEST_ENV = 'GKM_TEST_MANIFEST';
+
+/** Where the run's site server answers, read by the same entry. */
+export const SITE_SERVER_ENV = 'GKM_TEST_SITES';
 
 /** Where the harness lives, relative to the workspace root. */
 export const TEST_HARNESS_DIR = '.gkm/test';
@@ -101,7 +116,7 @@ export interface WriteTestHarnessOptions {
 	targets: string[];
 	/** The constructs glob — the same patterns reconcile and the build use. */
 	patterns: string[];
-	/** The stage the environment was resolved for: always `test`. */
+	/** The stage the environment was resolved for: `test`, or `e2e`. */
 	stage: TestStage;
 	/** What the constructs are asked what backs them with. */
 	providers?: StageProviders;
@@ -123,6 +138,25 @@ export interface WriteTestHarnessOptions {
 	 * handed no factories.
 	 */
 	factories?: string;
+	/** The folder of each site's sign-in steps, absolute: `test/sites`. */
+	sites?: string;
+	/**
+	 * Write the client a site's own code imports for one surface. A screen is
+	 * drawn from that code, and a fresh clone has built nothing yet.
+	 */
+	writeSiteClient?: (
+		surface: string,
+		endpoints: readonly Endpoint<any, any, any, any, any>[],
+		manifest: ConstructManifest,
+	) => Promise<void>;
+	/** Which site each site's app is, by the target it is written into. */
+	siteApps?: Readonly<Record<string, string>>;
+}
+
+/** A declared site, with what `test/sites/` says of it. */
+interface HarnessSite {
+	id: string;
+	definition?: SiteDefinitionSource;
 }
 
 /** Where a project keeps its test factories, relative to its root. */
@@ -184,7 +218,7 @@ export async function factorySources(
 
 	const found: FactorySource[] = [];
 	for (const entry of entries) {
-		if (!entry.isFile() || !isFactoryFile(entry.name)) continue;
+		if (!entry.isFile() || !isModuleFile(entry.name)) continue;
 
 		const file = join(folder, entry.name);
 		const id = canonicalId(entry.name.slice(0, -extname(entry.name).length));
@@ -203,12 +237,6 @@ export async function factorySources(
 	}
 
 	return found.sort((a, b) => (a.service < b.service ? -1 : 1));
-}
-
-function isFactoryFile(file: string): boolean {
-	if (file.endsWith('.d.ts')) return false;
-	if (/\.(spec|test)\.[cm]?[jt]s$/.test(file)) return false;
-	return ['.ts', '.mts', '.js', '.mjs'].includes(extname(file));
 }
 
 /** Write the manifest, the clients and the harness; return the manifest path. */
@@ -287,6 +315,18 @@ export async function writeTestHarness(
 		})),
 	);
 
+	if (options.writeSiteClient && declaresSite(declared)) {
+		for (const surface of surfaces) {
+			await options.writeSiteClient(
+				surface,
+				endpoints
+					.filter((endpoint) => endpoint.surface === surface)
+					.map(({ construct }) => construct as Endpoint<any, any, any, any>),
+				declared,
+			);
+		}
+	}
+
 	const auths = await authClients(declared, sources, options.env);
 	// The drivers the server entry registers — which cache and storage clients
 	// exist is the entry's decision, and the harness stands where the entry does.
@@ -306,6 +346,18 @@ export async function writeTestHarness(
 		options.factories,
 		databases.map(({ id }) => id),
 	);
+	// Every declared site, which is all it takes to be handed one in Chrome.
+	const siteIds = Object.values(declared)
+		.filter(({ id, kind }) => kind === 'site' && sources[id])
+		.map(({ id }) => id)
+		.sort();
+	const definitions = options.sites
+		? await siteDefinitionsIn(options.sites, siteIds)
+		: [];
+	const sites = siteIds.map((id) => ({
+		id,
+		definition: definitions.find(({ site }) => site === id),
+	}));
 	// Each external API's fake, from the convention rather than the construct —
 	// which is what keeps a fake out of every deployed bundle.
 	// A Maps construct's is optional: without one, featureTest serves its own.
@@ -332,10 +384,12 @@ export async function writeTestHarness(
 			...(manifest.subscribers ?? []).map(({ source }) => source.file),
 		]),
 	];
-	const harnessFor = (dir: string) =>
-		harnessModule({
+	const mail = Object.values(declared).find(({ kind }) => kind === 'email');
+	const harnessFor = (dir: string, target: string) => {
+		const own = options.siteApps?.[target];
+		const backend = own === undefined && target !== options.root;
+		return harnessModule({
 			dir,
-			files,
 			databases,
 			surfaces: surfaces.map((id, index) => ({
 				id,
@@ -348,8 +402,16 @@ export async function writeTestHarness(
 			factories,
 			fakes,
 			services,
-			mail: Object.values(declared).some(({ kind }) => kind === 'email'),
+			// A backend's tests open no page, and typechecking them should not
+			// take a site's providers, its JSX and its DOM.
+			sites: backend ? [] : sites,
+			screen:
+				own !== undefined && drawsReact(target)
+					? sites.find(({ id }) => id === own)
+					: undefined,
+			mail: mail !== undefined,
 		});
+	};
 	const json = `${JSON.stringify(manifest, null, 2)}\n`;
 
 	const written = await Promise.all(
@@ -360,7 +422,23 @@ export async function writeTestHarness(
 			await rm(dir, { recursive: true, force: true });
 			await mkdir(join(dir, 'clients'), { recursive: true });
 			await writeFile(join(dir, 'manifest.json'), json);
-			await writeFile(join(dir, 'index.ts'), harnessFor(dir));
+			await writeFile(join(dir, 'index.ts'), harnessFor(dir, target));
+			// At the root alone, where `e2e/` is: these run across every app.
+			if (target === options.root && sites.length > 0) {
+				await writeFile(
+					join(dir, 'e2e.ts'),
+					e2eModule({
+						dir,
+						sites,
+						auths,
+						databases,
+						factories,
+						inboxKey: mail && providedKeyFor(mail.id, 'email', 'inboxUrl'),
+					}),
+				);
+			}
+			await writeFile(join(dir, 'modules.js'), modulesModule(dir, files));
+			await writeFile(join(dir, 'modules.d.ts'), MODULES_DECLARATION);
 			for (const client of clients) {
 				await writeFile(join(dir, 'clients', client.file), client.content);
 			}
@@ -370,6 +448,9 @@ export async function writeTestHarness(
 
 	return written[0]!;
 }
+
+const declaresSite = (manifest: ConstructManifest) =>
+	Object.values(manifest).some(({ kind }) => kind === 'site');
 
 interface AuthClient {
 	id: string;
@@ -503,10 +584,40 @@ function specifierFrom(dir: string, file: string): string {
 	return path.startsWith('.') ? path : `./${path}`;
 }
 
+/**
+ * The app's modules, by the path the manifest records for each. Imported from
+ * inside the app, where its tsconfig paths resolve, rather than by path from
+ * the kit.
+ */
+function modulesModule(dir: string, files: readonly string[]): string {
+	// The file's own extension: only a TypeScript importer may say `.js`.
+	const from = (file: string) => {
+		const path = relative(dir, file);
+		return path.startsWith('.') ? path : `./${path}`;
+	};
+	return `// Generated by \`gkm test\` from the app's constructs — do not edit.
+${files.map((file, index) => `import * as __module${index} from '${from(file)}';`).join('\n')}
+
+export const modules = {
+${files.map((file, index) => `\t${JSON.stringify(file)}: __module${index},`).join('\n')}
+};
+`;
+}
+
+const MODULES_DECLARATION = `// Generated by \`gkm test\` — do not edit.
+export declare const modules: Record<string, Record<string, unknown>>;
+`;
+
+/** Type arguments up to the last that says anything; an empty one is `{}`. */
+function genericsOf([first, ...rest]: [string, ...string[]]): string {
+	while (rest.length > 0 && !rest.at(-1)) rest.pop();
+	return rest.length === 0
+		? ''
+		: `<${[first, ...rest.map((type) => type || '{}')].join(', ')}>`;
+}
+
 function harnessModule(options: {
 	dir: string;
-	/** Every module the manifest points at, by absolute path. */
-	files: string[];
 	databases: DatabaseSource[];
 	/** Every construct a test reaches through `services`, by service name. */
 	services: DatabaseSource[];
@@ -516,6 +627,10 @@ function harnessModule(options: {
 	factories: FactorySource[];
 	/** Each external API's fake, by construct id and the file it lives in. */
 	fakes: { id: string; file: string }[];
+	/** Each site a test may open. */
+	sites: HarnessSite[];
+	/** The site whose screens this app's tests draw, when it is React's. */
+	screen?: HarnessSite;
 	/** Whether the app sends mail — what a magic-link sign-in is read from. */
 	mail: boolean;
 }): string {
@@ -526,9 +641,10 @@ function harnessModule(options: {
 		databases,
 		services,
 		dir,
-		files,
 		factories,
 		fakes,
+		sites,
+		screen,
 		mail,
 	} = options;
 	// One auth server a test can sign in to without a person: a magic link,
@@ -541,7 +657,7 @@ function harnessModule(options: {
 	const plugins = [...new Set(auths.flatMap(({ plugins }) => plugins))].sort();
 
 	const imports = [
-		`import {${services.length ? ' type ClientOf,' : ''}${databases.length ? ' type DatabaseOf,' : ''} featureTest, loadTestManifest${signIn ? ', signInWithMagicLink' : ''} } from '@geekmidas/constructs/testing';`,
+		`import {${services.length ? ' type ClientOf,' : ''}${databases.length ? ' type DatabaseOf,' : ''} featureTest, loadTestManifest${signIn ? ', signInWithMagicLink' : ''}${sites.length ? ', type SiteContext' : ''}${sites.some(({ definition }) => definition?.signIn) ? ', type SiteOf' : ''}${sites.some(({ definition }) => !definition?.signIn) ? ', type TestSite' : ''} } from '@geekmidas/constructs/testing';`,
 		// A type import per construct the types name: each database, and each
 		// construct a test reaches through `services` — once, though a database
 		// is both.
@@ -576,12 +692,21 @@ function harnessModule(options: {
 			({ id, file }) =>
 				`import __${id}Fake from '${specifierFrom(dir, file)}';`,
 		),
-		// Every construct and endpoint module, imported here — inside the app,
-		// where its tsconfig paths resolve — rather than by path from the kit.
-		...files.map(
-			(file, index) =>
-				`import * as __module${index} from '${specifierFrom(dir, file)}';`,
+		...sites.flatMap(({ id, definition }) =>
+			definition
+				? [
+						`import { ${definition.export} as __${id}Site } from '${specifierFrom(dir, definition.file)}';`,
+					]
+				: [],
 		),
+		...(screen
+			? [
+					`import type { Render } from '@geekmidas/testkit/render';`,
+					// The types of `toBeVisible()` and its like, which the setup adds.
+					`import type {} from '@testing-library/jest-dom/vitest';`,
+				]
+			: []),
+		`import { modules } from './modules.js';`,
 	];
 
 	const url = (id: string) =>
@@ -618,12 +743,12 @@ function harnessModule(options: {
 		...(signIn
 			? [
 					`	/**
-	 * Sign in as \`email\` through \`${signIn.id}\`'s magic link, the way a person
+	 * Sign in as \`person\` through \`${signIn.id}\`'s magic link, the way a person
 	 * does — the email opened, the link followed. The session it then reports.
-	 * Without an address, as somebody new: \`user.email\` says who.
+	 * Without anybody, as somebody new: \`user.email\` says who.
 	 */
-	signIn(email?: string) {
-		return signInWithMagicLink(this, this.${propertyOf(signIn.id)}, email);
+	signIn(person?: string | { readonly email: string }) {
+		return signInWithMagicLink(this, this.${propertyOf(signIn.id)}, person);
 	}`,
 				]
 			: []),
@@ -639,6 +764,16 @@ function harnessModule(options: {
 	const fakesOption = fakes.length
 		? `, fakes: { ${fakes.map(({ id }) => `${id}: __${id}Fake`).join(', ')} }`
 		: '';
+	const sitesOption = sites.length
+		? `, sites: { ${sites.map(({ id, definition }) => `${propertyOf(id)}: { id: ${JSON.stringify(id)}${definition ? `, definition: __${id}Site` : ''} }`).join(', ')} }` +
+			`, sessions: [${auths.map((auth) => `\`\${${url(auth.id)}}${auth.basePath}/get-session\``).join(', ')}]`
+		: '';
+	const screenOption = screen
+		? `, screen: async () => (await import('@geekmidas/testkit/render')).renderer(${screen.definition?.providers ? `__${screen.id}Site.providers` : ''})`
+		: '';
+	const sitesType = sites.length
+		? `SiteContext<{ ${sites.map(({ id, definition }) => `${propertyOf(id)}: ${definition?.signIn ? `SiteOf<typeof __${id}Site>` : 'TestSite'}`).join('; ')} }${screen ? ', Render' : ''}>`
+		: '';
 	// Each database's schema, keyed as the test is handed its transaction.
 	const databasesType = `{ ${databases.map(({ id, service }) => `${service}: DatabaseOf<typeof __${id}>`).join('; ')} }`;
 	// Each construct's client, keyed as `services.get(…)` is called.
@@ -646,12 +781,13 @@ function harnessModule(options: {
 		? `{ ${services.map(({ id, service }) => `${service}: ClientOf<typeof __${id}>`).join('; ')} }`
 		: '';
 	// Positional, so a later one needs those before it, even when empty.
-	const generics =
-		databases.length || factoriesType || servicesType
-			? `<Browser, ${databases.length ? databasesType : '{}'}${
-					factoriesType || servicesType ? `, ${factoriesType || '{}'}` : ''
-				}${servicesType ? `, ${servicesType}` : ''}>`
-			: '';
+	const generics = genericsOf([
+		'Browser',
+		databases.length ? databasesType : '',
+		factoriesType,
+		servicesType,
+		sitesType,
+	]);
 
 	return `// Generated by \`gkm test\` from the app's constructs — do not edit.
 ${imports.join('\n')}
@@ -663,12 +799,74 @@ export class Browser extends TestBrowser {
 ${members.join('\n\n')}
 }
 
-/** The app's modules, by the path the manifest records for each. */
-const modules = {
-${files.map((file, index) => `\t${JSON.stringify(file)}: __module${index},`).join('\n')}
-};
-
 /** \`it\`, for a test that drives the app the way it runs deployed. */
-export const it = featureTest${generics}({ manifest, modules, browser: Browser${factoriesOption}${fakesOption} });
+export const it = featureTest${generics}({ manifest, modules, browser: Browser${factoriesOption}${fakesOption}${sitesOption}${screenOption} });
+`;
+}
+
+/**
+ * `#test/e2e`: Playwright's `test`, with the product's sites and factories.
+ *
+ * Its addresses are read as it runs rather than from the manifest beside it:
+ * they are the e2e stage's, and the manifest is the last suite's.
+ */
+function e2eModule(options: {
+	dir: string;
+	sites: HarnessSite[];
+	auths: AuthClient[];
+	databases: DatabaseSource[];
+	factories: FactorySource[];
+	inboxKey?: string;
+}): string {
+	const { dir, sites, auths, factories, inboxKey } = options;
+	const saved = factories.map(({ file, service }) => ({
+		file,
+		service,
+		database: options.databases.find((one) => one.service === service)!,
+	}));
+	const signsIn = sites.some(({ definition }) => definition?.signIn);
+	const plain = sites.some(({ definition }) => !definition?.signIn);
+
+	const imports = [
+		`import { e2eTest${signsIn ? ', type SiteOf' : ''}${plain ? ', type TestSite' : ''} } from '@geekmidas/constructs/testing';`,
+		`import { test as base } from '@playwright/test';`,
+		...saved.flatMap(({ file, service, database: { id, source } }) => [
+			`import { ${source.exportName} as __${id} } from '${specifierFrom(dir, source.file)}';`,
+			`import { createFactory as __${service}Factory } from '${specifierFrom(dir, file)}';`,
+		]),
+		...sites.flatMap(({ id, definition }) =>
+			definition
+				? [
+						`import { ${definition.export} as __${id}Site } from '${specifierFrom(dir, definition.file)}';`,
+					]
+				: [],
+		),
+	];
+	const siteTypes = sites.map(
+		({ id, definition }) =>
+			`${propertyOf(id)}: ${definition?.signIn ? `SiteOf<typeof __${id}Site>` : 'TestSite'}`,
+	);
+	const siteValues = sites.map(
+		({ id, definition }) =>
+			`		${propertyOf(id)}: { id: ${JSON.stringify(id)}, urlKey: ${JSON.stringify(providedKeyFor(id, 'site', 'url'))}${definition ? `, definition: __${id}Site` : ''} },`,
+	);
+	const factoryTypes = saved.map(
+		({ service, database: { id } }) =>
+			`${service}: { database: typeof __${id}; create: typeof __${service}Factory }`,
+	);
+
+	return `// Generated by \`gkm test\` from the app's constructs — do not edit.
+${imports.join('\n')}
+
+export { expect } from '@playwright/test';
+
+/** \`test\`, for an e2e test: every app running, its rows saved. */
+export const test = e2eTest<{ ${siteTypes.join('; ')} }${factoryTypes.length ? `, { ${factoryTypes.join('; ')} }` : ''}>({
+	test: base,
+	sites: {
+${siteValues.join('\n')}
+	},
+	sessions: [${auths.map(({ id, basePath }) => `{ urlKey: ${JSON.stringify(providedKeyFor(id, 'rest-api', 'url'))}, path: ${JSON.stringify(`${basePath}/get-session`)} }`).join(', ')}],
+${inboxKey ? `	inboxKey: ${JSON.stringify(inboxKey)},\n` : ''}${saved.length ? `	factories: {\n${saved.map(({ service, database: { id } }) => `		${service}: { database: __${id}, create: __${service}Factory },`).join('\n')}\n	},\n` : ''}});
 `;
 }
