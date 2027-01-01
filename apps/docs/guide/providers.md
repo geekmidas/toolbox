@@ -1,8 +1,24 @@
 # Providers
 
 A construct says a thing exists: `new ObjectStorage('Uploads')` is a bucket.
-What backs it on a deployed stage is the stage's to say, under
-`deploy.<kind>.<stage>` — the key is the construct's manifest kind. A stage
+What backs it on a deployed stage is said by the construct itself:
+
+```ts
+export const uploads = new ObjectStorage('Uploads', {
+  provider: ({ stage }) =>
+    stage === 'production'
+      ? { provider: 's3', options: { region: 'eu-west-1' } }
+      : 'external',
+});
+```
+
+A provider can come from a package, and so can a new kind of construct: see
+[Custom constructs and providers](./custom-constructs.md).
+
+`deploy.<kind>.<stage>` is the default for a construct that names none, where
+the key is the construct's manifest kind. **It is deprecated**: name the
+provider on the construct. The options are the same in both, and the rest of
+this page writes them in the config. A stage
 that names a **provider** has its deploy create the backing resource in the
 stage's own account and write its connection value into the stage's secrets,
 where the rest of the deploy reads it as if you had set it by hand.
@@ -431,6 +447,10 @@ If the stage's secrets lose the key (a store emptied by hand), the next run
 issues a new one the same way — a secret cannot be read back from IAM.
 
 ## Never deletes
+
+This is about the providers gkm ships. A package's provider tears down what it
+made for a construct that is gone; see
+[Moving and removing](./custom-constructs.md#moving-and-removing).
 
 `ensure()` creates and repairs; it never removes a bucket, an object, a user or
 a policy, and a construct you remove from the code leaves its bucket where it

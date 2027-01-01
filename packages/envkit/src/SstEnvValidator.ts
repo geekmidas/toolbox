@@ -246,10 +246,18 @@ export class EnvValidationError extends Error {
  */
 export function resolveEnvKeys(record: LinkRecord): string[] {
 	const typeOnly: Record<string, InputValue> = {};
+	const named: string[] = [];
 	for (const [key, value] of Object.entries(record)) {
 		typeOnly[key] = typeof value === 'string' ? '' : { type: value.type };
+		// A package's construct names its keys itself; its type says nothing.
+		if (typeof value !== 'string' && 'envKeys' in value) {
+			named.push(...(value.envKeys as readonly string[]));
+		}
 	}
-	return Object.keys(new EnvironmentBuilder(typeOnly, sstResolvers).build());
+	return [
+		...Object.keys(new EnvironmentBuilder(typeOnly, sstResolvers).build()),
+		...named,
+	];
 }
 
 /**

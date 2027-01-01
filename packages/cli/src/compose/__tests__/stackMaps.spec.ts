@@ -301,7 +301,9 @@ describe('a phone that calls Maps', () => {
 			expect.objectContaining({
 				constructor: MapsAndroidCertMissing,
 				stage: 'production',
-				message: expect.stringContaining('deploy.maps.production.android.sha1'),
+				message: expect.stringContaining(
+					"android.sha1 in the provider Maps has on 'production'",
+				),
 			}),
 		);
 	});

@@ -53,7 +53,12 @@ import {
 	writeTelemetryModule,
 } from '../generators/telemetry';
 import { generateOpenApi } from '../openapi.js';
-import { type ConstructSource, discover } from '../reconcile/discover.js';
+import { stageProviders } from '../providers/resolution.js';
+import {
+	type ConstructSource,
+	type DiscoverOptions,
+	discover,
+} from '../reconcile/discover.js';
 import {
 	type Backends,
 	manifestModule,
@@ -258,7 +263,11 @@ export async function buildCommand(
 			workspaceRoot,
 			target,
 			builds: output.built ? [output.built] : [],
-			constructs: await declaredIn(config, workspaceRoot),
+			constructs: await declaredIn(
+				config,
+				workspaceRoot,
+				stageOf(loadedConfig.workspace, options.stage, options.profile),
+			),
 			backends: backendsOf(loadedConfig.workspace),
 			...(loadedConfig.workspace.protectedSubdomains
 				? { protectedSubdomains: loadedConfig.workspace.protectedSubdomains }
@@ -308,8 +317,24 @@ export class UnknownBuildApp extends GkmError {
 async function declaredIn(
 	config: GkmConfig,
 	cwd: string,
+	asked: Partial<Pick<DiscoverOptions, 'providers'>>,
 ): Promise<ConstructManifest> {
-	return discover({ patterns: config.constructs, cwd });
+	return discover({ patterns: config.constructs, cwd, ...asked });
+}
+
+/** The stage a build's constructs are asked for: `--stage`, if it was given. */
+function stageOf(
+	workspace: NormalizedWorkspace | undefined,
+	stage: string | undefined,
+	profile: string | undefined,
+): Partial<Pick<DiscoverOptions, 'providers'>> {
+	return workspace && stage
+		? {
+				providers: stageProviders(workspace, stage, {
+					...(profile ? { profile } : {}),
+				}),
+			}
+		: {};
 }
 
 /**
@@ -572,6 +597,9 @@ export async function buildApp(input: BuildAppInput): Promise<AppBuildOutput> {
 	// the whole runtime graph inside its own toolchain. It runs before the build
 	// context rather than after the generators because the entry point's drivers
 	// are decided from it.
+	// With a stage, each construct says what backs it there — so one nothing
+	// creates on it stops the build, not the deploy.
+	const asked = stageOf(input.workspace, input.stage, input.profile);
 	const constructSources: Record<string, ConstructSource> = {};
 	const background: Record<string, string[]> = {};
 	const served: Record<string, string[]> = {};
@@ -583,6 +611,7 @@ export async function buildApp(input: BuildAppInput): Promise<AppBuildOutput> {
 				sources: constructSources,
 				background,
 				served,
+				...asked,
 			})
 		: {};
 
@@ -1588,6 +1617,7 @@ export async function workspaceBuildCommand(
 			constructs: await discover({
 				patterns: allConstructGlobs(workspace),
 				cwd: workspace.root,
+				...stageOf(workspace, options.stage, options.profile),
 			}),
 			backends: backendsOf(workspace),
 			...(workspace.protectedSubdomains

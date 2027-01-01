@@ -659,10 +659,11 @@ export const config = new EnvironmentParser(process.env)
 			mkdirSync(join(root, 'apps', 'api', 'src', 'constructs'), {
 				recursive: true,
 			});
-			// Discovery is structural: an id and a declaration are a construct.
+			// Discovery reads the mark and the shape, never the class.
 			writeFileSync(
 				join(root, 'apps', 'api', 'src', 'constructs', 'ledger.ts'),
 				`export const Ledger = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Ledger',
   environment: () => ({}),
   declare: () => [

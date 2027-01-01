@@ -33,7 +33,7 @@ import {
 	TELEMETRY_KEYS,
 } from '@geekmidas/manifest';
 import type { Declarable } from './construct-interface';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { serverCaller } from './environment';
 
 export interface TelemetryConfig {
@@ -69,6 +69,10 @@ export interface TelemetryConfig {
 export class Telemetry<TName extends string = string>
 	implements Declarable<TName>
 {
+	static {
+		markConstruct(Telemetry.prototype);
+	}
+
 	readonly id: TName;
 	readonly ignorePaths: readonly string[];
 	readonly attributes: Readonly<Record<string, string>>;

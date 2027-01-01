@@ -32,7 +32,7 @@ describe('deploy.objects.<stage>', () => {
 			UnknownStageProvider,
 		);
 		expect(() => checkStageProvider('objects', 'prod', 'minio')).toThrow(
-			"deploy.objects.prod is \"minio\", which is not a provider gkm has for objects. It takes 'external', { provider: 's3' }, false.",
+			"deploy.objects.prod is \"minio\", which is not a provider gkm has for objects. It takes 'external', { provider: 's3' }, a package's { provider: '<package>#<name>', options }, false.",
 		);
 		expect(() =>
 			checkStageProvider('objects', 'prod', { provider: 'minio' }),
@@ -75,7 +75,7 @@ describe('deploy.objects.<stage>', () => {
 		});
 		expect(result.success).toBe(false);
 		expect(JSON.stringify(result.error?.issues)).toContain(
-			"It takes 'external', { provider: 's3' }, false.",
+			"It takes 'external', { provider: 's3' }, a package's { provider: '<package>#<name>', options }, false.",
 		);
 	});
 
@@ -123,33 +123,49 @@ describe("what a stage's entry resolves to", () => {
 });
 
 describe('the hint a missing key is given', () => {
+	const bucket = { Uploads: { kind: 'objects', id: 'Uploads' } } as never;
+
 	it('names the command that creates it, and the credentials it needs', () => {
 		const hint = provisionHint(
 			workspace({ prod: { provider: 's3' } }) as never,
-			'objects',
-			'prod',
-		);
-		expect(hint).toBe(
-			"deploy.objects.prod is s3: gkm provision --stage prod creates it and writes this key, with the stage's AWS account — AWS_PROFILE, or AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (in CI, what aws-actions/configure-aws-credentials exports)",
-		);
-	});
-
-	it('names the construct, so the command provisions it alone', () => {
-		const hint = provisionHint(
-			workspace({ prod: { provider: 's3' } }) as never,
-			'objects',
+			bucket,
 			'prod',
 			'Uploads',
 		);
-		expect(hint).toMatch(
-			/^deploy\.objects\.prod is s3: gkm provision --stage prod --id Uploads creates it/,
+		expect(hint).toBe(
+			"deploy.objects.prod is s3: gkm provision --stage prod --id Uploads creates it and writes this key, with the stage's AWS account — AWS_PROFILE, or AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (in CI, what aws-actions/configure-aws-credentials exports)",
+		);
+	});
+
+	it('names the construct where it chose its provider itself', () => {
+		expect(
+			provisionHint(
+				workspace() as never,
+				{
+					Uploads: {
+						kind: 'objects',
+						id: 'Uploads',
+						provider: { provider: 's3' },
+					},
+				} as never,
+				'prod',
+				'Uploads',
+			),
+		).toMatch(
+			/^'Uploads' is on s3: gkm provision --stage prod --id Uploads creates it/,
 		);
 	});
 
 	it('is nothing for an external stage, whose keys are yours', () => {
-		expect(stageProviderNotes(workspace() as never, 'prod')).toEqual({});
+		expect(stageProviderNotes(workspace() as never, bucket, 'prod')).toEqual(
+			{},
+		);
 		expect(
-			stageProviderNotes(workspace({ prod: 'external' }) as never, 'prod'),
+			stageProviderNotes(
+				workspace({ prod: 'external' }) as never,
+				bucket,
+				'prod',
+			),
 		).toEqual({});
 	});
 
@@ -157,8 +173,9 @@ describe('the hint a missing key is given', () => {
 		expect(
 			stageProviderNotes(
 				workspace({ prod: { provider: 's3' } }) as never,
+				bucket,
 				'prod',
-			).objects?.accounted,
+			).Uploads?.accounted,
 		).toBe(true);
 	});
 });
@@ -216,12 +233,16 @@ describe('deploy.email.<stage>', () => {
 	it('accounts for mail a provider sends, naming what writes its keys', () => {
 		const notes = stageProviderNotes(
 			withEmail({ prod: { provider: 'ses' } }) as never,
+			{
+				Mail: { kind: 'email', id: 'Mail' },
+				Uploads: { kind: 'objects', id: 'Uploads' },
+			} as never,
 			'prod',
 		);
-		expect(notes.email?.accounted).toBe(true);
-		expect(notes.email?.hint).toMatch(
-			/^deploy\.email\.prod is ses: gkm provision --stage prod creates it/,
+		expect(notes.Mail?.accounted).toBe(true);
+		expect(notes.Mail?.hint).toMatch(
+			/^deploy\.email\.prod is ses: gkm provision --stage prod --id Mail creates it/,
 		);
-		expect(notes.objects).toBeUndefined();
+		expect(notes.Uploads).toBeUndefined();
 	});
 });

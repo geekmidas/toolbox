@@ -1,5 +1,6 @@
 /** Two constructs in one file, and a non-construct export beside them. */
 export const uploads = {
+	[Symbol.for('gkm.construct')]: true,
 	id: 'Uploads',
 	environment: () => ({}),
 	declare: () => [
@@ -8,6 +9,7 @@ export const uploads = {
 };
 
 export const mail = {
+	[Symbol.for('gkm.construct')]: true,
 	id: 'Mail',
 	environment: () => ({}),
 	declare: () => [

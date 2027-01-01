@@ -867,6 +867,38 @@ describe('WorkspaceConfigSchema', () => {
 			expect(message).toContain("'production', 'staging'");
 		});
 
+		it.each([
+			['a package kind', '@acme/newsletter', '@acme/newsletter#acme'],
+			['a kind gkm ships', 'email', '@acme/mail#acme'],
+		])('takes a package provider, keeping it, for %s', (_what, kind, provider) => {
+			const deploy = {
+				[kind]: { production: { provider, options: { a: 1 } } },
+			};
+
+			expect(
+				validateWorkspaceConfig({ ...base, deploy } as never).deploy,
+			).toMatchObject(deploy);
+		});
+
+		it.each([
+			[
+				'a stage it does not deploy',
+				{ preview: 'external' },
+				"stage 'preview'",
+			],
+			['no provider at all', { production: 'nowhere' }, 'nowhere'],
+		])('refuses a package kind with %s', (_what, stages, text) => {
+			const result = safeValidateWorkspaceConfig({
+				...base,
+				deploy: { '@acme/newsletter': stages },
+			} as never);
+
+			expect([result.success, JSON.stringify(result.error)]).toEqual([
+				false,
+				expect.stringContaining(text),
+			]);
+		});
+
 		it('refuses the local stage in domains', () => {
 			const result = safeValidateWorkspaceConfig({
 				...base,

@@ -11,6 +11,11 @@
  * `Service` (`{ serviceName, register }`) simply does not match
  * `{ id, declare, service }`, with no `instanceof` anywhere.
  *
+ * One contract for every construct: the ones this package ships and the ones a
+ * package defines (`defineConstruct`) implement the same interface, carry the
+ * same mark ({@link CONSTRUCT}) and are found by the same guard
+ * ({@link isConstruct}). gkm has no list of the classes it knows.
+ *
  * Lives in its own module while the existing abstract `Construct` class is
  * still in use; it takes that name once the class is gone.
  */
@@ -23,6 +28,65 @@ import type {
 	Reader,
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
+import type { ProviderOption } from './provider';
+
+/**
+ * The mark every construct carries.
+ *
+ * A registered symbol, so one built by a second copy of this package — a
+ * construct package with its own, two versions in a lockfile — carries the
+ * same mark, where `instanceof` would say it is something else.
+ *
+ * Absent from the interfaces below on purpose: a type that demanded it would
+ * make two copies' constructs incompatible at compile time, which is the
+ * problem it exists to avoid.
+ */
+export const CONSTRUCT = Symbol.for('gkm.construct');
+
+/**
+ * Mark a value as a construct. `defineConstruct` and the classes this package
+ * ships do it for themselves; a construct written by hand against
+ * {@link Construct} calls it once.
+ *
+ * On a class's prototype it marks every instance. Not enumerable, so a spread
+ * copy — which is no construct — does not carry it.
+ */
+export function markConstruct<T extends object>(value: T): T {
+	Object.defineProperty(value, CONSTRUCT, { value: true });
+	return value;
+}
+
+/** Whether a value carries the mark, whatever its shape. */
+export function isMarkedConstruct(value: unknown): value is object {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		(value as { [CONSTRUCT]?: unknown })[CONSTRUCT] === true
+	);
+}
+
+/**
+ * Whether a value is a construct: it carries the mark, has an id, and can say
+ * what it declares and what it gives the processes that depend on it.
+ *
+ * The one check, for gkm and for anyone else. Never `instanceof` — see
+ * {@link CONSTRUCT}. It says nothing of `service`: a `MobileApp` or a `Worker`
+ * hands nobody a client and is a construct all the same. {@link isConsumable}
+ * is the narrower question.
+ */
+export function isConstruct(
+	value: unknown,
+): value is Omit<Construct, 'service'> {
+	if (!isMarkedConstruct(value)) return false;
+	const candidate = value as Partial<Construct>;
+
+	return (
+		typeof candidate.id === 'string' &&
+		candidate.id.length > 0 &&
+		typeof candidate.declare === 'function' &&
+		typeof candidate.environment === 'function'
+	);
+}
 
 /**
  * @typeParam TName - the construct's canonical id, PascalCase. Keeping it a
@@ -59,6 +123,12 @@ export interface Construct<TName extends string = string, TClient = never> {
 	readonly service: [TClient] extends [never]
 		? never
 		: Service<Uncapitalize<TName>, TClient>;
+
+	/**
+	 * What backs it on each stage, for a kind a provider can create. Read at
+	 * build and deploy only; see {@link ProviderOption}.
+	 */
+	readonly provider?: ProviderOption | undefined;
 }
 
 /**
@@ -287,6 +357,21 @@ export function databaseEdges(
 	return { _constructs: [...kept, source.id], _databaseEdge: source.id };
 }
 
+/**
+ * Whether a value has a construct's shape without its mark — which is written
+ * by hand and never marked, not something else.
+ */
+export function looksLikeConstruct(value: unknown): value is { id: string } {
+	if (typeof value !== 'object' || value === null) return false;
+	const candidate = value as Partial<Construct>;
+	return (
+		!isMarkedConstruct(value) &&
+		typeof candidate.id === 'string' &&
+		typeof candidate.declare === 'function' &&
+		typeof candidate.environment === 'function'
+	);
+}
+
 /** Something that is not a construct was passed to `.dependsOn()`. */
 export class NotAConstruct extends Error {
 	constructor(readonly value: unknown) {
@@ -297,28 +382,24 @@ export class NotAConstruct extends Error {
 
 		super(
 			`.dependsOn() takes constructs, and was given ${name}. ` +
-				`Pass it to .services([…]) instead.`,
+				(looksLikeConstruct(value)
+					? `It has a construct's shape and not its mark: build it with ` +
+						`defineConstruct(…), or pass it to markConstruct(…), from ` +
+						`@geekmidas/constructs.`
+					: `Pass it to .services([…]) instead.`),
 		);
 		this.name = 'NotAConstruct';
 	}
 }
 
 /**
- * Whether a value is a construct rather than a bare `Service`.
- *
- * Structural rather than `instanceof`: a construct from a second copy of
- * `@geekmidas/constructs` — a linked workspace, two versions in a lockfile — is
- * still a construct, and `instanceof` is exactly the check that says otherwise.
+ * Whether a value is a construct that hands out a client — {@link isConstruct},
+ * and a `service` — rather than a bare `Service` or a construct with none.
  */
 export function isConsumable(value: unknown): value is Consumable {
-	if (typeof value !== 'object' || value === null) return false;
-
-	const candidate = value as Partial<Consumable>;
-
 	return (
-		typeof candidate.id === 'string' &&
-		typeof candidate.declare === 'function' &&
-		typeof (candidate.service as Service | undefined)?.serviceName === 'string'
+		isConstruct(value) &&
+		typeof (value as Partial<Consumable>).service?.serviceName === 'string'
 	);
 }
 

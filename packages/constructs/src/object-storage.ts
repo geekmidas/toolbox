@@ -19,11 +19,13 @@ import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import { createStorageClient, type StorageClient } from '@geekmidas/storage';
 import {
 	type Construct,
+	markConstruct,
 	type ServerHalf,
 	serverHalfOf,
 } from './construct-interface';
 import { environmentValues, storageEnvironmentValues } from './environment';
 import { expiryDays, type ObjectExpiry } from './expire';
+import type { ObjectsProvider, ProviderOption } from './provider';
 import { readOnlyStorage } from './readOnlyStorage';
 
 export {
@@ -40,6 +42,12 @@ export interface ObjectStorageOptions {
 	 * written — `{ 'quotes/': { days: 30 } }`.
 	 */
 	expire?: ObjectExpiry;
+	/**
+	 * What backs it on each stage: a provider, or a function of
+	 * `{ stage, env }` returning one. Defaults to the stage's
+	 * `deploy.objects.<stage>`, which this replaces. See {@link ProviderOption}.
+	 */
+	provider?: ObjectsProvider;
 }
 
 /**
@@ -67,6 +75,15 @@ export class ObjectStorageReadOnly extends Error {
 export class ObjectStorage<TName extends string = string>
 	implements Construct<TName, StorageClient>
 {
+	static {
+		markConstruct(ObjectStorage.prototype);
+	}
+
+	/** What backs it, as written: see {@link ProviderOption}. */
+	get provider(): ProviderOption | undefined {
+		return this.options.provider;
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, StorageClient>;
 

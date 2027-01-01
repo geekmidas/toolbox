@@ -1,4 +1,5 @@
 // @vitest-environment node
+
 import {
 	ForbiddenError,
 	UnauthorizedError,
@@ -8,6 +9,7 @@ import type { Logger } from '@geekmidas/logger';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Authenticator } from '../../construct-interface';
+import { markConstruct } from '../../construct-interface';
 import { TestEndpointAdaptor } from '../../endpoints/TestEndpointAdaptor';
 import { RestApi } from '../../rest-api';
 import { WebSocketApi } from '../../websocket-api';
@@ -47,8 +49,9 @@ const realtime = new WebSocketApi('Realtime', {
 function ledger() {
 	const registered: number[] = [];
 	const id = `Ledger${Math.random().toString(36).slice(2)}`;
-	const construct = {
+	const construct = markConstruct({
 		id,
+		environment: () => ({}),
 		service: {
 			serviceName: 'ledger' as const,
 			async register() {
@@ -57,7 +60,7 @@ function ledger() {
 			},
 		},
 		declare: () => [],
-	};
+	});
 	return { construct, registered };
 }
 

@@ -59,7 +59,41 @@ export interface Node {
 	 * checks the result against this, which catches app/infra drift at synth.
 	 */
 	requires?: readonly string[];
+	/**
+	 * What backs it on the stage the manifest was read for, where the construct
+	 * names it: see {@link ProviderChoice}. Absent, the stage's config decides.
+	 * `'unresolved'` when the construct chooses by stage and the manifest was
+	 * read for none — reading a choice from it is an error, never a default.
+	 */
+	provider?: ProviderChoice | 'unresolved';
 }
+
+/**
+ * A provider, as a construct names it: its name and its options, and no code.
+ *
+ * `provider` is a provider gkm ships (`'s3'`), or one from a package —
+ * `<package>#<name>`, `'@acme/newsletter#acme'`. gkm loads the implementation
+ * at build and deploy, from the project's own `node_modules`, so an app's
+ * bundle carries the name and never the provider.
+ */
+export interface ProviderDescriptor<
+	TName extends string = string,
+	TOptions extends object = object,
+> {
+	readonly provider: TName;
+	readonly options?: TOptions;
+}
+
+/**
+ * What backs a construct on a stage.
+ *
+ * - a {@link ProviderDescriptor} — that provider creates it;
+ * - `'fake'` — the local stage's stand-in: the project's `test/fakes/<id>.ts`,
+ *   or the container gkm runs for a kind it ships. Never a deployed stage's;
+ * - `'external'` — nothing is created: the stage's secrets hold its keys, set
+ *   by hand.
+ */
+export type ProviderChoice = 'external' | 'fake' | ProviderDescriptor;
 
 /**
  * A dependency edge. Records only *what* is depended on — never permissions.
@@ -1192,6 +1226,40 @@ export const TELEMETRY_KEYS = [
 
 export type TelemetryKey = (typeof TELEMETRY_KEYS)[number];
 
+/**
+ * A kind from outside gkm: `<package>/<name>`, `'@acme/newsletter'`. The slash
+ * is what keeps it apart from a built-in kind, which never has one — so a
+ * package cannot take over a kind, nor a later gkm collide with a package's.
+ */
+export type CustomKind = `${string}/${string}`;
+
+/**
+ * A construct of a kind gkm does not know, from a package's
+ * `defineConstruct(…)`.
+ *
+ * It says what every declaration says — an id, the keys it provides, what it
+ * depends on — and nothing gkm would have to understand. The provider the
+ * construct names creates it, and each of `provides` is a key that provider
+ * writes into the stage's secrets.
+ */
+export interface CustomDeclaration extends Node {
+	kind: CustomKind;
+	dependencies?: readonly Dependency[];
+	/** Whatever its provider reads. Plain data: it crosses processes as JSON. */
+	config?: Readonly<Record<string, unknown>>;
+}
+
+/** Whether a kind is a package's own rather than one gkm ships. */
+export function isCustomKind(kind: string): kind is CustomKind {
+	return kind.includes('/');
+}
+
+export function isCustomDeclaration(
+	declaration: Declaration | undefined,
+): declaration is CustomDeclaration {
+	return declaration !== undefined && isCustomKind(declaration.kind);
+}
+
 export type Declaration =
 	| ObjectsDeclaration
 	| FileServerDeclaration
@@ -1217,7 +1285,8 @@ export type Declaration =
 	| CronDeclaration
 	| TelemetryDeclaration
 	| MapsDeclaration
-	| WebhooksDeclaration;
+	| WebhooksDeclaration
+	| CustomDeclaration;
 
 /** A declaration that provisions nothing of its own and names a parent. */
 /**

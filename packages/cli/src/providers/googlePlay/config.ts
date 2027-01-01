@@ -3,6 +3,7 @@
  * HTTP clients, so the workspace schema checks an entry without them.
  */
 
+import type { GooglePlayOptions } from '@geekmidas/constructs';
 import { GkmError } from '../../errors';
 import { GOOGLE_PROVISIONING } from '../google/provisioning.js';
 import type { ProviderConfig, ResourceProvider } from '../types.js';
@@ -13,19 +14,8 @@ import type { ProviderConfig, ResourceProvider } from '../types.js';
  * Cloud project, its access to the app in Play Console, its key in EAS, and
  * the store listing kept beside the app.
  */
-export interface GooglePlayConfig {
+export interface GooglePlayConfig extends GooglePlayOptions {
 	provider: 'google-play';
-	/**
-	 * The Play developer account: the number in Play Console's address,
-	 * `https://play.google.com/console/developers/<id>/…`.
-	 */
-	developer: string;
-	/**
-	 * The Google Cloud project the publishing service account lives in.
-	 * Defaults to `<workspace>-play`, made when absent — one for every stage,
-	 * since every stage publishes the same app. `--project` wins over it.
-	 */
-	project?: string;
 }
 
 /** `deploy.mobile.<stage>` holds a field the `google-play` provider does not take. */

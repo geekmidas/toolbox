@@ -1,5 +1,9 @@
+import type { S3Options } from '@geekmidas/constructs';
 import type { ComposeProxy } from '@geekmidas/edge/routes';
-import type { ConstructManifest } from '@geekmidas/manifest';
+import type {
+	ConstructManifest,
+	ProviderDescriptor,
+} from '@geekmidas/manifest';
 import type { StageCdnConfig } from '../compose/cdnConfig.js';
 import type { DnsRecordsMode } from '../compose/dnsConfig.js';
 import type { AwsRegion, StateConfig } from '../deploy/StateProvider.js';
@@ -339,7 +343,11 @@ export type StageTelemetryConfig =
  * }
  * ```
  */
-export type StageObjectsConfig = 'external' | S3ObjectsConfig | false;
+export type StageObjectsConfig =
+	| 'external'
+	| S3ObjectsConfig
+	| PackageProviderConfig
+	| false;
 
 /**
  * What receives one deployed stage's inboxes — `deploy.inbox`, by stage:
@@ -357,7 +365,11 @@ export type StageObjectsConfig = 'external' | S3ObjectsConfig | false;
  * inbox: { production: { provider: 'ses', region: 'eu-west-1' } }
  * ```
  */
-export type StageInboxConfig = 'external' | SesInboxConfig | false;
+export type StageInboxConfig =
+	| 'external'
+	| SesInboxConfig
+	| PackageProviderConfig
+	| false;
 
 /**
  * What sends one deployed stage's mail — `deploy.email`, by stage:
@@ -382,7 +394,11 @@ export type StageInboxConfig = 'external' | SesInboxConfig | false;
  * }
  * ```
  */
-export type StageEmailConfig = 'external' | SesEmailConfig | false;
+export type StageEmailConfig =
+	| 'external'
+	| SesEmailConfig
+	| PackageProviderConfig
+	| false;
 
 /**
  * What sets one deployed stage's mobile apps up in the stores —
@@ -401,7 +417,11 @@ export type StageEmailConfig = 'external' | SesEmailConfig | false;
  * mobile: { production: { provider: 'google-play', developer: '5551234567' } }
  * ```
  */
-export type StageMobileConfig = 'external' | GooglePlayConfig | false;
+export type StageMobileConfig =
+	| 'external'
+	| GooglePlayConfig
+	| PackageProviderConfig
+	| false;
 
 /**
  * What makes one deployed stage's Maps keys — `deploy.maps`, by stage:
@@ -419,7 +439,11 @@ export type StageMobileConfig = 'external' | GooglePlayConfig | false;
  * maps: { production: { provider: 'google', project: 'acme-maps' } }
  * ```
  */
-export type StageMapsConfig = 'external' | GoogleMapsConfig | false;
+export type StageMapsConfig =
+	| 'external'
+	| GoogleMapsConfig
+	| PackageProviderConfig
+	| false;
 
 /**
  * One deployed compose stage's backups — `deploy.backups`, by stage.
@@ -468,23 +492,19 @@ export interface StagePitrConfig {
 	walGVersion?: string;
 }
 
+/**
+ * A provider a package brings (`defineProvider`), by its full name —
+ * `'@acme/newsletter#acme'` — with its options. What the package's own typed
+ * function returns: `acme({ region: 'eu' })`.
+ */
+export type PackageProviderConfig = ProviderDescriptor<`${string}#${string}`>;
+
+/** What creates one stage's constructs of a package's own kind. */
+export type StageCustomConfig = 'external' | PackageProviderConfig | false;
+
 /** `objects: { provider: 's3' }` — a bucket per construct in the stage's account. */
-export interface S3ObjectsConfig {
+export interface S3ObjectsConfig extends S3Options {
 	provider: 's3';
-	/**
-	 * Where the buckets are created. Defaults to the secrets store's region,
-	 * then `AWS_REGION`.
-	 */
-	region?: string;
-	/** Keep previous versions of every object. Defaults to the construct's own `versioned`. */
-	versioning?: boolean;
-	/**
-	 * Serve each file server through a CDN on `<fileserver>.<domain>`: a
-	 * CloudFront distribution reading the bucket, its certificate and its DNS
-	 * records, all created by the deploy. On by default, which needs the
-	 * stage to have a domain; `false` serves from the bucket's own endpoint.
-	 */
-	cdn?: boolean;
 }
 
 /** Shared by every provider. */
@@ -612,26 +632,46 @@ export interface DeployConfig<S extends string = string> {
 	/**
 	 * What backs each deployed stage's buckets — the `objects` kind that
 	 * `ObjectStorage` and `FileServer` produce. See {@link StageObjectsConfig}.
+	 *
+	 * @deprecated Name the provider where the construct is written: `provider`,
+	 *   a value or a function of `{ stage, env }`. This is the default for a
+	 *   construct that names none.
 	 */
 	objects?: StageMap<S, StageObjectsConfig>;
 	/**
 	 * What receives each deployed stage's inboxes — the `inbox` kind `Inbox`
 	 * produces. See {@link StageInboxConfig}.
+	 *
+	 * @deprecated Name the provider where the construct is written: `provider`,
+	 *   a value or a function of `{ stage, env }`. This is the default for a
+	 *   construct that names none.
 	 */
 	inbox?: StageMap<S, StageInboxConfig>;
 	/**
 	 * What sends each deployed stage's mail — the `email` kind `Email`
 	 * produces. See {@link StageEmailConfig}.
+	 *
+	 * @deprecated Name the provider where the construct is written: `provider`,
+	 *   a value or a function of `{ stage, env }`. This is the default for a
+	 *   construct that names none.
 	 */
 	email?: StageMap<S, StageEmailConfig>;
 	/**
 	 * What sets each deployed stage's mobile apps up in the stores — the
 	 * `mobile-app` kind `MobileApp` produces. See {@link StageMobileConfig}.
+	 *
+	 * @deprecated Name the provider where the construct is written: `provider`,
+	 *   a value or a function of `{ stage, env }`. This is the default for a
+	 *   construct that names none.
 	 */
 	mobile?: StageMap<S, StageMobileConfig>;
 	/**
 	 * What makes each deployed stage's Maps keys — the `maps` kind `Maps`
 	 * produces. See {@link StageMapsConfig}.
+	 *
+	 * @deprecated Name the provider where the construct is written: `provider`,
+	 *   a value or a function of `{ stage, env }`. This is the default for a
+	 *   construct that names none.
 	 */
 	maps?: StageMap<S, StageMapsConfig>;
 	/**
@@ -651,6 +691,13 @@ export interface DeployConfig<S extends string = string> {
 	 * ```
 	 */
 	cdn?: StageMap<S, StageCdnConfig>;
+	/**
+	 * What creates a package's own constructs, by kind and stage.
+	 *
+	 * @deprecated Name the provider where the construct is written —
+	 *   `new Newsletter('News', { provider: ({ stage }) => … })`.
+	 */
+	[kind: `${string}/${string}`]: StageMap<S, StageCustomConfig> | undefined;
 }
 
 /**

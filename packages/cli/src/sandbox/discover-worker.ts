@@ -10,11 +10,13 @@
  * the host passes them on.
  */
 
+import { ProviderValuesNeeded } from '../providers/resolution.js';
 import { type BoundSubscriber, discover } from '../reconcile/discover';
 import {
 	answer,
 	errorData,
 	liveValuePaths,
+	mountedSecrets,
 	registerAdjacentTsconfig,
 } from './workerRuntime';
 
@@ -23,6 +25,10 @@ async function main(): Promise<void> {
 		const request = JSON.parse(process.argv[2] ?? '{}') as {
 			patterns: string[];
 			cwd: string;
+			/** The stage the constructs choose their providers for. */
+			stage?: string;
+			/** Kinds whose providers the run chose itself. */
+			overridden?: string[];
 		};
 		await registerAdjacentTsconfig();
 
@@ -33,6 +39,15 @@ async function main(): Promise<void> {
 			cwd: request.cwd,
 			background,
 			subscribers,
+			...(request.stage !== undefined
+				? {
+						questions: {
+							stage: request.stage,
+							known: await mountedSecrets(),
+							overridden: request.overridden ?? [],
+						},
+					}
+				: {}),
 		});
 
 		const paths = liveValuePaths(manifest);
@@ -47,6 +62,10 @@ async function main(): Promise<void> {
 					},
 		);
 	} catch (error) {
+		if (error instanceof ProviderValuesNeeded) {
+			answer({ reason: 'needs', needs: [...error.needs] });
+			return;
+		}
 		answer({ reason: 'failed', error: errorData(error) });
 	}
 }

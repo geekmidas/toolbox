@@ -24,6 +24,11 @@ export {
 	type CronSchedule,
 } from './aws/Cron';
 export {
+	Custom,
+	CustomNotProvisioned,
+	type CustomProps,
+} from './aws/Custom';
+export {
 	Database,
 	DatabaseNeedsVpc,
 	type DatabaseProps,

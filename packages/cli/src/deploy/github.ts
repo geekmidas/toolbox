@@ -43,16 +43,18 @@ import {
 	UntagRoleCommand,
 	UpdateAssumeRolePolicyCommand,
 } from '@aws-sdk/client-iam';
+import { awsCloud, googleCloud } from '../clouds/builtins';
 import { loadWorkspaceConfig } from '../config.js';
 import { GkmError } from '../errors';
 import { canPrompt } from '../prompt.js';
-import { stageClouds } from '../providers/clouds.js';
+import { cloudSecrets, needsCloud, stageClouds } from '../providers/clouds.js';
 import { googleClient } from '../providers/google/client.js';
 import {
 	CLOUD_PLATFORM_SCOPE,
 	type GoogleSignIn,
 } from '../providers/google/gcloud.js';
 import { googleSignIn } from '../providers/google/signIn.js';
+import { stageProviders } from '../providers/resolution.js';
 import { discover } from '../reconcile/discover.js';
 import { constructGlobs } from '../reconcile/workspace.js';
 import { getKeyPath, keystoreProject, readKey } from '../secrets/keystore.js';
@@ -407,6 +409,9 @@ export async function deployGithubCommand(
 	const manifest = await discover({
 		patterns: constructGlobs(workspace),
 		cwd: workspace.root,
+		providers: stageProviders(workspace, options.stage, {
+			...(options.profile ? { profile: options.profile } : {}),
+		}),
 	});
 	const access = deployAccess(
 		workspace,
@@ -417,10 +422,11 @@ export async function deployGithubCommand(
 	// Google whenever one of the stage's providers works there — the answer
 	// the deploy and the workflow read too. A stage that needs nothing of
 	// AWS and uses Google is not asked for AWS credentials at all.
-	const clouds = stageClouds(workspace, options.stage);
-	const google = clouds.google
-		? planGoogleTrust({
+	const clouds = await stageClouds(workspace, manifest, options.stage);
+	const google = needsCloud(clouds, googleCloud.name)
+		? await planGoogleTrust({
 				workspace,
+				manifest,
 				stage: options.stage,
 				repo,
 				...(options.project ? { project: options.project } : {}),
@@ -428,7 +434,7 @@ export async function deployGithubCommand(
 		: undefined;
 	const aws = !(
 		google &&
-		!clouds.aws &&
+		!needsCloud(clouds, awsCloud.name) &&
 		access.kind === 'scoped' &&
 		access.describe.length === 0
 	);
@@ -592,6 +598,14 @@ export async function deployGithubCommand(
 	} else {
 		logger.log(
 			`  ⚠ No secrets key for "${options.stage}"; run gkm secrets:init --stage ${options.stage}, then this again.`,
+		);
+	}
+
+	// A package's cloud: its credential is a secret only its owner can issue.
+	const secrets = cloudSecrets(clouds);
+	for (const name of secrets) {
+		logger.log(
+			`  ⚠ The deploy signs in with ${name}: gh secret set ${name} --env ${options.stage} --repo ${repo}`,
 		);
 	}
 

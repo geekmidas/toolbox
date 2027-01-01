@@ -42,7 +42,7 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import {
 	type Cipher,
 	type CipherDriver,
@@ -98,6 +98,10 @@ export class UnregisteredEncryptionScheme extends Error {
 export class Encryption<TName extends string = string>
 	implements Construct<TName, Cipher>
 {
+	static {
+		markConstruct(Encryption.prototype);
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, Cipher>;
 

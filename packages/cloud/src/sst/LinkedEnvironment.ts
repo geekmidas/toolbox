@@ -24,7 +24,13 @@ export class LinkedEnvironment {
 	) {
 		this.linkByName = new Map(links.map((link) => [link._id, link]));
 		const linkRecord: LinkRecord = Object.fromEntries(
-			links.map((link) => [link._id, { type: link._type }]),
+			links.map((link) => [
+				link._id,
+				{
+					type: link._type,
+					...(link.envKeys ? { envKeys: link.envKeys } : {}),
+				},
+			]),
 		);
 		this.validator = new EnvValidator(linkRecord, {
 			platform: 'aws',

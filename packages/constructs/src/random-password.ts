@@ -43,12 +43,16 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { environmentValues, serverCaller } from './environment';
 
 export class RandomPassword<TName extends string = string>
 	implements Construct<TName, string>
 {
+	static {
+		markConstruct(RandomPassword.prototype);
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, string>;
 

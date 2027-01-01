@@ -6,6 +6,7 @@
  * the way `checkStageTelemetry` does for `deploy.telemetry`.
  */
 
+import { type CustomKind, isCustomKind } from '@geekmidas/manifest';
 import { GkmError } from '../errors';
 import { assertDeployedStageKeys } from '../workspace/stages.js';
 import {
@@ -73,23 +74,45 @@ export function providerNamesOf(kind: ProviderKind): string[] {
 }
 
 /** What `deploy.<kind>.<stage>` may be, for messages. */
-function accepted(kind: ProviderKind): string {
+function accepted(kind: string): string {
 	return [
 		"'external'",
-		...providerNamesOf(kind).map((name) => `{ provider: '${name}' }`),
+		...(isCustomKind(kind)
+			? []
+			: providerNamesOf(kind as ProviderKind).map(
+					(name) => `{ provider: '${name}' }`,
+				)),
+		"a package's { provider: '<package>#<name>', options }",
 		'false',
 	].join(', ');
+}
+
+/** `deploy.objects`, `deploy['@acme/newsletter']`. */
+export function deployKey(kind: string): string {
+	return isCustomKind(kind) ? `deploy['${kind}']` : `deploy.${kind}`;
+}
+
+/**
+ * The `deploy` keys that are a package's own kind — `'@acme/newsletter'` —
+ * rather than one of gkm's settings.
+ */
+export function customKindsOf(
+	deploy: Readonly<Record<string, unknown>> | undefined,
+): CustomKind[] {
+	return Object.keys(deploy ?? {})
+		.filter(isCustomKind)
+		.sort();
 }
 
 /** An entry that names no provider gkm has, or is not an entry at all. */
 export class UnknownStageProvider extends GkmError {
 	constructor(
-		readonly kind: ProviderKind,
+		readonly kind: string,
 		readonly stage: string,
 		readonly value: unknown,
 	) {
 		super(
-			`deploy.${kind}.${stage} is ${JSON.stringify(value)}, which is not a ` +
+			`${deployKey(kind)}.${stage} is ${JSON.stringify(value)}, which is not a ` +
 				`provider gkm has for ${kind}. It takes ${accepted(kind)}.`,
 		);
 		this.name = 'UnknownStageProvider';
@@ -103,16 +126,26 @@ export class UnknownStageProvider extends GkmError {
  * @throws {UnknownStageProvider} for anything else — `'minio'` included
  */
 export function checkStageProvider(
-	kind: ProviderKind,
+	kind: ProviderKind | CustomKind,
 	stage: string,
 	value: unknown,
 ): StageProviderEntry {
 	if (value === 'external' || value === false) return value;
 	if (value && typeof value === 'object' && !Array.isArray(value)) {
-		const name = (value as { provider?: unknown }).provider;
+		const { provider: name, options } = value as {
+			provider?: unknown;
+			options?: unknown;
+		};
+		// A package's: its own schema checks the options once it is loaded.
+		if (typeof name === 'string' && name.includes('#')) {
+			return { provider: name, options } as ProviderConfig;
+		}
+		const checks: Readonly<
+			Record<string, (stage: string, config: ProviderConfig) => ProviderConfig>
+		> = isCustomKind(kind) ? {} : CHECKS[kind];
 		const check =
-			typeof name === 'string' && Object.hasOwn(CHECKS[kind], name)
-				? CHECKS[kind][name]
+			typeof name === 'string' && Object.hasOwn(checks, name)
+				? checks[name]
 				: undefined;
 		if (check) return check(stage, value as ProviderConfig);
 	}
@@ -161,22 +194,24 @@ export class ProviderNotForLocalStage extends GkmError {
  * @throws {UnknownStageKey} for a key that is no stage of the workspace's
  */
 export function assertProviderStageKeys(
-	kind: ProviderKind,
+	kind: ProviderKind | CustomKind,
 	map: Readonly<Record<string, unknown>> | undefined,
 	stages: { local?: string; deployed?: readonly string[] } | undefined,
 ): void {
 	if (!map || !stages) return;
-	const rule = LOCAL_PROVIDER_RULES[kind];
+	// A package's kind has no stand-in here: the local stage may name what
+	// creates it, as any other may.
+	const rule = isCustomKind(kind) ? undefined : LOCAL_PROVIDER_RULES[kind];
 	const local = stages.local;
 	const rest = Object.fromEntries(
 		Object.entries(map).filter(([stage]) => stage !== local),
 	);
 	if (local !== undefined && Object.hasOwn(map, local)) {
-		if (rule.mode !== 'provisioned') {
-			throw new ProviderNotForLocalStage(kind, local, rule);
+		if (rule && rule.mode !== 'provisioned') {
+			throw new ProviderNotForLocalStage(kind as ProviderKind, local, rule);
 		}
 	}
-	assertDeployedStageKeys(`deploy.${kind}`, rest, stages);
+	assertDeployedStageKeys(deployKey(kind), rest, stages);
 }
 
 /**

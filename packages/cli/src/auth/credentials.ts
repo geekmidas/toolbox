@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { StoredLogin } from '../clouds/define';
 import { gkmHome } from '../home';
 
 /**
@@ -35,6 +36,8 @@ export interface StoredCredentials {
 		/** When the credentials were stored */
 		storedAt: string;
 	};
+	/** Logins to clouds packages register (`defineCloud`), by cloud. */
+	clouds?: Record<string, StoredLogin>;
 }
 
 /**

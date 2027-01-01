@@ -23,6 +23,7 @@ import {
 import { loadWorkspaceConfig } from '../config';
 import { loadSecretsForApp } from '../credentials';
 import { GkmError } from '../errors';
+import { stageProviders } from '../providers/resolution.js';
 import { type ConstructSource, discover } from '../reconcile/discover';
 import { stageEnv } from '../reconcile/env.js';
 import {
@@ -145,6 +146,7 @@ export async function readyStage(
 		patterns: constructGlobs(workspace),
 		cwd: workspace.root,
 		sources,
+		providers: stageProviders(workspace, target),
 	});
 
 	const reconciled = await reconcileWorkspace(workspace, {

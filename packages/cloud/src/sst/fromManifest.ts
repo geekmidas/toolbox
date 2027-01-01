@@ -34,6 +34,7 @@ import {
 	IMAGE_ORIGINS_KEY,
 	imageOriginSources,
 	imageOrigins,
+	isCustomKind,
 	isHostedDeclaration,
 	isWildcardSite,
 	mapsCredentialValue,
@@ -63,6 +64,7 @@ import {
 } from './aws/Cache';
 import { Credential } from './aws/Credential';
 import { Cron, type CronSchedule } from './aws/Cron';
+import { Custom } from './aws/Custom';
 import { Database, DatabaseNeedsVpc, type DatabaseProps } from './aws/Database';
 import { DatabaseBootstrap } from './aws/DatabaseBootstrap';
 import { DatabaseReader, DatabaseSchema } from './aws/DerivedDatabase';
@@ -1335,9 +1337,18 @@ export function subscribeInboxes(
 	}
 }
 
+/** A package's construct: its provider made it, and this links the values. */
+const custom: Provisioner = (_stack, d, props) =>
+	new Custom(d.id, {
+		kind: d.kind,
+		provides: d.provides ?? [],
+		values: props as Record<string, $util.Input<string>>,
+	});
+
 /** The provisioner for a kind. Pure — the lookup is testable without Pulumi. */
 export function provisionerFor(kind: DeclarationKind): Provisioner {
-	const provisioner = PROVISIONERS[kind];
+	const provisioner =
+		PROVISIONERS[kind] ?? (isCustomKind(kind) ? custom : undefined);
 	if (!provisioner) {
 		throw new UnknownDeclarationKind(kind, Object.keys(PROVISIONERS));
 	}
@@ -1483,7 +1494,9 @@ export function fromManifest<
 			// name *is* its key, and a check that derived it differently from the
 			// thing being checked would pass on drift instead of catching it.
 			Object.keys(component.provides()).map((role) =>
-				providedKeyFor(id, declaration.kind, role),
+				component instanceof Custom
+					? role
+					: providedKeyFor(id, declaration.kind, role),
 			),
 		);
 
@@ -1594,7 +1607,10 @@ export function resolveEdges(
 
 		link.push(component);
 		for (const key of resolveEnvKeys({
-			[dependency.target]: { type: component._type as string },
+			[dependency.target]: {
+				type: component._type as string,
+				...(component instanceof Custom ? { envKeys: component.envKeys } : {}),
+			},
 		})) {
 			envKeys.add(key);
 		}

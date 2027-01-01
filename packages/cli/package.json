@@ -55,6 +55,16 @@
 				"default": "./dist/target/public.cjs"
 			}
 		},
+		"./extend": {
+			"import": {
+				"types": "./dist/extend/public.d.mts",
+				"default": "./dist/extend/public.mjs"
+			},
+			"require": {
+				"types": "./dist/extend/public.d.cts",
+				"default": "./dist/extend/public.cjs"
+			}
+		},
 		"./next": {
 			"import": {
 				"types": "./dist/next.d.mts",

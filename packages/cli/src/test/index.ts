@@ -9,6 +9,7 @@ import {
 } from '../credentials';
 import { sniffAppEnvironment } from '../deploy/sniffer';
 import { GkmError } from '../errors';
+import { stageProviders } from '../providers/resolution.js';
 import { pgClient } from '../reconcile/clients.js';
 import { primaryPortKey } from '../reconcile/containers';
 import { assertTestCredentials } from '../reconcile/fakes.js';
@@ -218,6 +219,7 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 					),
 				],
 				patterns: constructGlobs(workspace),
+				providers: stageProviders(workspace, TEST_STAGE),
 				cacheBackend: backendsOf(workspace).cache,
 				eventsBackend: backendsOf(workspace).events,
 				stage: TEST_STAGE,
@@ -378,6 +380,7 @@ async function migrateTestStage(
 		patterns: constructGlobs(workspace),
 		cwd: workspace.root,
 		sources,
+		providers: stageProviders(workspace, TEST_STAGE),
 	});
 
 	const { migrations, seeds } = await migrateAndSeed({

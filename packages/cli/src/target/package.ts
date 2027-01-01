@@ -17,7 +17,7 @@ export interface TargetPackageManifest {
 	main?: string;
 	module?: string;
 	exports?: unknown;
-	gkm?: { runtime?: unknown };
+	gkm?: { runtime?: unknown; providers?: unknown; clouds?: unknown };
 }
 
 export interface LocatedPackage {

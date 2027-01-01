@@ -110,7 +110,7 @@ import {
 	subscriberRoute,
 } from '../generators/subscriberRoute.js';
 import { gkmHome } from '../home';
-import { stageProvider } from '../providers/config.js';
+import { constructsOn, providerOf } from '../providers/choice.js';
 import { provisionHint, stageProviderNotes } from '../providers/notes.js';
 import {
 	ORIGIN_VERIFY_HEADER,
@@ -1289,7 +1289,7 @@ export function composeStack(input: StackInput): ComposeStack {
 				supplied: custom,
 				allow: input.allowDevServices === true,
 				...(domain ? { domain } : {}),
-				providers: stageProviderNotes(workspace, stage),
+				providers: stageProviderNotes(workspace, manifest, stage),
 			});
 
 	// The caches: in the stack's Redis, unless the stage set a cache's URL —
@@ -1412,23 +1412,26 @@ export function composeStack(input: StackInput): ComposeStack {
 	// ahead of the deploy that rewrites the stored copy (a domain change)
 	// inlines the domain it is built for. Otherwise it is what the stage
 	// stores: an address set by hand, or a bucket's own endpoint.
-	const objectsProvider = stageProvider(workspace, 'objects', stage);
-	const onCdn =
-		objectsProvider.mode === 'provider' &&
-		objectsProvider.name === 's3' &&
-		servesOnCdn(objectsProvider.config as S3ObjectsConfig);
+	const onS3 = new Map(
+		constructsOn(workspace, manifest, stage, 'objects', 's3').map(
+			({ id, config }) => [id, config as S3ObjectsConfig],
+		),
+	);
+	/** Whether the s3 provider puts a CDN in front of a file server's bucket. */
+	const onCdn = (bucket: string | undefined): boolean => {
+		const config = bucket === undefined ? undefined : onS3.get(bucket);
+		return config !== undefined && servesOnCdn(config);
+	};
 	// Where each bucket the s3 provider has not created yet will sign its
 	// links: a site or mobile build inlines it, and a protected stage is built
 	// on every push, before the release that first deploys it writes the
 	// connection the origin is otherwise derived from.
 	const plannedOrigins = new Map<string, string>();
-	if (
-		!local &&
-		objectsProvider.mode === 'provider' &&
-		objectsProvider.name === 's3'
-	) {
+	if (!local) {
 		for (const resource of plan.resources) {
 			if (resource.kind !== 'objects') continue;
+			const config = onS3.get(resource.id);
+			if (!config) continue;
 			if (services.minio.includes(resource.id)) continue;
 			const connection = providedKeyFor(
 				resource.id,
@@ -1440,7 +1443,7 @@ export function composeStack(input: StackInput): ComposeStack {
 				workspace,
 				stage,
 				scope: identity.scope,
-				config: objectsProvider.config as S3ObjectsConfig,
+				config,
 				bucket: resource.id,
 			});
 			if (origin) {
@@ -1465,7 +1468,7 @@ export function composeStack(input: StackInput): ComposeStack {
 				? `https://${fileServerHost(resource.id, domain)}`
 				: undefined);
 
-		if (onCdn && !inMinio && derived) {
+		if (onCdn(resource.of) && !inMinio && derived) {
 			fileServerUrls.set(resource.id, derived);
 			if (stored !== undefined && stored !== derived) {
 				warnings.push(
@@ -1481,7 +1484,10 @@ export function composeStack(input: StackInput): ComposeStack {
 			// Set by hand — an external file server, or one over the stack's
 			// MinIO — and kept. Said when the stage's domain gives another,
 			// which is what a previous domain's address looks like.
-			const byHand = inMinio || objectsProvider.mode === 'external';
+			const byHand =
+				inMinio ||
+				providerOf(workspace, manifest, resource.id, stage)?.mode ===
+					'external';
 			if (byHand && derived && stored !== derived) {
 				warnings.push(
 					`${key} is set by hand to ${stored}, and kept. On the stage's ` +
@@ -1584,7 +1590,7 @@ export function composeStack(input: StackInput): ComposeStack {
 		// the stage's domain, which mail is addressed to.
 		if (owner?.kind === 'inbox') {
 			if (local) return outside[key];
-			const hint = provisionHint(workspace, 'inbox', stage, owner.id);
+			const hint = provisionHint(workspace, manifest, stage, owner.id);
 			return deployedInboxValue({ id: owner.id, ...owner.inbox }, key, {
 				reader: app.name,
 				stage,
@@ -1610,7 +1616,7 @@ export function composeStack(input: StackInput): ComposeStack {
 				key === providedKeyFor(owner.id, owner.kind, 'cdnDistributionId')
 			) {
 				const inMinio = Boolean(owner.of && services.minio.includes(owner.of));
-				return onCdn && !inMinio ? custom[key] : undefined;
+				return onCdn(owner.of) && !inMinio ? custom[key] : undefined;
 			}
 			// A file server's address is decided once, above, for every process
 			// and every site's build alike.
@@ -1646,7 +1652,7 @@ export function composeStack(input: StackInput): ComposeStack {
 		return outside[key];
 	};
 
-	const maps = mapsStageOf(workspace, stage);
+	const maps = mapsStageOf(workspace, manifest, stage);
 	const lookupProvisioned = (
 		app: Pick<StackApp, 'name' | 'id' | 'kind'>,
 		variable: Extract<EnvironmentVariable, { source: 'provisioned' }>,
@@ -1661,7 +1667,7 @@ export function composeStack(input: StackInput): ComposeStack {
 				app.name,
 				mapsKeyOf(holder.maps, holder.role, holder.caller),
 				stage,
-				provisionHint(workspace, 'maps', stage, holder.maps),
+				provisionHint(workspace, manifest, stage, holder.maps),
 			);
 		}
 		return value;

@@ -180,6 +180,7 @@ import {
 	SeedFailed,
 	seedDatabases,
 } from '../../migrate/databases.js';
+import { stageProviders } from '../../providers/resolution.js';
 import { appEnvKeys, workerEnvKeys } from '../../reconcile/apps.js';
 import { bucketClient, pgClient } from '../../reconcile/clients.js';
 import { primaryPortKey } from '../../reconcile/containers.js';
@@ -551,6 +552,7 @@ export async function validateCompose(
 		cwd: root,
 		background,
 		subscribers,
+		providers: stageProviders(workspace, stage),
 	});
 
 	const { secrets, generated } = await stageSecrets(ctx, manifest);
@@ -1694,6 +1696,7 @@ async function applyStageDatabases(
 		patterns: constructGlobs(workspace),
 		cwd: workspace.root,
 		sources,
+		providers: stageProviders(workspace, ctx.stage),
 	});
 
 	const resolved = envFor(stack.plan, {

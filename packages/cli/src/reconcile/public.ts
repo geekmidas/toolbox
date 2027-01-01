@@ -11,5 +11,5 @@
  * the seam that makes it true rather than aspirational.
  */
 
-export { type DiscoverOptions, discover, isDeclarable } from './discover.js';
+export { type DiscoverOptions, discover } from './discover.js';
 export { manifestModule, withHandlers } from './emit.js';

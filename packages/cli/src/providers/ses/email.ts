@@ -31,6 +31,7 @@ import {
 	providedKeyFor,
 	senderAddress,
 } from '@geekmidas/manifest';
+import { awsCloud } from '../../clouds/builtins';
 import {
 	type AwsProvisioning,
 	awsClientConfig,
@@ -346,7 +347,7 @@ export const sesEmailProvider: ResourceProvider<
 	AwsProvisioning
 > = {
 	kind: 'email',
-	cloud: 'aws',
+	cloud: awsCloud,
 	name: 'ses',
 	check: checkSesEmailConfig,
 	provisioning: SES_PROVISIONING,

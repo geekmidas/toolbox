@@ -55,6 +55,9 @@ export enum ResourceType {
 	// Mail received: where its raw messages are read, and the domain it is
 	// addressed to — both made by the inbox's provider, not by SST.
 	Inbox = 'gkm:aws:Inbox',
+	// A construct of a package's own kind: the keys it provides, as its
+	// provider set them, by their own names.
+	Custom = 'gkm:aws:Custom',
 }
 
 /**
@@ -253,6 +256,11 @@ const webSocketApiResolver = (name: string, value: WebSocketApiValue) => ({
 	[`${name}PublisherConnectionString`]: value.publisherConnectionString,
 });
 
+/** Each value under the key it is named by: the construct chose them. */
+const customResolver = (_name: string, value: Record<string, string>) => ({
+	...value,
+});
+
 const noopResolver = () => ({});
 
 /**
@@ -282,6 +290,7 @@ export const sstResolvers: Resolvers = {
 	[ResourceType.Credential]: credentialResolver,
 	[ResourceType.Encryption]: encryptionResolver,
 	[ResourceType.Inbox]: inboxResolver,
+	[ResourceType.Custom]: customResolver,
 	[ResourceType.WebSocketApi]: webSocketApiResolver,
 };
 

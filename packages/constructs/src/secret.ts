@@ -8,13 +8,21 @@ import {
 	serviceKey,
 } from '@geekmidas/manifest';
 import type { Service } from '@geekmidas/services';
-import { type Construct, serverHalfOf } from './construct-interface';
+import {
+	type Construct,
+	markConstruct,
+	serverHalfOf,
+} from './construct-interface';
 import { environmentValues, serverCaller } from './environment';
 
 /** A value explicitly stored for a stage, read by the servers that depend on it. */
 export class Secret<TName extends string = string>
 	implements Construct<TName, string>
 {
+	static {
+		markConstruct(Secret.prototype);
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, string>;
 	private readonly key: string;

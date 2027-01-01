@@ -11,6 +11,8 @@ export default defineConfig({
 		'src/deploy/public.ts',
 		// `defineTarget` and the target interface, for a deploy target package.
 		'src/target/public.ts',
+		// `defineProvider` and `defineCloud`, for a package that adds a kind.
+		'src/extend/public.ts',
 		'src/workspace/index.ts',
 		// `imageRemotePatterns()`, imported by a Next site's `next.config.ts`.
 		'src/next.ts',

@@ -445,7 +445,11 @@ export async function prepareEntryCredentials(options: {
 				appProcess(workspace, result.manifest, result.background, appName),
 				{ ...credentials },
 				result.env,
-				mapsStageOf(workspace, stage ?? workspace.stages.local),
+				mapsStageOf(
+					workspace,
+					result.manifest,
+					stage ?? workspace.stages.local,
+				),
 			);
 			for (const key of Object.keys(credentials)) delete credentials[key];
 			Object.assign(credentials, own, portEnvironment);

@@ -11,12 +11,14 @@
 
 import {
 	type ConstructManifest,
+	isCustomKind,
 	type MapsRole,
 	mapsKeyOf,
 	providedKeyFor,
 } from '@geekmidas/manifest';
 import {
 	type CredentialDeclaration,
+	type CustomKeyDeclaration,
 	type MapsKeyDeclaration,
 	requiredStageKeys,
 	type StageKey,
@@ -127,12 +129,11 @@ export function workspaceStageKeys(
 	// Each Maps key some process holds (`mapsHolders`). A stage whose
 	// provider makes them keeps one per caller; any other stage one per role,
 	// set by hand and read by every caller of it.
-	const perCaller = !input.local && input.providers?.maps !== undefined;
 	const maps: MapsKeyDeclaration[] = [];
 	const shared = new Map<string, MapsKeyDeclaration>();
 	for (const holder of mapsHolders(manifest)) {
 		const app = appKey(holder.caller);
-		if (perCaller) {
+		if (!input.local && input.providers?.[holder.maps] !== undefined) {
 			maps.push({
 				id: holder.maps,
 				key: mapsKeyOf(holder.maps, holder.role, holder.caller),
@@ -155,6 +156,19 @@ export function workspaceStageKeys(
 		shared.set(holder.key, declaration);
 		maps.push(declaration);
 	}
+	// What a package's own constructs provide: gkm derives none of it.
+	const custom: CustomKeyDeclaration[] = [];
+	for (const declaration of Object.values(manifest)) {
+		if (!isCustomKind(declaration.kind)) continue;
+		for (const key of declaration.provides ?? []) {
+			const apps = [...reads]
+				.filter(([, env]) => env.has(key))
+				.map(([app]) => app)
+				.sort();
+			if (apps.length === 0) continue;
+			custom.push({ id: declaration.id, key, kind: declaration.kind, apps });
+		}
+	}
 	// Mail and storage: the list a deploy's readiness check refuses by.
 	const services = stageServiceDeclarations({
 		manifest,
@@ -167,6 +181,7 @@ export function workspaceStageKeys(
 			services,
 			credentials,
 			maps,
+			custom,
 			...(input.domain ? { domain: input.domain } : {}),
 			...(input.providers ? { providers: input.providers } : {}),
 			...(input.server ? { server: true } : {}),

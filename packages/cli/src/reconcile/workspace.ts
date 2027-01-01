@@ -23,6 +23,7 @@ import { composeProject } from '../compose/stack.js';
 import { loadPortState, savePortState } from '../credentials/index.js';
 import { deployIdentity } from '../deploy/identity.js';
 import { objectsRoute } from '../generators/subscriberRoute.js';
+import { stageProviders } from '../providers/resolution.js';
 import {
 	cacheBackendFor,
 	eventsBackendFor,
@@ -34,7 +35,7 @@ import { TEST_STAGE } from '../workspace/stages.js';
 import type { NormalizedWorkspace } from '../workspace/types.js';
 import { appServices } from './apps.js';
 import { type BoundSubscriber, discover } from './discover.js';
-import { readCredentialFakes, readFakes } from './fakes.js';
+import { readCredentialFakes, readFakes, readProviderFakes } from './fakes.js';
 import {
 	inboxRelayToken,
 	inboxRelayWorker,
@@ -112,6 +113,7 @@ export async function derivedContainers(
 		(await discover({
 			patterns: constructGlobs(workspace),
 			cwd: workspace.root,
+			providers: stageProviders(workspace, stage),
 		}));
 
 	// No fakes: they run only for `gkm test` and `gkm dev --fake`, and the
@@ -191,10 +193,14 @@ export async function reconcileWorkspace(
 		cwd: workspace.root,
 		background,
 		subscribers,
+		providers: stageProviders(workspace, options.stage),
 	});
 	const manifest = options.manifest ?? discovered;
 	const faked = fakesApply(options.stage, options.fake);
-	const fakes = faked ? await readFakes(workspace.root, manifest) : {};
+	const fakes = {
+		...(faked ? await readFakes(workspace.root, manifest) : {}),
+		...(await readProviderFakes(workspace.root, manifest)),
+	};
 	const credentialFakes = faked
 		? await readCredentialFakes(workspace.root, manifest)
 		: {};

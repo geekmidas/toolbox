@@ -1055,6 +1055,7 @@ export const echo = assets
 			writeFileSync(
 				join(root, 'src', 'constructs', 'shipping.ts'),
 				`export const Shipping = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Shipping',
   credentialsSchema: {
     '~standard': {
@@ -1114,6 +1115,7 @@ export const echo = assets
 			writeFileSync(
 				join(root, 'src', 'constructs', 'database.ts'),
 				`export const Orders = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Orders',
   environment: () => ({}),
   declare: () => [{ kind: 'database', id: 'Orders', provides: ['ORDERS_URL'] }],
@@ -1161,6 +1163,7 @@ export const echo = assets
   ? Object.fromEntries(names.map((name) => [name, { name, public: false, required: true, source: 'derived' }]))
   : {};
 export const Api = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Api',
   environment: () => ({}),
   declare: () => [{
@@ -1169,11 +1172,13 @@ export const Api = {
   }],
 };
 export const Uploads = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Uploads',
   environment: (reader) => serverReads(reader, ['UPLOADS_CONNECTION_STRING']),
   declare: () => [{ kind: 'objects', id: 'Uploads', provides: ['UPLOADS_CONNECTION_STRING'] }],
 };
 export const Mail = {
+  [Symbol.for('gkm.construct')]: true,
   id: 'Mail',
   environment: (reader) => serverReads(reader, ['MAIL_URL', 'MAIL_FROM']),
   declare: () => [{ kind: 'email', id: 'Mail', provides: ['MAIL_URL', 'MAIL_FROM'] }],

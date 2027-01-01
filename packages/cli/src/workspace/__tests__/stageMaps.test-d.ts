@@ -28,6 +28,21 @@ describe('per-stage maps typed from the deployed stages', () => {
 		});
 	});
 
+	it('takes a package’s provider, for its own kind or one gkm ships', () => {
+		const acme = { provider: '@acme/newsletter#acme', options: {} } as const;
+		defineWorkspace({
+			stages: { local: 'dev', deployed: ['prod'] },
+			deploy: { '@acme/newsletter': { prod: acme }, email: { prod: acme } },
+		});
+		defineWorkspace({
+			stages: { local: 'dev', deployed: ['prod'] },
+			deploy: {
+				// @ts-expect-error — 'staging' is not a deployed stage
+				'@acme/newsletter': { staging: acme },
+			},
+		});
+	});
+
 	it('refuses a stage that is not deployed, in every map', () => {
 		defineWorkspace({
 			stages: { local: 'dev', deployed: ['prod'] },

@@ -23,6 +23,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import type { ConstructManifest } from '@geekmidas/manifest';
 import { GkmError } from '../errors';
 import { stageGoogleGrants } from '../providers/clouds.js';
 import {
@@ -151,14 +152,20 @@ export interface GoogleTrustPlan {
 }
 
 /** The plan for `stage`, from its Google providers. */
-export function planGoogleTrust(input: {
+export async function planGoogleTrust(input: {
 	workspace: NormalizedWorkspace;
+	manifest: ConstructManifest;
 	stage: string;
 	repo: string;
 	/** `--project`. */
 	project?: string;
-}): GoogleTrustPlan {
-	const grants = stageGoogleGrants(input.workspace, input.stage, input.project);
+}): Promise<GoogleTrustPlan> {
+	const grants = await stageGoogleGrants(
+		input.workspace,
+		input.manifest,
+		input.stage,
+		input.project,
+	);
 	const project =
 		input.project ??
 		grants[0]?.project ??

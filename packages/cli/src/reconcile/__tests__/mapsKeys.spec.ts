@@ -221,7 +221,10 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 			{ app: 'app' },
 			{ MAPS_ANDROID_KEY_APP: 'app-own', MAPS_ANDROID_CERT: 'stored' },
 			{},
-			{ stage: 'staging', provider: true, androidSha1: [PLAY, EAS] },
+			{
+				stage: 'staging',
+				restricted: { Maps: { androidSha1: [PLAY, EAS] } },
+			},
 		);
 
 		expect({
@@ -240,14 +243,16 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 				{ app: 'app' },
 				{ MAPS_ANDROID_KEY_APP: 'app-own' },
 				{},
-				{ stage: 'staging', provider: true, androidSha1: [] },
+				{ stage: 'staging', restricted: { Maps: { androidSha1: [] } } },
 			),
 		).toThrow(
 			expect.objectContaining({
 				constructor: MapsAndroidCertMissing,
 				stage: 'staging',
 				app: 'App',
-				message: expect.stringContaining('deploy.maps.staging.android.sha1'),
+				message: expect.stringContaining(
+					"android.sha1 in the provider Maps has on 'staging'",
+				),
 			}),
 		);
 	});
@@ -258,7 +263,7 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 			{ app: 'app' },
 			{ MAPS_ANDROID_KEY: 'by-hand', MAPS_ANDROID_CERT: 'stored' },
 			{},
-			{ stage: 'development', provider: false, androidSha1: [] },
+			{ stage: 'development', restricted: {} },
 		);
 
 		expect({
@@ -275,8 +280,7 @@ describe('one process’s env, as gkm dev and gkm test hand it', () => {
 			{},
 			{
 				stage: 'staging',
-				provider: true,
-				androidSha1: [PLAY],
+				restricted: { Maps: { androidSha1: [PLAY] } },
 			},
 		);
 

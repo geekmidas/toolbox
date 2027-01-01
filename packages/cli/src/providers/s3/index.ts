@@ -28,6 +28,7 @@ import type {
 } from '@geekmidas/manifest';
 import { bucketExpiry, providedKeyFor } from '@geekmidas/manifest';
 import * as s3Url from '@geekmidas/storage/s3-url';
+import { awsCloud } from '../../clouds/builtins';
 import { appKey } from '../../workspace/derive.js';
 import type { S3ObjectsConfig } from '../../workspace/types.js';
 import {
@@ -1136,7 +1137,7 @@ async function verifyS3(ctx: VerifyContext<S3ObjectsConfig>): Promise<void> {
 
 export const s3Provider: ResourceProvider<S3ObjectsConfig, AwsProvisioning> = {
 	kind: 'objects',
-	cloud: 'aws',
+	cloud: awsCloud,
 	name: 's3',
 	check: checkS3Config,
 	provisioning: S3_PROVISIONING,

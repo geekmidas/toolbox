@@ -1,3 +1,4 @@
+import type { SesEmailOptions, SesInboxOptions } from '@geekmidas/constructs';
 import { appKey } from '../../workspace/derive.js';
 import { S3_PROVISIONING } from '../s3/config.js';
 import { iamUserName } from '../s3/naming.js';
@@ -5,14 +6,8 @@ import type { ProviderConfig } from '../types.js';
 import { SesProviderConfigInvalid } from './errors.js';
 
 /** `inbox: { provider: 'ses' }` — each inbox received by SES in the stage's account. */
-export interface SesInboxConfig {
+export interface SesInboxConfig extends SesInboxOptions {
 	provider: 'ses';
-	/**
-	 * Where mail is received, and the inbox's bucket and topic live. Defaults
-	 * to the secrets store's region, then `AWS_REGION` — and must be one SES
-	 * receives mail in.
-	 */
-	region?: string;
 }
 
 const FIELDS = ['provider', 'region'] as const;
@@ -54,19 +49,8 @@ export function checkSesConfig(
  * `email: { provider: 'ses' }` — each mail construct sends through SES's SMTP
  * interface in the stage's account.
  */
-export interface SesEmailConfig {
+export interface SesEmailConfig extends SesEmailOptions {
 	provider: 'ses';
-	/**
-	 * Where mail is sent from: the identity, and the SMTP endpoint the URL
-	 * names. Defaults to the secrets store's region, then `AWS_REGION`.
-	 */
-	region?: string;
-	/**
-	 * The address mail is sent from — what `<ID>_FROM` holds. Its domain is
-	 * the SES identity the deploy verifies. Defaults to `noreply@` the
-	 * stage's domain.
-	 */
-	from?: string;
 }
 
 const EMAIL_FIELDS = ['provider', 'region', 'from'] as const;

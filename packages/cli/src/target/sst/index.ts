@@ -22,6 +22,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
 	type ConstructManifest,
+	isCustomDeclaration,
 	plannedSiteUrlKey,
 	problemDocsSites,
 	providedKeyFor,
@@ -202,6 +203,30 @@ export async function inboxEnv(
 }
 
 /**
+ * What SST reads for each construct of a package's own kind, by key: what its
+ * provider made, from the stage's secrets. `fromManifest` links it to whatever
+ * depends on the construct. A key with no value has already been refused
+ * (`CustomKeysMissing`), before anything was built.
+ */
+export async function customEnv(
+	ctx: DeployPhaseContext<unknown>,
+): Promise<Record<string, string>> {
+	const keys = Object.values(ctx.manifest).flatMap((declaration) =>
+		isCustomDeclaration(declaration) ? (declaration.provides ?? []) : [],
+	);
+	if (keys.length === 0) return {};
+	const stored = (await ctx.secrets.read())?.custom ?? {};
+	const env: Record<string, string> = {};
+	for (const key of keys) {
+		const value = stored[key];
+		if (value === undefined) continue;
+		ctx.secrets.mask(value);
+		env[key] = value;
+	}
+	return env;
+}
+
+/**
  * What `sst deploy` hands each Next site's build, which SST runs with its
  * own environment: the deploy's tag as `NEXT_DEPLOYMENT_ID`. A site on AWS is
  * Next's static export — no server, so no server actions and no key — whose
@@ -338,6 +363,7 @@ export function createSstTarget(
 				env: {
 					...withoutAws(run.sandbox.env),
 					...(await inboxEnv(ctx)),
+					...(await customEnv(ctx)),
 					...nextReleaseEnv(ctx),
 					...problemDocsSiteEnv(ctx),
 					...awsEnv(run.aws),

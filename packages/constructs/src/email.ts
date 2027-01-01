@@ -24,9 +24,10 @@ import {
 } from '@geekmidas/manifest';
 import type { Service, ServiceRegisterOptions } from '@geekmidas/services';
 import type { Construct } from './construct-interface';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { environmentValues } from './environment';
 import { loadEmailkit } from './optionalPeers';
+import type { EmailProvider, ProviderOption } from './provider';
 
 export interface EmailOptions<TTemplates extends TemplateRecord> {
 	/**
@@ -59,6 +60,12 @@ export interface EmailOptions<TTemplates extends TemplateRecord> {
 	subdomain?: string;
 	/** A reply-to address for every send. */
 	replyTo?: string;
+	/**
+	 * What backs it on each stage: a provider, or a function of
+	 * `{ stage, env }` returning one. Defaults to the stage's
+	 * `deploy.email.<stage>`, which this replaces. See {@link ProviderOption}.
+	 */
+	provider?: EmailProvider;
 }
 
 /**
@@ -88,6 +95,15 @@ export class Email<
 	TTemplates extends TemplateRecord = TemplateRecord,
 > implements Construct<TName, EmailClient<TTemplates>>
 {
+	static {
+		markConstruct(Email.prototype);
+	}
+
+	/** What backs it, as written: see {@link ProviderOption}. */
+	get provider(): ProviderOption | undefined {
+		return this.options.provider;
+	}
+
 	readonly id: TName;
 	readonly service: Service<Uncapitalize<TName>, EmailClient<TTemplates>>;
 

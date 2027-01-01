@@ -49,7 +49,8 @@ event; awaiting `result` rejects with the error itself.
 | `dryRun` | `false` | Report what would happen as `resource.planned` events. Takes no lock, writes no state, generates no secrets, builds and pushes nothing. |
 | `atomic` | `false` | When a release or its verification fails, roll back every app the run released, not only the failed ones (on a target that can roll back). |
 | `allowDevServices` | `false` | `true`: on a server target, run a dev service — MinIO for a bucket, Mailpit for mail — for every construct a deployed stage does not account for (no key in its secrets, no provider in `deploy.<kind>.<stage>`), instead of failing with `ExternalServicesNotConfigured`. Not production-grade. `DevServicesNeedServerTarget` on an `aws` target. |
-| `credentials` | environment, then `gkm login` | Where credentials come from. See [Credentials](#credentials). |
+| `providers` | none | A provider by kind, in place of what each construct names on this stage: `{ email: …, '@acme/newsletter': … }`. See [Custom constructs](./custom-constructs.md#from-a-program). |
+| `credentials` | environment, then `gkm login` | Where credentials come from: a `CredentialProvider`, or clouds' credentials by name (`{ acme: token }`). See [Credentials](#credentials). |
 | `logger` | none | Receives each progress line, as `gkm deploy` would print it. Anything with `info` and `warn` (and optionally `error`), such as a `@geekmidas/logger` `Logger`. |
 | `signal` | none | Stops the run. See [Cancelling](#cancelling). |
 | `home` | `GKM_HOME`, else `~/.gkm` | The CLI's home: stage keys and stored logins. |
@@ -184,6 +185,10 @@ production could be overridden by staging keys left in the environment.
 
 `storedCredentials({ env, home })` reads a different environment or CLI home.
 Stored logins are in `<home>/credentials.json`.
+
+A [cloud's](./custom-constructs.md#a-cloud) credential can be handed in by
+name: `credentials: { acme: token }`, or as `clouds` on a `CredentialProvider`.
+That cloud's own lookup is then not called.
 
 Credentials never enter the [sandbox](./sandbox.md). They go from the provider
 to the steps that provision, push and release.

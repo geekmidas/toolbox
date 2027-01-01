@@ -54,8 +54,10 @@ import {
 	type ClientDependency,
 	type Declarable,
 	frontendEdgeTo,
+	markConstruct,
 } from './construct-interface';
 import { environmentValues } from './environment';
+import type { MobileProvider, ProviderOption } from './provider';
 
 export interface MobileAppConfig {
 	/**
@@ -116,11 +118,26 @@ export interface MobileAppConfig {
 	 * where the key EAS Submit publishes with is kept.
 	 */
 	eas?: { projectId: string };
+	/**
+	 * What backs it on each stage: a provider, or a function of
+	 * `{ stage, env }` returning one. Defaults to the stage's
+	 * `deploy.mobile.<stage>`, which this replaces. See {@link ProviderOption}.
+	 */
+	provider?: MobileProvider;
 }
 
 export class MobileApp<TName extends string = string>
 	implements Declarable<TName>
 {
+	static {
+		markConstruct(MobileApp.prototype);
+	}
+
+	/** What backs it, as written: see {@link ProviderOption}. */
+	get provider(): ProviderOption | undefined {
+		return this.config.provider;
+	}
+
 	readonly id: TName;
 	/** The key its scheme arrives under — what its `app.config.ts` reads. */
 	readonly keys: { scheme: string };

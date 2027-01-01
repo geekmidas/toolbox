@@ -33,7 +33,7 @@ import {
 	providedKeyFor,
 	serviceKey,
 } from '@geekmidas/manifest';
-import { serverHalfOf } from './construct-interface';
+import { markConstruct, serverHalfOf } from './construct-interface';
 import { environmentValues } from './environment';
 
 /** Thrown at construction for an alias or redirect that cannot be a host label. */
@@ -266,6 +266,10 @@ export class RestApi<
 	const TAuthorizers extends readonly string[] = readonly [],
 > implements Declarable<TName>, Construct<TName, string>
 {
+	static {
+		markConstruct(RestApi.prototype);
+	}
+
 	readonly id: TName;
 
 	/**

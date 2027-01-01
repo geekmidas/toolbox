@@ -125,8 +125,11 @@ export type OverrideFor<D, B extends ManifestBackends = {}> = D extends {
 															: K extends 'inbox'
 																? // Its provider's values; the deploy's env otherwise.
 																	Partial<Omit<InboxProps, 'topicId'>>
-																: // Derived databases, compute, mobile apps, OIDC.
-																	never
+																: K extends `${string}/${string}`
+																	? // A package's own: its provider's values, by key.
+																		Record<string, $util.Input<string>>
+																	: // Derived databases, compute, mobile apps, OIDC.
+																		never
 	: never;
 
 /** Whether `{}` satisfies an override — whether the id can be left out. */

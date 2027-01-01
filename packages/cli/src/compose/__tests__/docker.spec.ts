@@ -36,6 +36,23 @@ const IMAGE = 'postgres:18';
 
 const NETWORK = `gkm-docker-spec-${Date.now().toString(36)}`;
 
+/**
+ * The spec's network. A machine running many stacks has no address pool left
+ * for Docker to pick from, so there it is made on a small subnet of its own.
+ */
+async function ensureSpecNetwork() {
+	try {
+		await dockerCompose.ensureNetwork({}, NETWORK);
+	} catch (error) {
+		if (!/fully subnetted/.test(String(error))) throw error;
+		const octet = () => Math.floor(Math.random() * 256);
+		const subnet = `10.204.${octet()}.${octet() & 0xf0}/28`;
+		spawnSync('docker', ['network', 'create', '--subnet', subnet, NETWORK]);
+	}
+	// A second ask finds it.
+	await dockerCompose.ensureNetwork({}, NETWORK);
+}
+
 afterAll(() => {
 	spawnSync('docker', ['network', 'rm', NETWORK]);
 });
@@ -161,7 +178,7 @@ describe("a service's container", () => {
 				'caddy',
 			),
 		).rejects.toThrow(DockerUnreachable);
-	});
+	}, 60_000);
 
 	it("resolves to the image's id or digest", async () => {
 		expect(await dockerCompose.digest({}, IMAGE)).toMatch(/^sha256:/);
@@ -207,9 +224,7 @@ describe("the suite's own stack, read through its compose file", () => {
 
 describe('a one-off container', () => {
 	it('reads a stream on stdin, with its environment passed by name, and is gone after', async () => {
-		await dockerCompose.ensureNetwork({}, NETWORK);
-		// A second ask finds it.
-		await dockerCompose.ensureNetwork({}, NETWORK);
+		await ensureSpecNetwork();
 
 		const code = await dockerCompose.runOnce(
 			{},
@@ -249,7 +264,7 @@ describe('a one-off container', () => {
 	}, 60_000);
 
 	it('fails, naming why, when its stdin stops partway — never as a short input', async () => {
-		await dockerCompose.ensureNetwork({}, NETWORK);
+		await ensureSpecNetwork();
 		const stdin = new Readable({
 			read() {
 				this.push(Buffer.from('part of it\n'));

@@ -1,10 +1,12 @@
 // @vitest-environment node
+
 import { EnvironmentParser } from '@geekmidas/envkit';
 import { ForbiddenError, UnauthorizedError } from '@geekmidas/errors';
 import type { Logger } from '@geekmidas/logger';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Authenticator } from '../../construct-interface';
+import { markConstruct } from '../../construct-interface';
 import { WebSocketApi } from '../../websocket-api';
 import { DuplicateWebSocketRoute, WebSocketCore } from '../core';
 import { InvalidWebSocketMessage, type WebSocketSink } from '../publisher';
@@ -388,8 +390,9 @@ describe('WebSocketCore services and sockets', () => {
 	/** A construct whose service counts its registrations. */
 	function ledger(id: string) {
 		const registered: number[] = [];
-		const construct = {
+		const construct = markConstruct({
 			id,
+			environment: () => ({}),
 			service: {
 				serviceName: id.toLowerCase() as Uncapitalize<string>,
 				async register() {
@@ -398,7 +401,7 @@ describe('WebSocketCore services and sockets', () => {
 				},
 			},
 			declare: () => [],
-		};
+		});
 		return { construct, registered };
 	}
 

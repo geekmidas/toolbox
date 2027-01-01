@@ -8,8 +8,10 @@
  */
 
 import { existsSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SECRETS_DIR_ENV } from './sandbox';
 
 /** The line prefix a worker's answer is written after, on stdout. */
 export const WORKER_RESULT_MARKER = '@@gkm-worker-result@@';
@@ -100,4 +102,16 @@ export async function registerAdjacentTsconfig(): Promise<void> {
 			return;
 		}
 	}
+}
+
+/** Every secret file the sandbox mounted, by name. */
+export async function mountedSecrets(): Promise<Record<string, string>> {
+	const dir = process.env[SECRETS_DIR_ENV];
+	if (!dir) return {};
+
+	const secrets: Record<string, string> = {};
+	for (const name of await readdir(dir)) {
+		secrets[name] = (await readFile(join(dir, name), 'utf8')).trim();
+	}
+	return secrets;
 }

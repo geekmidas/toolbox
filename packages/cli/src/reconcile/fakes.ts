@@ -12,7 +12,11 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ConstructManifest } from '@geekmidas/manifest';
-import { kebabCase } from '@geekmidas/manifest';
+import {
+	isCustomDeclaration,
+	kebabCase,
+	providedKeyFor,
+} from '@geekmidas/manifest';
 import { GkmError } from '../errors';
 import type { Plan } from './plan';
 
@@ -29,6 +33,13 @@ export interface LocalFake {
 	port?: number;
 	/** What the fake accepts, as the JSON `<ID>_CREDENTIALS` holds. */
 	credentials: string;
+	/**
+	 * For a package's construct: what each key it provides holds. `null` is the
+	 * address the fake answers on, known once its port is.
+	 */
+	provides?: Readonly<Record<string, string | null>>;
+	/** Values alone (`fake.credential`): there is nothing to serve. */
+	unserved?: true;
 }
 
 /** The marker `fake.app` and `fake.image` set — the same registered symbol. */
@@ -68,6 +79,64 @@ export async function readFakes(
 				? { image: value.image, port: value.port }
 				: {}),
 			credentials: JSON.stringify(value.credentials),
+		};
+	}
+
+	return fakes;
+}
+
+/**
+ * The fake for every construct of a package's own kind that chose `'fake'`,
+ * keyed by id. Read on every local run, not only a faked one: the construct
+ * asked for it by name.
+ *
+ * Its `credentials` name what each key holds, by role — `apiKey` is
+ * `NEWS_API_KEY` — and `<ID>_URL` is where the fake answers unless they name
+ * one.
+ *
+ * @throws {NoProviderFake} when there is no file.
+ * @throws {ProviderFakeIncomplete} when a key would have no value.
+ */
+export async function readProviderFakes(
+	root: string,
+	manifest: ConstructManifest,
+): Promise<Record<string, LocalFake>> {
+	const fakes: Record<string, LocalFake> = {};
+
+	for (const [id, declaration] of Object.entries(manifest)) {
+		if (!isCustomDeclaration(declaration) || declaration.provider !== 'fake') {
+			continue;
+		}
+		const file = await fakeFile(join(root, DEFAULT_FAKES_DIR), id);
+		if (!file) throw new NoProviderFake(id, `${fakeBase(root, id)}.ts`);
+		const value = await importFake(file);
+		const served = value.kind !== 'credential';
+		const given = Object.fromEntries(
+			Object.entries((value.credentials ?? {}) as Record<string, unknown>).map(
+				([role, held]) => [
+					providedKeyFor(id, declaration.kind, role),
+					typeof held === 'string' ? held : JSON.stringify(held),
+				],
+			),
+		);
+		const url = providedKeyFor(id, declaration.kind, 'url');
+		const provides: Record<string, string | null> = {};
+		const missing: string[] = [];
+		for (const key of declaration.provides ?? []) {
+			if (given[key] !== undefined) provides[key] = given[key];
+			else if (key === url && served) provides[key] = null;
+			else missing.push(key);
+		}
+		if (missing.length > 0) throw new ProviderFakeIncomplete(id, file, missing);
+
+		fakes[id] = {
+			file,
+			...(value.kind === 'image'
+				? { image: value.image, port: value.port }
+				: {}),
+			...(served ? {} : { unserved: true as const }),
+			credentials: JSON.stringify(value.credentials),
+			provides,
 		};
 	}
 
@@ -226,6 +295,38 @@ function isFakeExport(value: unknown): value is FakeExport {
 		value !== null &&
 		(value as { [FAKE]?: unknown })[FAKE] === true
 	);
+}
+
+/** A package's construct chose `'fake'`, and the project has none for it. */
+export class NoProviderFake extends GkmError {
+	constructor(
+		readonly id: string,
+		readonly file: string,
+	) {
+		super(
+			`'${id}' chooses 'fake' here, and there is none. Create ${file}, ` +
+				`default-exporting fake.app(…) or fake.image(…), or ` +
+				`fake.credential(…) where nothing has to answer, from ` +
+				`@geekmidas/constructs/external-api.`,
+		);
+		this.name = 'NoProviderFake';
+	}
+}
+
+/** A fake that leaves a key its construct provides with no value. */
+export class ProviderFakeIncomplete extends GkmError {
+	constructor(
+		readonly id: string,
+		readonly file: string,
+		readonly keys: readonly string[],
+	) {
+		super(
+			`${file} stands in for '${id}', and gives no value for ` +
+				`${keys.join(', ')}. Name each in its credentials, by role: ` +
+				`${providedKeyFor(id, 'external-api', 'apiKey')} is apiKey.`,
+		);
+		this.name = 'ProviderFakeIncomplete';
+	}
 }
 
 /** An external API with no fake for a local stage to call. */
