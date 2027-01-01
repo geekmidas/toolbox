@@ -1,5 +1,50 @@
 # @geekmidas/testkit
 
+## 10.0.0-alpha.228
+
+### Minor Changes
+
+- [#694](https://github.com/geekmidas/toolbox/pull/694) [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220) Thanks [@geekmidas](https://github.com/geekmidas)! - `#test` draws a site's screens and opens it in Chrome
+
+  A declared `StaticSite` turns it on; there is no setting.
+  - **Screens.** `render(<Members />)` draws a screen in Vitest, inside the
+    site's own providers, as whoever `browser` is signed in as. Its requests
+    reach the real endpoints. Spread `screens()` from `@geekmidas/testkit/screen`
+    into the site app's Vitest config.
+  - **Journeys.** `sites.admin.signIn(admin)` signs in on the site's own sign-in
+    page in Chrome, and `sites.admin.open('/members')` returns a Playwright
+    `page`. The API that answers it is the real one, on the test's transaction,
+    so what a journey saves is rolled back.
+  - **`test/sites/<site>.ts`** says once, with `defineSite`, how somebody signs in
+    on a site and what its screens are drawn inside.
+  - `it.each` and `it.for` work on `#test`'s `it`.
+
+  `gkm test` in a project with a site now needs `@playwright/test` and
+  `happy-dom`, and Testing Library for a React site. It names what is missing
+  and the command that installs it.
+
+### Patch Changes
+
+- [#694](https://github.com/geekmidas/toolbox/pull/694) [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220) Thanks [@geekmidas](https://github.com/geekmidas)! - A test reads its own email, and a second browser is its own person
+
+  Every test shares one inbox. `mailbox(address)` searched it by address, so two
+  tests mailing the same address at once read each other's email — and clearing
+  after one deleted the other's. A `#test` mailbox now holds only what its own
+  test sent, by the message id each send returned. `createMailbox` takes the same
+  narrowing as `{ sent }` for a harness of your own; without it, it reads by
+  address as before.
+
+  `new Browser()` inside a feature test sent its requests through the browser the
+  test already had installed, so it shared that one's cookies: signing in as a
+  second person signed the first one out. It now starts signed out, and the two
+  stay separate.
+
+- Updated dependencies []:
+  - @geekmidas/emailkit@10.0.0-alpha.228
+  - @geekmidas/envkit@10.0.0-alpha.228
+  - @geekmidas/logger@10.0.0-alpha.228
+  - @geekmidas/services@10.0.0-alpha.228
+
 ## 10.0.0-alpha.227
 
 ### Patch Changes

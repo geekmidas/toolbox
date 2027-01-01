@@ -1,5 +1,67 @@
 # @geekmidas/cli
 
+## 10.0.0-alpha.228
+
+### Minor Changes
+
+- [#694](https://github.com/geekmidas/toolbox/pull/694) [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm init` sets up screen tests, journeys and e2e tests
+
+  A new fullstack project comes with one of each, passing: a screen test in the
+  web app, a journey in the admin app, and `e2e/sign-in.e2e.ts`. Its CI installs
+  Chrome and runs the e2e tests after the suite.
+  - Vite sites listen on every interface, so the local edge reaches them on
+    Linux. An existing site needs `server: { host: true }` for the same.
+  - Joining with an email that belongs to another sign-in answers
+    `email_claimed` rather than failing in the database.
+
+- [#694](https://github.com/geekmidas/toolbox/pull/694) [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220) Thanks [@geekmidas](https://github.com/geekmidas)! - `gkm test --e2e` runs `.e2e.ts` files against every app
+
+  For the few paths a product can't lose. The files live in `e2e/` at the root
+  and import `test` from `#test/e2e`, which hands them the same `sites`,
+  `factories` and `mailbox` a journey gets. The command starts every app on a
+  stage of its own, opens the sites in Chrome, and drops that stage's databases
+  when it ends. `gkm test` without `--e2e` never runs them.
+  - **`e2e` is now a reserved stage name**, as `test` is. Rename a stage called
+    `e2e`. Seeds run as it too, so a seed's `stage` can be `'e2e'`.
+  - **`gkm dev` runs turbo with `--env-mode=loose`.** Turbo dropped every
+    variable `turbo.json` doesn't list, so what `gkm dev` tells its apps, `--fake`
+    among it, never reached them. Builds are unchanged.
+
+- [#694](https://github.com/geekmidas/toolbox/pull/694) [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220) Thanks [@geekmidas](https://github.com/geekmidas)! - `#test` draws a site's screens and opens it in Chrome
+
+  A declared `StaticSite` turns it on; there is no setting.
+  - **Screens.** `render(<Members />)` draws a screen in Vitest, inside the
+    site's own providers, as whoever `browser` is signed in as. Its requests
+    reach the real endpoints. Spread `screens()` from `@geekmidas/testkit/screen`
+    into the site app's Vitest config.
+  - **Journeys.** `sites.admin.signIn(admin)` signs in on the site's own sign-in
+    page in Chrome, and `sites.admin.open('/members')` returns a Playwright
+    `page`. The API that answers it is the real one, on the test's transaction,
+    so what a journey saves is rolled back.
+  - **`test/sites/<site>.ts`** says once, with `defineSite`, how somebody signs in
+    on a site and what its screens are drawn inside.
+  - `it.each` and `it.for` work on `#test`'s `it`.
+
+  `gkm test` in a project with a site now needs `@playwright/test` and
+  `happy-dom`, and Testing Library for a React site. It names what is missing
+  and the command that installs it.
+
+### Patch Changes
+
+- Updated dependencies [[`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220), [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220), [`7d1f9ba`](https://github.com/geekmidas/toolbox/commit/7d1f9bae907e00041b9f32095b1fb342969cb220)]:
+  - @geekmidas/constructs@10.0.0-alpha.228
+  - @geekmidas/cache@10.0.0-alpha.228
+  - @geekmidas/db@10.0.0-alpha.228
+  - @geekmidas/edge@10.0.0-alpha.228
+  - @geekmidas/envkit@10.0.0-alpha.228
+  - @geekmidas/errors@10.0.0-alpha.228
+  - @geekmidas/logger@10.0.0-alpha.228
+  - @geekmidas/manifest@10.0.0-alpha.228
+  - @geekmidas/schema@10.0.0-alpha.228
+  - @geekmidas/services@10.0.0-alpha.228
+  - @geekmidas/storage@10.0.0-alpha.228
+  - @geekmidas/telescope@10.0.0-alpha.228
+
 ## 10.0.0-alpha.227
 
 ### Minor Changes

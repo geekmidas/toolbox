@@ -1,6 +1,6 @@
 {
 	"name": "@file-drop/api",
-	"version": "0.0.1-alpha.67",
+	"version": "0.0.1-alpha.68",
 	"private": true,
 	"type": "module",
 	"scripts": {
