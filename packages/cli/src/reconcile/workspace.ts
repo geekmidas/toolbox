@@ -168,6 +168,13 @@ export function fakesApply(
 	return fake === true || stage === TEST_STAGE || env[FAKE_ENV] === '1';
 }
 
+/** One stage of a workspace, reconciled, with what discovery said of it. */
+export type WorkspaceReconciled = ReconcileResult & {
+	manifest: ConstructManifest;
+	/** Each worker's background files, which say which app runs its work. */
+	background: Record<string, string[]>;
+};
+
 /**
  * Reconcile a workspace for one stage.
  *
@@ -177,13 +184,7 @@ export function fakesApply(
 export async function reconcileWorkspace(
 	workspace: NormalizedWorkspace,
 	options: WorkspaceReconcileOptions,
-): Promise<
-	ReconcileResult & {
-		manifest: ConstructManifest;
-		/** Each worker's background files, which say which app runs its work. */
-		background: Record<string, string[]>;
-	}
-> {
+): Promise<WorkspaceReconciled> {
 	// Discovered here even when a manifest was handed in: where each worker's
 	// background work and each bucket's subscribers are is only discovery's.
 	const background: Record<string, string[]> = {};

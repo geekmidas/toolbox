@@ -10,7 +10,7 @@ import {
 	NotInAnApp,
 	type WorkspaceAppInfo,
 } from '../config';
-import type { ReconcileResult } from '../reconcile/index.js';
+import type { WorkspaceReconciled } from '../reconcile/workspace.js';
 import { toEmbeddableSecrets } from '../secrets/storage.js';
 import {
 	FileSecretsStore,
@@ -294,7 +294,7 @@ export interface EntryCredentialsResult {
 	 */
 	declaredKeys: string[];
 	/** The reconcile just run, in a workspace: its plan and its ports. */
-	reconciled?: ReconcileResult;
+	reconciled?: WorkspaceReconciled;
 }
 
 /**
@@ -421,7 +421,7 @@ export async function prepareEntryCredentials(options: {
 	Object.assign(credentials, portEnvironment);
 
 	const declaredKeys: string[] = [];
-	let reconciled: ReconcileResult | undefined;
+	let reconciled: WorkspaceReconciled | undefined;
 
 	// Every address — containers, the edge, each app — comes from what the
 	// workspace declares. Outside a workspace (a non-gkm app using `gkm exec`)

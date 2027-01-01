@@ -92,6 +92,7 @@ import { Webhooks } from '../webhooks/Webhooks';
 import type { WebSocketMessages } from '../websocket/publisher';
 import type { TestWebSocketPublisher } from '../websocket/testing';
 import { WebSocketApi } from '../websocket-api';
+import { ChromeSites, SiteRun } from './chrome';
 import { type TestClock, testClock } from './clock';
 import { loadTestManifest, type TestManifest } from './manifest';
 import { inProcessBindings } from './peer';
@@ -101,6 +102,7 @@ import {
 	receiveInTest,
 	type TestInbox,
 } from './receive';
+import type { SiteSource, TestSites } from './sites';
 import { onTestSeams, unmatchedDelivery } from './webhooks';
 
 /** How each database's test factory is built, keyed by its service name. */
@@ -142,6 +144,13 @@ export interface FeatureTestOptions<
 	 * replaces it.
 	 */
 	fakes?: Readonly<Record<string, Fake>>;
+	/**
+	 * Each declared site, by the name a test opens it as, with its steps from
+	 * `test/sites/`. None, and a test is handed no `sites`.
+	 */
+	sites?: Readonly<Record<string, SiteSource>>;
+	/** Each auth server's session address: who a site's steps signed in. */
+	sessions?: readonly string[];
 }
 
 /** Each database's schema, keyed by its service name. */
@@ -199,9 +208,17 @@ export interface FeatureContext<
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
+	TSites = {},
 > {
 	/** This test's browser, already the global `fetch`. */
 	browser: TBrowser;
+	/**
+	 * The product's sites, each opened in Chrome by what a test does with it:
+	 * `await sites.admin.signIn(admin)`, `await sites.admin.open('/members')`.
+	 * Each is a person of its own, signed out to begin with. In a project that
+	 * declares no site it is empty.
+	 */
+	sites: TSites;
 	/**
 	 * The app's own databases — not a tenant an auth server owns, not a
 	 * reader — by service name: `await db.get('database')`. The same
@@ -394,31 +411,66 @@ type FeatureFn<
 	TDatabases extends DatabaseSchemas,
 	TFactories extends FactoryBuilders,
 	TServices extends ServiceClients,
+	TSites,
 > = (
-	context: FeatureContext<TBrowser, TDatabases, TFactories, TServices>,
+	context: FeatureContext<TBrowser, TDatabases, TFactories, TServices, TSites>,
 ) => unknown;
+
+/** Registers one test, as `it`, `it.only` and `it.skip` do. */
+type RegisterTest<TContext> = (
+	name: string,
+	fn: (context: TContext) => unknown,
+	timeout?: number,
+) => void;
 
 export interface FeatureIt<
 	TBrowser extends TestBrowser,
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
-> {
-	(
+	TSites = {},
+	TContext = FeatureContext<
+		TBrowser,
+		TDatabases,
+		TFactories,
+		TServices,
+		TSites
+	>,
+> extends RegisterTest<TContext> {
+	only: RegisterTest<TContext>;
+	skip: RegisterTest<TContext>;
+	/**
+	 * A test per case, as Vitest's `it.each`: an array is spread over the
+	 * parameters, and the context is the last of them.
+	 *
+	 * ```ts
+	 * it.each([['', 422], ['a@b.test', 200]])('%s is %i', async (email, status, { browser }) => …)
+	 * ```
+	 */
+	each: {
+		<T extends unknown[] | [unknown]>(
+			cases: readonly T[],
+		): (
+			name: string,
+			fn: (...args: [...T, TContext]) => unknown,
+			timeout?: number,
+		) => void;
+		<T>(
+			cases: readonly T[],
+		): (
+			name: string,
+			fn: (value: T, context: TContext) => unknown,
+			timeout?: number,
+		) => void;
+	};
+	/** A test per case, as Vitest's `it.for`: the case, whole, then the context. */
+	for: <T>(
+		cases: readonly T[],
+	) => (
 		name: string,
-		fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
+		fn: (value: T, context: TContext) => unknown,
 		timeout?: number,
-	): void;
-	only(
-		name: string,
-		fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
-		timeout?: number,
-	): void;
-	skip(
-		name: string,
-		fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
-		timeout?: number,
-	): void;
+	) => void;
 }
 
 /** Everything one test owns, found again from its id. */
@@ -495,14 +547,24 @@ export function featureTest<
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
+	TSites = {},
 >(
 	options: FeatureTestOptions<TBrowser, TFactories> = {},
-): FeatureIt<TBrowser, TDatabases, TFactories, TServices> {
+): FeatureIt<TBrowser, TDatabases, TFactories, TServices, TSites> {
 	const manifest = withMapsKeys(options.manifest ?? loadTestManifest());
 	const BrowserClass = (options.browser ?? TestBrowser) as new (
 		options?: BrowserOptions,
 	) => TBrowser;
 	const site = wildcardSiteUrl(manifest);
+	const siteSources = options.sites ?? {};
+	const siteRun = new SiteRun(
+		Object.fromEntries(
+			Object.values(siteSources).map(({ id }) => [
+				id,
+				manifest.env[providedKeyFor(id, 'site', 'url')]!,
+			]),
+		),
+	);
 
 	let app: LoadedApp;
 	let factoryDatabases: [string, KyselyDatabase][] = [];
@@ -551,7 +613,8 @@ export function featureTest<
 			return state ? state.clock.now() : fallback();
 		});
 	});
-	afterAll(() => {
+	afterAll(async () => {
+		await siteRun.close();
 		restoreSeams();
 		restoreFetch();
 		network?.close();
@@ -560,7 +623,7 @@ export function featureTest<
 	const run =
 		(
 			name: string,
-			fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices>,
+			fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices, TSites>,
 		) =>
 		async (): Promise<void> => {
 			const id = randomUUID();
@@ -595,6 +658,14 @@ export function featureTest<
 				await runInTestContext(id, async () => {
 					const browser = new BrowserClass(site ? { site } : {});
 					const restore = browser.install();
+					const mailboxOf = (address: string) => {
+						if (!state.mailbox) throw new NoInbox();
+						return state.mailbox(address);
+					};
+					const opened = new ChromeSites(siteRun, siteSources, {
+						mailbox: mailboxOf,
+						sessions: options.sessions ?? [],
+					});
 					try {
 						// A database's transaction for this test, opened on first use —
 						// the registry hands everyone in the test the same one.
@@ -642,33 +713,28 @@ export function featureTest<
 						};
 						await fn({
 							browser,
+							sites: opened.sites as TestSites & TSites,
 							db: db as TestDatabases<TDatabases>,
 							factories: factories as TestFactories<TFactories>,
 							faker,
-							mailbox: Object.assign(
-								(address: string) => {
-									if (!state.mailbox) throw new NoInbox();
-									return state.mailbox(address);
+							mailbox: Object.assign(mailboxOf, {
+								receive: async (mail: MailToReceive) => {
+									await receiveInTest(
+										mail,
+										app.inboxes,
+										app.env,
+										async (inbox, notification) => {
+											state.pending.push({
+												channel: inbox.topic,
+												messages: [
+													{ type: INBOX_EVENT, payload: notification },
+												],
+											});
+										},
+									);
+									await deliver(app, state, id);
 								},
-								{
-									receive: async (mail: MailToReceive) => {
-										await receiveInTest(
-											mail,
-											app.inboxes,
-											app.env,
-											async (inbox, notification) => {
-												state.pending.push({
-													channel: inbox.topic,
-													messages: [
-														{ type: INBOX_EVENT, payload: notification },
-													],
-												});
-											},
-										);
-										await deliver(app, state, id);
-									},
-								},
-							),
+							}),
 							published: (channel) => [
 								...(state.published.get(channel.id) ?? []),
 							],
@@ -730,8 +796,16 @@ export function featureTest<
 									await deliver(app, state, id);
 								},
 							}),
-						} as FeatureContext<TBrowser, TDatabases, TFactories, TServices>);
+						} as FeatureContext<
+							TBrowser,
+							TDatabases,
+							TFactories,
+							TServices,
+							TSites
+						>);
 					} finally {
+						// First: what a page is still asking for is this test's.
+						await opened.close();
 						restore();
 					}
 				});
@@ -750,15 +824,37 @@ export function featureTest<
 			}
 		};
 
-	const it = ((name, fn, timeout) =>
-		test(name, run(name, fn), timeout)) as FeatureIt<
-		TBrowser,
-		TDatabases,
-		TFactories,
-		TServices
-	>;
+	type It = FeatureIt<TBrowser, TDatabases, TFactories, TServices, TSites>;
+	type Context = Parameters<Parameters<It>[1]>[0];
+
+	// Each case's test has a name of its own once its values are in it, and the
+	// name is what seeds its data.
+	const perCase =
+		<T>(cases: readonly T[]) =>
+		(
+			name: string,
+			fn: (value: T, context: Context) => unknown,
+			timeout?: number,
+		) =>
+			test.for<T>(cases)(
+				name,
+				timeout === undefined ? {} : { timeout },
+				(value, { task }) =>
+					run(task.name, (context) => fn(value, context as Context))(),
+			);
+
+	const it = ((name, fn, timeout) => test(name, run(name, fn), timeout)) as It;
 	it.only = (name, fn, timeout) => test.only(name, run(name, fn), timeout);
 	it.skip = (name, fn, timeout) => test.skip(name, run(name, fn), timeout);
+	it.for = perCase;
+	it.each = ((cases: readonly unknown[]) =>
+		(name: string, fn: (...args: unknown[]) => unknown, timeout?: number) =>
+			perCase(cases)(
+				name,
+				(value, context) =>
+					Array.isArray(value) ? fn(...value, context) : fn(value, context),
+				timeout,
+			)) as It['each'];
 	return it;
 }
 

@@ -19,6 +19,11 @@ export interface TestReady {
 	/** The test manifest the `#test` harness reads. */
 	manifest?: string;
 	/**
+	 * The project's sites and what each one's dev server is started with, as a
+	 * JSON array: what is served to the tests that open one.
+	 */
+	sites?: string;
+	/**
 	 * The test stage's databases this run created, and the port of the
 	 * Postgres that holds them: what `gkm test --teardown` drops when the
 	 * suite ends — or, if a run was killed before its teardown, what the next

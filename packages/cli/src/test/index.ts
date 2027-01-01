@@ -25,6 +25,12 @@ import {
 	writeTestHarness,
 } from './harness';
 import { TEST_READY_ENV, TEST_READY_FILE, type TestReady } from './ready';
+import {
+	assertSitePackages,
+	DEFAULT_SITES_DIR,
+	servedSites,
+	writeServedSites,
+} from './sites';
 import { dropTestDatabases } from './teardown';
 
 export interface TestOptions {
@@ -189,6 +195,17 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 
 	console.log('');
 
+	// Before anything is migrated or run: what the project's sites are tested
+	// with is installed, or the run stops and says what to install.
+	const project = await loadWorkspaceConfig(cwd)
+		.then((loaded) => loaded.workspace)
+		.catch(() => undefined);
+	const sites =
+		project && result.reconciled
+			? servedSites(project, result.reconciled, result.credentials, stage)
+			: [];
+	if (project && !options.prepare) assertSitePackages(project.root, sites);
+
 	// 4. Write final credentials and create preload script
 	await writeFile(
 		result.secretsJsonPath,
@@ -203,9 +220,7 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 	//    suite, so a feature test is built from it rather than declaring it all
 	//    again — and the harness generated from it, `it` and a `Browser` with a
 	//    typed client per surface.
-	const workspace = await loadWorkspaceConfig(cwd)
-		.then((loaded) => loaded.workspace)
-		.catch(() => undefined);
+	const workspace = project;
 	// The declared stages as types, so a suite — and the typecheck that runs
 	// after `--prepare` — sees stage names checked against gkm.config.ts.
 	if (workspace) await writeStageTypes(workspace.root, workspace.stages);
@@ -228,6 +243,7 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 					workspace.root,
 					workspace.test.factories ?? DEFAULT_FACTORIES_DIR,
 				),
+				sites: join(workspace.root, DEFAULT_SITES_DIR),
 			})
 		: undefined;
 
@@ -251,12 +267,15 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 	// What the Vitest global setup loads, and how it knows this run already did
 	// its work.
 	const readyPath = join(cwd, TEST_READY_FILE);
+	const sitesPath = join(gkmDir, 'test-sites.json');
+	if (sites.length > 0) await writeServedSites(sitesPath, sites);
 	await writeFile(
 		readyPath,
 		JSON.stringify(
 			{
 				env: result.secretsJsonPath,
 				...(manifestPath ? { manifest: manifestPath } : {}),
+				...(sites.length > 0 ? { sites: sitesPath } : {}),
 				...testDatabases(result.reconciled),
 			} satisfies TestReady,
 			null,

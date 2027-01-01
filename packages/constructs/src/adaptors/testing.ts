@@ -10,6 +10,15 @@ export { TestFunctionAdaptor } from '../functions/TestFunctionAdaptor';
 export { TestQueueAdaptor } from '../queue/TestQueueAdaptor';
 export { TestSubscriberAdaptor } from '../subscribers/TestSubscriberAdaptor';
 export {
+	type ChromeAnswer,
+	ChromeDidNotStart,
+	ChromeNotInstalled,
+	NoSiteServer,
+	SITE_SERVER_ENV,
+	type SiteAnswer,
+	SiteDidNotStart,
+} from '../testing/chrome';
+export {
 	InvalidClockDuration,
 	InvalidClockTime,
 	type TestClock,
@@ -63,6 +72,20 @@ export {
 	ReceiveFieldsOrRaw,
 	ReceiveNeedsRecipient,
 } from '../testing/receive';
+export {
+	defineSite,
+	isSiteSteps,
+	NobodySignedIn,
+	NotAWildcardSite,
+	type Person,
+	type SignInSite,
+	type SignInTools,
+	type SiteOf,
+	type SiteSource,
+	type SiteSteps,
+	type TestSite,
+	type TestSites,
+} from '../testing/sites';
 export { WebhookReceiverNotFaked } from '../testing/webhooks';
 export {
 	type CreateMswWebSocketHandlersOptions,
