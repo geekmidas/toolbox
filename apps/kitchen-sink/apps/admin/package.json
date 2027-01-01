@@ -8,6 +8,7 @@
 		"start": "next start"
 	},
 	"dependencies": {
+		"better-auth": "~1.7.29",
 		"next": "~16.4.6",
 		"react": "^19.3.0",
 		"react-dom": "^19.3.0"
@@ -15,5 +16,8 @@
 	"devDependencies": {
 		"@types/react": "~19.3.0",
 		"@types/react-dom": "~19.3.0"
+	},
+	"imports": {
+		"#test": "./.gkm/test/index.ts"
 	}
 }

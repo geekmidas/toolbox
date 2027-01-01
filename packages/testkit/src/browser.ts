@@ -19,7 +19,7 @@
 
 import { randomInt } from 'node:crypto';
 import { CookieJar } from 'tough-cookie';
-import { currentTestContext } from './context';
+import { asLeaving, currentTestContext } from './context';
 
 /**
  * What each browser's `fetch` sends through. A browser installed as the global
@@ -109,7 +109,7 @@ export class Browser {
 		if (options.origin) this.origin = options.origin;
 		this.fetch = (input, init) => {
 			if (currentTestContext()?.side === 'server') {
-				return this.send(input, init);
+				return asLeaving(() => this.send(input, init));
 			}
 			return this.start(new Request(input, init), init?.redirect);
 		};
@@ -210,12 +210,14 @@ export class Browser {
 			headers.set('cookie', existing ? `${existing}; ${cookie}` : cookie);
 		}
 
-		const response = await this.send(request.url, {
-			method: request.method,
-			headers,
-			body: request.body,
-			redirect: 'manual',
-		});
+		const response = await asLeaving(() =>
+			this.send(request.url, {
+				method: request.method,
+				headers,
+				body: request.body,
+				redirect: 'manual',
+			}),
+		);
 
 		for (const set of response.headers.getSetCookie()) {
 			// A cookie a browser would refuse — the wrong domain, Secure over

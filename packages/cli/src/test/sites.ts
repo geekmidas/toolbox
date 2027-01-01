@@ -13,7 +13,11 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { SiteDefinition, SiteSteps } from '@geekmidas/constructs/testing';
-import type { ConstructManifest } from '@geekmidas/manifest';
+import {
+	type ConstructManifest,
+	MAPS_ROLES,
+	providedKeyFor,
+} from '@geekmidas/manifest';
 import { detectPackageManager } from '../docker/templates';
 import { GkmError } from '../errors';
 import { appProcess, processEnv } from '../reconcile/apps.js';
@@ -50,6 +54,33 @@ export interface ServedSite {
 	framework: string;
 	/** What its own process is handed, as `gkm dev` hands it. */
 	env: Record<string, string>;
+}
+
+/**
+ * The key `#test`'s Maps fake is called with — what
+ * `@geekmidas/constructs/maps/fake` exports; written out for the same reason as
+ * `TEST_MANIFEST_ENV`.
+ */
+export const FAKE_MAPS_KEY = 'fake-maps-key';
+
+/**
+ * A key for each `Maps` construct, for a suite Google never answers: nobody
+ * issued the test stage one, and a site refuses to start without it. One the
+ * stage does hold is kept.
+ */
+export function withFakeMapsKeys(
+	manifest: ConstructManifest,
+	stored: Readonly<Record<string, string>>,
+): Record<string, string> {
+	const keys = Object.values(manifest)
+		.filter(({ kind }) => kind === 'maps')
+		.flatMap(({ id }) =>
+			MAPS_ROLES.map((role) => providedKeyFor(id, 'maps', role)),
+		);
+	return {
+		...Object.fromEntries(keys.map((key) => [key, FAKE_MAPS_KEY])),
+		...stored,
+	};
 }
 
 /** Each declared site, with the environment its dev server runs with. */

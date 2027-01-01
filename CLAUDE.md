@@ -289,6 +289,7 @@ describe('Feature', () => {
 gkm dev                    # Dev server with hot-reload
 gkm build --provider server # Production build
 gkm test                   # Run tests with secrets
+gkm test --e2e             # Run e2e/*.e2e.ts in Chrome, every app running
 gkm exec -- <cmd>          # Run command with injected secrets
 gkm init                   # Scaffold project
 gkm deploy --stage prod    # Deploy

@@ -1,9 +1,12 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { FAKE_MAPS_KEY as KIT_SERVES } from '@geekmidas/constructs/maps/fake';
+import type { ConstructManifest } from '@geekmidas/manifest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	assertSitePackages,
+	FAKE_MAPS_KEY,
 	packageFrom,
 	type ServedSite,
 	SiteDefinedTwice,
@@ -11,6 +14,7 @@ import {
 	SiteTestsNeedPackages,
 	siteDefinitionsIn,
 	UnknownSiteFile,
+	withFakeMapsKeys,
 } from '../sites';
 
 let root: string;
@@ -151,5 +155,25 @@ describe('the packages a site’s tests need', () => {
 	it('are not found through NODE_PATH, which a package manager fills', () => {
 		// This suite's own install has Vitest; the project under test does not.
 		expect(packageFrom([root], 'vitest')).toBeUndefined();
+	});
+});
+
+describe('a site that draws a map', () => {
+	const manifest = {
+		Places: { kind: 'maps', id: 'Places' },
+	} as unknown as ConstructManifest;
+
+	it('is given the key the fake answers, where the stage holds none', () => {
+		expect(withFakeMapsKeys(manifest, { PORT: '1' })).toMatchObject({
+			PLACES_BROWSER_KEY: FAKE_MAPS_KEY,
+			PORT: '1',
+		});
+		expect(FAKE_MAPS_KEY).toBe(KIT_SERVES);
+	});
+
+	it('keeps the one it was given', () => {
+		expect(
+			withFakeMapsKeys(manifest, { PLACES_BROWSER_KEY: 'own' }),
+		).toMatchObject({ PLACES_BROWSER_KEY: 'own' });
 	});
 });

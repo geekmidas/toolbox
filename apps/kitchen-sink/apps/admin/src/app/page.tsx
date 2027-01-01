@@ -1,3 +1,4 @@
+import { Session } from './session';
 import { ApiUsers } from './users';
 
 /**
@@ -31,6 +32,7 @@ export default function Home() {
 				<dd style={{ margin: 0 }}>{auth}</dd>
 			</dl>
 
+			<Session />
 			<ApiUsers />
 		</main>
 	);

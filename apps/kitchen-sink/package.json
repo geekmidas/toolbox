@@ -11,6 +11,7 @@
 		"openapi": "gkm openapi",
 		"migrate": "gkm migrate",
 		"test": "gkm test --run",
+		"test:e2e": "gkm test --e2e",
 		"test:watch": "gkm test"
 	},
 	"dependencies": {
@@ -61,15 +62,23 @@
 		"@geekmidas/client": "workspace:*",
 		"@geekmidas/cloud": "workspace:*",
 		"@geekmidas/testkit": "workspace:*",
+		"@playwright/test": "~1.63.0",
 		"@pulumi/aws": "~7.47.0",
 		"@pulumi/pulumi": "~3.263.0",
 		"@pulumi/random": "~4.21.2",
 		"@tanstack/react-query": "~5.104.0",
+		"@testing-library/jest-dom": "~8.0.0",
+		"@testing-library/react": "~16.3.3",
+		"@testing-library/user-event": "~14.6.15",
 		"@types/node": "~26.6.11",
 		"@types/pg": "~8.23.1",
 		"@types/react": "~19.3.0",
+		"happy-dom": "~21.0.4",
 		"msw": "~3.0.13",
 		"sst": "~4.17.1",
 		"tsx": "~4.23.15"
+	},
+	"imports": {
+		"#test/e2e": "./.gkm/test/e2e.ts"
 	}
 }

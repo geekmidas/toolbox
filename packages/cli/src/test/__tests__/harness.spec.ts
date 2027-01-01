@@ -393,10 +393,7 @@ describe('writeTestHarness', () => {
 				join(apps[1]!, 'node_modules', 'react', 'package.json'),
 				JSON.stringify({ name: 'react', main: 'index.js' }),
 			);
-			await writeFile(
-				join(apps[1]!, 'node_modules', 'react', 'index.js'),
-				'',
-			);
+			await writeFile(join(apps[1]!, 'node_modules', 'react', 'index.js'), '');
 
 			await withSites({ [apps[1]!]: 'Web' });
 

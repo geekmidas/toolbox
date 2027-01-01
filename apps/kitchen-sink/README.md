@@ -122,6 +122,7 @@ and it is there.
 ```bash
 pnpm test      # the whole suite, against real containers
 pnpm test:watch
+pnpm test:e2e  # every app running, in Chrome, on the e2e stage
 ```
 
 `gkm test` is what makes this work: it reconciles a **`test` stage** — its own
@@ -150,6 +151,9 @@ Nothing is mocked:
 | `users.spec.ts` | CRUD, schema validation, the cache serving and being invalidated, the session gate refusing and allowing |
 | `events.spec.ts` | `user.created` **and** `user.updated` fanned out on the topic into rows; the queue worker sending the welcome mail, once |
 | `uploads.spec.ts` | a presigned URL that really accepts bytes, and the `open` patterns as an enforced bucket policy — 200 on `brand/**`, 403 elsewhere |
+| `apps/admin/…/users.spec.tsx` | a screen drawn on its own, answered by the real API |
+| `apps/admin/…/users.spec.ts` | both sites in Chrome: signing in on the admin's own page, and each given this stage's addresses |
+| `e2e/sign-in.e2e.ts` | the same sign-in with every app running as its own process |
 
 Assertions wait on outcomes rather than sleeping: a subscriber and a worker run
 on their own clock, so the request that caused the work returns before the work

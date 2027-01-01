@@ -205,3 +205,12 @@ it('lets a member join a tournament', async ({ browser, db, factories }) => {
   `createFactory(db)`, on the same transaction.
 - **`browser.signIn(email)`** — sign in the way a person does, through the
   auth server's magic link and the app's inbox. Returns the session.
+- **`render(<Screen />)`** and **`sites.<site>`** — in a project with a
+  `StaticSite`: a screen drawn inside the site's providers, and the site opened
+  in Chrome, both answered by the real API on the test's transaction. How
+  somebody signs in on a site is said once, in `test/sites/<site>.ts`.
+
+True end-to-end tests end in `.e2e.ts`, live in `e2e/` at the root and import
+`test` from `#test/e2e`. Only `gkm test --e2e` runs them, against every app on
+the `e2e` stage. Keep them to critical paths. See
+[Testing a site](./apps/docs/guide/testing.md#testing-a-site).

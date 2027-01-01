@@ -52,6 +52,12 @@ export default defineConfig({
 				// its own step. A package run has neither, and faking both is how a
 				// spec ends up testing the fake.
 				'packages/constructs/src/testing/featureTest.ts',
+				// The same, and Chrome with it: the journeys and the e2e test there
+				// open both of its sites.
+				'packages/constructs/src/testing/chrome.ts',
+				'packages/constructs/src/testing/e2e.ts',
+				'packages/cli/src/test/e2e.ts',
+				'packages/cli/src/test/siteServer.ts',
 			],
 			include: ['packages/*/src/**/*.{ts,tsx}'],
 			thresholds: {

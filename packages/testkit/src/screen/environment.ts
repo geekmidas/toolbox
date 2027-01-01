@@ -14,8 +14,8 @@
  *   `fetch` they find then, which is before any test has installed its own.
  */
 
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { builtinEnvironments, type Environment } from 'vitest/runtime';
+import { asLeaving, isLeaving } from '../context';
 
 /** What a request is made of: Node's, never happy-dom's copy. */
 const NETWORK = [
@@ -69,13 +69,11 @@ export function lateFetch(
 	network: typeof fetch,
 	current: () => typeof fetch,
 ): typeof fetch {
-	const leaving = new AsyncLocalStorage<true>();
-
 	const late: typeof fetch = (input, init) => {
 		const now = current();
-		return leaving.getStore() || now === late
+		return isLeaving() || now === late
 			? network(input, init)
-			: leaving.run(true, () => now(input, init));
+			: asLeaving(() => now(input, init));
 	};
 	return late;
 }

@@ -922,7 +922,13 @@ Nothing is declared in test code. `gkm test` writes `.gkm/test/` into each app:
   `gkm build` uses;
 - `index.ts` — a `Browser` with a client per surface (`Api` → `browser.api`)
   and per auth server (`browser.auth`, its better-auth plugins paired with
-  their client plugins), and the configured `it`.
+  their client plugins), and the configured `it`;
+- `e2e.ts` — at the root of a project with a site, Playwright's `test` for
+  `gkm test --e2e`.
+
+A project that declares a `StaticSite` also gets `render`, for its screens, and
+`sites`, for opening it in Chrome: see
+[Testing a site](https://github.com/geekmidas/toolbox/blob/main/apps/docs/guide/testing.md#testing-a-site).
 
 Map it once in the app's `package.json` — `"imports": { "#test":
 "./.gkm/test/index.ts" }` — and a test is:

@@ -20,8 +20,8 @@ import type { ReconcileResult } from '../reconcile/index.js';
 import { readLocalCredentials } from '../reconcile/localCredentials.js';
 import { postgresDatabaseNames } from '../reconcile/provision.js';
 import { backendsOf, constructGlobs } from '../reconcile/workspace.js';
-import type { NormalizedWorkspace } from '../workspace/index.js';
 import { appKey } from '../workspace/derive.js';
+import type { NormalizedWorkspace } from '../workspace/index.js';
 import { TEST_STAGE } from '../workspace/stages';
 import { writeStageTypes } from '../workspace/stageTypes';
 import {
@@ -35,6 +35,7 @@ import {
 	DEFAULT_SITES_DIR,
 	type ServedSite,
 	servedSites,
+	withFakeMapsKeys,
 	writeServedSites,
 } from './sites';
 import { dropTestDatabases } from './teardown';
@@ -199,7 +200,12 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 		.catch(() => undefined);
 	const sites =
 		project && result.reconciled
-			? servedSites(project, result.reconciled, result.credentials, stage)
+			? servedSites(
+					project,
+					result.reconciled,
+					withFakeMapsKeys(result.reconciled.manifest, result.credentials),
+					stage,
+				)
 			: [];
 	if (project && !options.prepare) assertSitePackages(project.root, sites);
 

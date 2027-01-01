@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { Browser } from '../browser';
+import { runAsServer } from '../context';
 import { screens } from '../screen';
 import environment, { lateFetch } from '../screen/environment';
 import '../screen/setup';
@@ -98,5 +99,50 @@ describe('screens', () => {
 		};
 		await late('https://shop.test/');
 		expect(path).toEqual(['harness', 'network']);
+	});
+
+	it('puts a browser’s own request through the browser once', async () => {
+		// Twice, the second copy was sent while MSW was still holding the first,
+		// and a handler that emailed someone waited for the mail server forever.
+		const path: string[] = [];
+		const late = lateFetch(
+			async () => {
+				path.push('network');
+				return new Response();
+			},
+			() => globalThis.fetch,
+		);
+		const browser = new Browser({
+			fetch: (input, init) => {
+				path.push('harness');
+				return late(input, init);
+			},
+		});
+		restore = browser.install();
+
+		await browser.fetch('https://shop.test/');
+
+		expect(path).toEqual(['harness', 'network']);
+	});
+
+	it('sends what a server asks through the harness again', async () => {
+		const path: string[] = [];
+		const late: typeof fetch = lateFetch(
+			async () => {
+				path.push('network');
+				return path.length < 3
+					? runAsServer('t1', () => late('https://auth.shop.test/'))
+					: new Response();
+			},
+			() => current,
+		);
+		const current: typeof fetch = (input, init) => {
+			path.push('harness');
+			return late(input, init);
+		};
+
+		await late('https://api.shop.test/');
+
+		expect(path).toEqual(['harness', 'network', 'harness', 'network']);
 	});
 });

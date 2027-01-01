@@ -45,7 +45,7 @@ export const E2E_RUN_ENV = 'GKM_E2E';
 
 /** A database's factory, and the database its rows are saved in. */
 export interface E2eFactory {
-	database: KyselyDatabase;
+	database: KyselyDatabase<any, any>;
 	create: (db: Kysely<any>) => unknown;
 }
 
