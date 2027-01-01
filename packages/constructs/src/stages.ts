@@ -36,8 +36,11 @@ export type LocalStage = Declared<'local'>;
 /** A stage `gkm deploy --stage` accepts: one of `stages.deployed`. */
 export type DeployedStage = Declared<'deployed'>;
 
-/** What `gkm test` runs as. The CLI's own; no project stage may take it. */
-export type TestStage = 'test';
+/**
+ * What `gkm test` runs as, and what it runs the apps as with `--e2e`. The
+ * CLI's own; no project stage may take either.
+ */
+export type TestStage = 'test' | 'e2e';
 
 /** Any stage the project's code can find itself running as. */
 export type AnyStage = LocalStage | TestStage | DeployedStage;

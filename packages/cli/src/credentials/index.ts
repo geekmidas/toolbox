@@ -18,6 +18,7 @@ import {
 	secretsStoreFor,
 } from '../secrets/store.js';
 import type { NormalizedWorkspace } from '../workspace/index.js';
+import { runStage } from '../workspace/stages';
 
 const logger = console;
 
@@ -429,7 +430,7 @@ export async function prepareEntryCredentials(options: {
 	if (workspace) {
 		const { reconcileWorkspace } = await import('../reconcile/workspace.js');
 		const result = await reconcileWorkspace(workspace, {
-			stage: options.reconcileStage ?? workspace.stages.local,
+			stage: options.reconcileStage ?? runStage(workspace.stages.local),
 			start: options.startDocker ?? false,
 		});
 		reconciled = result;

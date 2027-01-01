@@ -37,7 +37,7 @@ import {
 	writeEdgeRoutes,
 } from '../compose/edge.js';
 import { LOG_ROTATION } from '../compose/stack.js';
-import { TEST_STAGE } from '../workspace/stages';
+import { E2E_STAGE, TEST_STAGE } from '../workspace/stages';
 import {
 	CADDY_SITES_IN_CONTAINER,
 	caddyfileRoot,
@@ -123,7 +123,12 @@ export function caddyEdge(options: {
 		async prepare() {
 			await write(join(root, CADDYFILE_PATH), caddyfileRoot());
 			await write(join(root, caddySitesPath(stage)), caddyfile);
-			await pruneCaddySites(root, [stage, options.localStage, TEST_STAGE]);
+			await pruneCaddySites(root, [
+				stage,
+				options.localStage,
+				TEST_STAGE,
+				E2E_STAGE,
+			]);
 		},
 		// A running Caddy does not notice a changed import or a certificate
 		// issued again, so what this reconcile just wrote is inert until it is
@@ -194,7 +199,7 @@ export function traefikEdge(options: {
 /**
  * Remove the Caddy routes of stages this project no longer reconciles.
  *
- * Only the local stage and `test` are ever written, so any other file is left
+ * Only the local stage, `test` and `e2e` are ever written, so any other file is left
  * over from a stage that was renamed — `development` becoming `dev`. Caddy
  * imports every file, and the leftover declares the same hosts as its
  * replacement: it refuses the whole config as ambiguous, and every URL behind

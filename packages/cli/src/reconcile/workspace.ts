@@ -31,7 +31,7 @@ import {
 } from '../workspace/backends.js';
 import { appKey } from '../workspace/derive.js';
 import { allConstructGlobs } from '../workspace/index.js';
-import { TEST_STAGE } from '../workspace/stages.js';
+import { isSuiteStage } from '../workspace/stages.js';
 import type { NormalizedWorkspace } from '../workspace/types.js';
 import { appServices } from './apps.js';
 import { type BoundSubscriber, discover } from './discover.js';
@@ -156,7 +156,7 @@ export const WORKSPACE_FAKES_ENV = 'GKM_WORKSPACE_FAKES';
 
 /**
  * Whether third parties are faked — external APIs, and credentials with a
- * fake: always for `gkm test`, and for `gkm dev`
+ * fake: always for `gkm test`, with `--e2e` or without, and for `gkm dev`
  * only when asked — by `--fake`, or by the workspace that started this app
  * with it. Never for anything acting on a deployed stage.
  */
@@ -165,7 +165,7 @@ export function fakesApply(
 	fake?: boolean,
 	env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-	return fake === true || stage === TEST_STAGE || env[FAKE_ENV] === '1';
+	return fake === true || isSuiteStage(stage) || env[FAKE_ENV] === '1';
 }
 
 /** One stage of a workspace, reconciled, with what discovery said of it. */

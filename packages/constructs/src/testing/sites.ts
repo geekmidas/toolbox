@@ -146,7 +146,7 @@ export function openSite(options: OpenSiteOptions): TestSite {
 	const { source, url, tab, mailbox, sessions } = options;
 	const signIn = source.definition?.signIn;
 	const newPage = async () =>
-		settling(await (await tab.context(url)).newPage());
+		settling(await (await tab.context(url)).newPage(), url);
 
 	return {
 		url,
@@ -187,10 +187,15 @@ export function openSite(options: OpenSiteOptions): TestSite {
  * reloads and what was typed is gone. A person is slower than that; a test is
  * not. So opening waits for the requests to stop, unless it is told not to.
  */
-function settling(page: Page): Page {
+function settling(page: Page, site: string): Page {
 	const { goto } = page;
-	page.goto = (url, options) =>
-		goto.call(page, url, { waitUntil: 'networkidle', ...options });
+	// Against the site rather than the context's base: one context holds every
+	// subdomain the same person is on.
+	page.goto = (path, options) =>
+		goto.call(page, new URL(path, site).href, {
+			waitUntil: 'networkidle',
+			...options,
+		});
 	return page;
 }
 

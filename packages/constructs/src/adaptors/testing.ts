@@ -24,6 +24,16 @@ export {
 	type TestClock,
 } from '../testing/clock';
 export {
+	E2E_RUN_ENV,
+	type E2eContext,
+	type E2eFactory,
+	type E2eTestOptions,
+	e2eTest,
+	NoE2eInbox,
+	NotAnE2eRun,
+	UnknownE2eFactory,
+} from '../testing/e2e';
+export {
 	type ClientOf,
 	type DatabaseOf,
 	type DatabaseSchemas,

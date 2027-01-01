@@ -105,7 +105,10 @@ export async function startSiteServer(
 }
 
 /** Chrome, by the Playwright the project installed. */
-async function startChrome({ root, sites }: SiteServerOptions): Promise<{
+export async function startChrome({
+	root,
+	sites,
+}: Pick<SiteServerOptions, 'root' | 'sites'>): Promise<{
 	answer: ChromeAnswer;
 	chrome?: { close(): Promise<void> };
 }> {

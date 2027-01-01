@@ -33,7 +33,7 @@ import { type ComposeDocker, dockerCompose } from '../compose/docker.js';
 import { gkmHome } from '../home';
 import { scopeTelemetryEnv } from '../telemetry/edges';
 import type { CacheBackend, EventsBackend } from '../types';
-import { TEST_STAGE } from '../workspace/stages';
+import { isSuiteStage, TEST_STAGE } from '../workspace/stages';
 import { bucketClient, carrierClient, pgClient } from './clients';
 import {
 	type ComposeFile,
@@ -395,7 +395,7 @@ export async function reconcile(
 	// process a telemetry key. The container stays in the file — it is the
 	// same file `gkm dev` runs from, and dropping it would have `up
 	// --remove-orphans` stop the one a running `gkm dev` is exporting to.
-	const exports = stage !== TEST_STAGE;
+	const exports = !isSuiteStage(stage);
 	const running = exports
 		? plan.containers
 		: plan.containers.filter((c) => c !== TELEMETRY_CONTAINER);
@@ -651,10 +651,10 @@ export async function reconcile(
 					buckets,
 					carriers,
 					project,
-					// Only the local stage's buckets post their events: `gkm test`
-					// shares the MinIO, and its uploads are not `gkm dev`'s business.
+					// Only a stage whose apps are running posts its buckets' events:
+					// `gkm test` shares the MinIO and delivers its own.
 					new Set(
-						stage === (options.localStage ?? stage)
+						stage !== TEST_STAGE
 							? (options.objectWebhooks ?? []).map((hook) => hook.bucket)
 							: [],
 					),

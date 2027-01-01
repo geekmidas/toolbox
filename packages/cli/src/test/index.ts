@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
+import type { TestStage } from '@geekmidas/constructs';
 import { loadWorkspaceConfig } from '../config';
 import {
 	createCredentialsPreload,
@@ -17,6 +18,7 @@ import type { ReconcileResult } from '../reconcile/index.js';
 import { readLocalCredentials } from '../reconcile/localCredentials.js';
 import { postgresDatabaseNames } from '../reconcile/provision.js';
 import { backendsOf, constructGlobs } from '../reconcile/workspace.js';
+import type { NormalizedWorkspace } from '../workspace/index.js';
 import { TEST_STAGE } from '../workspace/stages';
 import { writeStageTypes } from '../workspace/stageTypes';
 import {
@@ -28,6 +30,7 @@ import { TEST_READY_ENV, TEST_READY_FILE, type TestReady } from './ready';
 import {
 	assertSitePackages,
 	DEFAULT_SITES_DIR,
+	type ServedSite,
 	servedSites,
 	writeServedSites,
 } from './sites';
@@ -46,8 +49,13 @@ export interface TestOptions {
 	watch?: boolean;
 	/** Generate coverage report */
 	coverage?: boolean;
-	/** Open Vitest UI */
+	/** Open the runner's UI */
 	ui?: boolean;
+	/**
+	 * Run the `.e2e.ts` files instead: every app started on a stage of its own,
+	 * with Playwright's runner.
+	 */
+	e2e?: boolean;
 	/** Pattern to filter tests */
 	pattern?: string;
 	/**
@@ -99,28 +107,14 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 		throw new NoStageToTest();
 	}
 
+	if (options.e2e) {
+		const { e2eCommand } = await import('./e2e.js');
+		return e2eCommand({ ...options, cwd, stage });
+	}
+
 	console.log(`\n🧪 Running tests with ${stage} environment...\n`);
 
-	// 0. Auto-setup (CI): regenerate a fresh stage from the workspace config when
-	//    none exists, so tests run without committed secrets or a shared key.
-	const autoSetup = options.autoSetup || Boolean(process.env.GKM_AUTO_SETUP);
-	if (autoSetup) {
-		const { ensureStageSecrets } = await import('../setup/index.js');
-		const generated = await ensureStageSecrets(
-			stage,
-			cwd,
-			options.profile ? { profile: options.profile } : {},
-		);
-		if (generated) {
-			console.log(`  🔐 Generated fresh ${stage} secrets (auto-setup)`);
-		}
-	}
-
-	// 1. Load .env files
-	const defaultEnv = loadEnvFiles('.env');
-	if (defaultEnv.loaded.length > 0) {
-		console.log(`  📦 Loaded env: ${defaultEnv.loaded.join(', ')}`);
-	}
+	await prepareStage(cwd, stage, options);
 
 	// A run killed before its teardown left its databases behind, migrated —
 	// so an edited migration would not run again. Dropped before reconciling,
@@ -221,30 +215,11 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 	//    again — and the harness generated from it, `it` and a `Browser` with a
 	//    typed client per surface.
 	const workspace = project;
-	// The declared stages as types, so a suite — and the typecheck that runs
-	// after `--prepare` — sees stage names checked against gkm.config.ts.
-	if (workspace) await writeStageTypes(workspace.root, workspace.stages);
 	const manifestPath = workspace
-		? await writeTestHarness({
-				root: workspace.root,
-				targets: [
-					workspace.root,
-					...Object.values(workspace.apps).map((app) =>
-						isAbsolute(app.path) ? app.path : join(workspace.root, app.path),
-					),
-				],
-				patterns: constructGlobs(workspace),
-				providers: stageProviders(workspace, TEST_STAGE),
-				cacheBackend: backendsOf(workspace).cache,
-				eventsBackend: backendsOf(workspace).events,
+		? await writeProjectHarness(workspace, {
 				stage: TEST_STAGE,
 				env: finalCredentials,
-				factories: join(
-					workspace.root,
-					workspace.test.factories ?? DEFAULT_FACTORIES_DIR,
-				),
-				sites: join(workspace.root, DEFAULT_SITES_DIR),
-				siteApps: Object.fromEntries(sites.map(({ id, dir }) => [dir, id])),
+				sites,
 			})
 		: undefined;
 
@@ -352,16 +327,91 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 	});
 }
 
-/** Drop what the last setup created — see `dropTestDatabases`. */
-async function teardown(cwd: string): Promise<void> {
+/**
+ * What every run starts from: the local stage's secrets, generated when CI has
+ * none, and the `.env` files loaded.
+ */
+export async function prepareStage(
+	cwd: string,
+	stage: string,
+	options: Pick<TestOptions, 'autoSetup' | 'profile'>,
+): Promise<void> {
+	// Auto-setup (CI): regenerate a fresh stage from the workspace config when
+	//    none exists, so tests run without committed secrets or a shared key.
+	const autoSetup = options.autoSetup || Boolean(process.env.GKM_AUTO_SETUP);
+	if (autoSetup) {
+		const { ensureStageSecrets } = await import('../setup/index.js');
+		const generated = await ensureStageSecrets(
+			stage,
+			cwd,
+			options.profile ? { profile: options.profile } : {},
+		);
+		if (generated) {
+			console.log(`  🔐 Generated fresh ${stage} secrets (auto-setup)`);
+		}
+	}
+
+	const defaultEnv = loadEnvFiles('.env');
+	if (defaultEnv.loaded.length > 0) {
+		console.log(`  📦 Loaded env: ${defaultEnv.loaded.join(', ')}`);
+	}
+}
+
+/** The manifest and the harness generated from it, written into every app. */
+export async function writeProjectHarness(
+	workspace: NormalizedWorkspace,
+	{
+		stage,
+		env,
+		sites,
+	}: {
+		stage: TestStage;
+		env: Record<string, string>;
+		sites: readonly ServedSite[];
+	},
+): Promise<string> {
+	// The declared stages as types, so a suite — and the typecheck that runs
+	// after `--prepare` — sees stage names checked against gkm.config.ts.
+	await writeStageTypes(workspace.root, workspace.stages);
+	return writeTestHarness({
+		root: workspace.root,
+		targets: [
+			workspace.root,
+			...Object.values(workspace.apps).map((app) =>
+				isAbsolute(app.path) ? app.path : join(workspace.root, app.path),
+			),
+		],
+		patterns: constructGlobs(workspace),
+		providers: stageProviders(workspace, stage),
+		cacheBackend: backendsOf(workspace).cache,
+		eventsBackend: backendsOf(workspace).events,
+		stage,
+		env,
+		factories: join(
+			workspace.root,
+			workspace.test.factories ?? DEFAULT_FACTORIES_DIR,
+		),
+		sites: join(workspace.root, DEFAULT_SITES_DIR),
+		siteApps: Object.fromEntries(sites.map(({ id, dir }) => [dir, id])),
+	});
+}
+
+/** Drop what the last setup of `stage` created — see `dropTestDatabases`. */
+export async function teardown(
+	cwd: string,
+	stage: string = TEST_STAGE,
+): Promise<void> {
 	const workspace = await loadWorkspaceConfig(cwd)
 		.then((loaded) => loaded.workspace)
 		.catch(() => undefined);
 	// No workspace, or no logins yet: nothing was ever reconciled to drop.
 	const credentials = workspace ? await readLocalCredentials(workspace) : null;
 	if (!workspace || !credentials) return;
-	const dropped = await dropTestDatabases(cwd, workspace.root, (port) =>
-		pgClient(port, credentials.postgres),
+	const dropped = await dropTestDatabases(
+		cwd,
+		workspace.root,
+		(port) => pgClient(port, credentials.postgres),
+		stage,
 	);
 	if (dropped.length > 0) {
 		console.log(`  🧹 Dropped ${dropped.join(', ')}`);
@@ -372,7 +422,7 @@ async function teardown(cwd: string): Promise<void> {
  * The test stage's Postgres databases, to drop when the suite ends — those
  * the plan provisions, on the port the shared container answers.
  */
-function testDatabases(
+export function testDatabases(
 	reconciled: ReconcileResult | undefined,
 ): Pick<TestReady, 'databases'> {
 	const port = reconciled?.ports[primaryPortKey('postgres')];

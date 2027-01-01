@@ -16,7 +16,7 @@ import type { SqlClient } from '../reconcile/provision';
 import { quoteIdentifier } from '../reconcile/provision';
 import { forgetState } from '../reconcile/state';
 import { TEST_STAGE } from '../workspace/stages';
-import { TEST_READY_FILE, type TestReady } from './ready';
+import { readyFile, type TestReady } from './ready';
 
 /**
  * Drop the databases the last setup recorded, and forget the test stage's
@@ -32,8 +32,10 @@ export async function dropTestDatabases(
 	root: string,
 	/** A client on the shared cluster, as its superuser. */
 	sql: (port: number) => SqlClient,
+	/** Whose: the suite's stage, or the e2e run's. */
+	stage: string = TEST_STAGE,
 ): Promise<string[]> {
-	const readyPath = join(cwd, TEST_READY_FILE);
+	const readyPath = join(cwd, readyFile(stage));
 	const ready = await readReady(readyPath);
 	const recorded = ready?.databases;
 	if (!ready || !recorded) return [];
@@ -43,8 +45,8 @@ export async function dropTestDatabases(
 		// Recorded from the test stage's plan, so always suffixed — checked
 		// anyway: the container is shared with the local stage, and this is the
 		// one statement in the toolbox that deletes a developer's data.
-		if (!name.endsWith(`_${TEST_STAGE}`)) {
-			throw new NotATestDatabase(name);
+		if (!name.endsWith(`_${stage}`)) {
+			throw new NotATestDatabase(name, stage);
 		}
 		// FORCE: a connection left open by the suite — a pool not yet ended —
 		// would otherwise keep the database alive.
@@ -54,7 +56,7 @@ export async function dropTestDatabases(
 		);
 	}
 
-	await forgetState(root, TEST_STAGE);
+	await forgetState(root, stage);
 	const { databases: _dropped, ...rest } = ready;
 	await writeFile(readyPath, JSON.stringify(rest, null, 2));
 
@@ -71,11 +73,14 @@ async function readReady(path: string): Promise<TestReady | undefined> {
 
 /** A name recorded for the test stage without the test stage's suffix. */
 export class NotATestDatabase extends GkmError {
-	constructor(readonly database: string) {
+	constructor(
+		readonly database: string,
+		readonly stage: string = TEST_STAGE,
+	) {
 		super(
-			`Refusing to drop '${database}': only the test stage's databases (named ` +
-				`'…_${TEST_STAGE}') are dropped after a suite. Delete ` +
-				`${TEST_READY_FILE} if it was edited by hand.`,
+			`Refusing to drop '${database}': only the '${stage}' stage's databases (named ` +
+				`'…_${stage}') are dropped after a run. Delete ` +
+				`${readyFile(stage)} if it was edited by hand.`,
 		);
 		this.name = 'NotATestDatabase';
 	}

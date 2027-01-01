@@ -1494,6 +1494,9 @@ export function getTurboArgs(
 		task,
 		...list.map((f) => `--filter=${f}`),
 		...(only ? ['--only'] : []),
+		// Strict, turbo keeps from each app what `gkm dev` tells it: the stage it
+		// runs as, that fakes are on, where the config is.
+		...(task === 'dev' ? ['--env-mode=loose'] : []),
 	];
 	switch (pm) {
 		case 'pnpm':
