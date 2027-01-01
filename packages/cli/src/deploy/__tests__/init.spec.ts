@@ -11,7 +11,7 @@ const server = setupServer();
 
 describe('Dokploy API interactions', () => {
 	beforeEach(() => {
-		server.listen({ onUnhandledRequest: 'bypass' });
+		server.listen({ onUnhandledFrame: 'bypass' });
 	});
 
 	afterEach(() => {

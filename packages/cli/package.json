@@ -157,7 +157,7 @@
 		"esbuild": "~0.28.2",
 		"fast-glob": "~3.3.3",
 		"get-tsconfig": "~4.10.1",
-		"hono": "~4.13.23",
+		"hono": "~4.13.28",
 		"lodash.kebabcase": "~4.1.1",
 		"node-forge": "~1.5.0",
 		"pg": "~8.23.0",

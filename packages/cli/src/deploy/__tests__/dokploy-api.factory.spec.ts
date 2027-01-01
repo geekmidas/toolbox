@@ -33,7 +33,7 @@ describe('createDokployApi', () => {
 	);
 	let home: string;
 
-	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 	afterAll(() => server.close());
 
 	beforeEach(() => {

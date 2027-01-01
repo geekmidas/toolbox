@@ -39,7 +39,7 @@ describe('SqsBatchPartlyFailed', () => {
 			),
 		),
 	);
-	beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+	beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 	afterAll(() => server.close());
 
 	it('names each message SQS refused', async () => {

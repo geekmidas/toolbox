@@ -12,6 +12,31 @@ gkm upgrade --all
 `10.0.0-alpha.x` project), never goes backwards, and with `--all` also raises
 third-party packages to the floor of the peer ranges the new version declares.
 
+## After 10.0.0-alpha.225: feature tests need MSW 3 {#msw-3}
+
+`@geekmidas/constructs/testing` works with MSW 3 only. `gkm upgrade --all`
+raises `msw` to `3.0.9` or later in a project that lists it.
+
+**Rename `onUnhandledRequest` in your own tests.** MSW 3 calls it
+`onUnhandledFrame` and ignores the old name without an error. A server that
+listens with the old name passes its tests while unmocked requests reach the
+real network:
+
+```ts
+server.listen({ onUnhandledRequest: 'error' }); // before
+server.listen({ onUnhandledFrame: 'error' }); // after
+```
+
+If you pass a function, it now takes `{ frame, defaults }`. MSW's
+[migration guide](https://mswjs.io/docs/migrations/2.x-to-3.x) covers this and
+its other changes.
+
+**A `featureTest` request nothing answers now fails**, with
+`UnhandledTestRequest`. Before, it reached the real network. If a test starts
+failing with it, answer the request with `msw.use(…)`, or declare the API as an
+[`ExternalApi`](/packages/constructs#an-api-somebody-else-runs) with a fake.
+Services on your own machine are still let through.
+
 ## After 10.0.0-alpha.184: `gkm dev` follows `deploy.compose.proxy` {#dev-follows-proxy}
 
 `gkm dev` (and `gkm test`, `gkm setup`) now reads the local stage's proxy the
