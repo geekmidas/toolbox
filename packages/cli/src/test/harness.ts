@@ -53,7 +53,11 @@ import {
 } from '../reconcile/fakes.js';
 import type { CacheBackend, EventsBackend } from '../types.js';
 import { isModuleFile } from './files';
-import { type SiteStepsSource, siteStepsIn } from './sites';
+import {
+	drawsReact,
+	type SiteDefinitionSource,
+	siteDefinitionsIn,
+} from './sites';
 
 /**
  * The variable the manifest's path travels in — what
@@ -133,6 +137,14 @@ export interface WriteTestHarnessOptions {
 	factories?: string;
 	/** The folder of each site's sign-in steps, absolute: `test/sites`. */
 	sites?: string;
+	/** Which site each site's app is, by the target it is written into. */
+	siteApps?: Readonly<Record<string, string>>;
+}
+
+/** A declared site, with what `test/sites/` says of it. */
+interface HarnessSite {
+	id: string;
+	definition?: SiteDefinitionSource;
 }
 
 /** Where a project keeps its test factories, relative to its root. */
@@ -315,7 +327,13 @@ export async function writeTestHarness(
 		.filter(({ id, kind }) => kind === 'site' && sources[id])
 		.map(({ id }) => id)
 		.sort();
-	const steps = options.sites ? await siteStepsIn(options.sites, siteIds) : [];
+	const definitions = options.sites
+		? await siteDefinitionsIn(options.sites, siteIds)
+		: [];
+	const sites = siteIds.map((id) => ({
+		id,
+		definition: definitions.find(({ site }) => site === id),
+	}));
 	// Each external API's fake, from the convention rather than the construct —
 	// which is what keeps a fake out of every deployed bundle.
 	// A Maps construct's is optional: without one, featureTest serves its own.
@@ -342,8 +360,10 @@ export async function writeTestHarness(
 			...(manifest.subscribers ?? []).map(({ source }) => source.file),
 		]),
 	];
-	const harnessFor = (dir: string) =>
-		harnessModule({
+	const harnessFor = (dir: string, target: string) => {
+		const own = options.siteApps?.[target];
+		const backend = own === undefined && target !== options.root;
+		return harnessModule({
 			dir,
 			databases,
 			surfaces: surfaces.map((id, index) => ({
@@ -357,12 +377,16 @@ export async function writeTestHarness(
 			factories,
 			fakes,
 			services,
-			sites: siteIds.map((id) => ({
-				id,
-				steps: steps.find(({ site }) => site === id),
-			})),
+			// A backend's tests open no page, and typechecking them should not
+			// take a site's providers, its JSX and its DOM.
+			sites: backend ? [] : sites,
+			screen:
+				own !== undefined && drawsReact(target)
+					? sites.find(({ id }) => id === own)
+					: undefined,
 			mail: Object.values(declared).some(({ kind }) => kind === 'email'),
 		});
+	};
 	const json = `${JSON.stringify(manifest, null, 2)}\n`;
 
 	const written = await Promise.all(
@@ -373,7 +397,7 @@ export async function writeTestHarness(
 			await rm(dir, { recursive: true, force: true });
 			await mkdir(join(dir, 'clients'), { recursive: true });
 			await writeFile(join(dir, 'manifest.json'), json);
-			await writeFile(join(dir, 'index.ts'), harnessFor(dir));
+			await writeFile(join(dir, 'index.ts'), harnessFor(dir, target));
 			await writeFile(join(dir, 'modules.js'), modulesModule(dir, files));
 			await writeFile(join(dir, 'modules.d.ts'), MODULES_DECLARATION);
 			for (const client of clients) {
@@ -561,8 +585,10 @@ function harnessModule(options: {
 	factories: FactorySource[];
 	/** Each external API's fake, by construct id and the file it lives in. */
 	fakes: { id: string; file: string }[];
-	/** Each declared site, with its steps when `test/sites/` has some. */
-	sites: { id: string; steps?: SiteStepsSource }[];
+	/** Each site a test may open. */
+	sites: HarnessSite[];
+	/** The site whose screens this app's tests draw, when it is React's. */
+	screen?: HarnessSite;
 	/** Whether the app sends mail — what a magic-link sign-in is read from. */
 	mail: boolean;
 }): string {
@@ -576,6 +602,7 @@ function harnessModule(options: {
 		factories,
 		fakes,
 		sites,
+		screen,
 		mail,
 	} = options;
 	// One auth server a test can sign in to without a person: a magic link,
@@ -588,7 +615,7 @@ function harnessModule(options: {
 	const plugins = [...new Set(auths.flatMap(({ plugins }) => plugins))].sort();
 
 	const imports = [
-		`import {${services.length ? ' type ClientOf,' : ''}${databases.length ? ' type DatabaseOf,' : ''} featureTest, loadTestManifest${signIn ? ', signInWithMagicLink' : ''}${sites.some(({ steps }) => steps) ? ', type SiteOf' : ''}${sites.some(({ steps }) => !steps) ? ', type TestSite' : ''} } from '@geekmidas/constructs/testing';`,
+		`import {${services.length ? ' type ClientOf,' : ''}${databases.length ? ' type DatabaseOf,' : ''} featureTest, loadTestManifest${signIn ? ', signInWithMagicLink' : ''}${sites.length ? ', type SiteContext' : ''}${sites.some(({ definition }) => definition?.signIn) ? ', type SiteOf' : ''}${sites.some(({ definition }) => !definition?.signIn) ? ', type TestSite' : ''} } from '@geekmidas/constructs/testing';`,
 		// A type import per construct the types name: each database, and each
 		// construct a test reaches through `services` — once, though a database
 		// is both.
@@ -623,13 +650,20 @@ function harnessModule(options: {
 			({ id, file }) =>
 				`import __${id}Fake from '${specifierFrom(dir, file)}';`,
 		),
-		...sites.flatMap(({ id, steps }) =>
-			steps
+		...sites.flatMap(({ id, definition }) =>
+			definition
 				? [
-						`import { ${steps.export} as __${id}Steps } from '${specifierFrom(dir, steps.file)}';`,
+						`import { ${definition.export} as __${id}Site } from '${specifierFrom(dir, definition.file)}';`,
 					]
 				: [],
 		),
+		...(screen
+			? [
+					`import type { Render } from '@geekmidas/testkit/render';`,
+					// The types of `toBeVisible()` and its like, which the setup adds.
+					`import type {} from '@testing-library/jest-dom/vitest';`,
+				]
+			: []),
 		`import { modules } from './modules.js';`,
 	];
 
@@ -667,12 +701,12 @@ function harnessModule(options: {
 		...(signIn
 			? [
 					`	/**
-	 * Sign in as \`email\` through \`${signIn.id}\`'s magic link, the way a person
+	 * Sign in as \`person\` through \`${signIn.id}\`'s magic link, the way a person
 	 * does — the email opened, the link followed. The session it then reports.
-	 * Without an address, as somebody new: \`user.email\` says who.
+	 * Without anybody, as somebody new: \`user.email\` says who.
 	 */
-	signIn(email?: string) {
-		return signInWithMagicLink(this, this.${propertyOf(signIn.id)}, email);
+	signIn(person?: string | { readonly email: string }) {
+		return signInWithMagicLink(this, this.${propertyOf(signIn.id)}, person);
 	}`,
 				]
 			: []),
@@ -688,13 +722,16 @@ function harnessModule(options: {
 	const fakesOption = fakes.length
 		? `, fakes: { ${fakes.map(({ id }) => `${id}: __${id}Fake`).join(', ')} }`
 		: '';
-	// Each site, by the name a test opens it as, and who its steps sign in.
+	// Each site, by the name a test opens it as, and whom it signs in.
 	const sitesOption = sites.length
-		? `, sites: { ${sites.map(({ id, steps }) => `${propertyOf(id)}: { id: ${JSON.stringify(id)}${steps ? `, steps: __${id}Steps` : ''} }`).join(', ')} }` +
+		? `, sites: { ${sites.map(({ id, definition }) => `${propertyOf(id)}: { id: ${JSON.stringify(id)}${definition ? `, definition: __${id}Site` : ''} }`).join(', ')} }` +
 			`, sessions: [${auths.map((auth) => `\`\${${url(auth.id)}}${auth.basePath}/get-session\``).join(', ')}]`
 		: '';
+	const screenOption = screen
+		? `, screen: async () => (await import('@geekmidas/testkit/render')).renderer(${screen.definition?.providers ? `__${screen.id}Site.providers` : ''})`
+		: '';
 	const sitesType = sites.length
-		? `{ ${sites.map(({ id, steps }) => `${propertyOf(id)}: ${steps ? `SiteOf<typeof __${id}Steps>` : 'TestSite'}`).join('; ')} }`
+		? `SiteContext<{ ${sites.map(({ id, definition }) => `${propertyOf(id)}: ${definition?.signIn ? `SiteOf<typeof __${id}Site>` : 'TestSite'}`).join('; ')} }${screen ? ', Render' : ''}>`
 		: '';
 	// Each database's schema, keyed as the test is handed its transaction.
 	const databasesType = `{ ${databases.map(({ id, service }) => `${service}: DatabaseOf<typeof __${id}>`).join('; ')} }`;
@@ -722,6 +759,6 @@ ${members.join('\n\n')}
 }
 
 /** \`it\`, for a test that drives the app the way it runs deployed. */
-export const it = featureTest${generics}({ manifest, modules, browser: Browser${factoriesOption}${fakesOption}${sitesOption} });
+export const it = featureTest${generics}({ manifest, modules, browser: Browser${factoriesOption}${fakesOption}${sitesOption}${screenOption} });
 `;
 }

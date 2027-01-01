@@ -244,6 +244,7 @@ export async function testCommand(options: TestOptions = {}): Promise<void> {
 					workspace.test.factories ?? DEFAULT_FACTORIES_DIR,
 				),
 				sites: join(workspace.root, DEFAULT_SITES_DIR),
+				siteApps: Object.fromEntries(sites.map(({ id, dir }) => [dir, id])),
 			})
 		: undefined;
 

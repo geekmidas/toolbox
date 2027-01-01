@@ -31,18 +31,29 @@ export interface SignInTools {
 	mailbox: (address: string) => Mailbox;
 }
 
-/** How somebody signs in on one site — what `test/sites/<site>.ts` exports. */
-export interface SiteSteps<TPerson = any> {
+/** What draws a site's screens: its providers, around whatever is drawn. */
+export type SiteProviders = (props: { children: any }) => any;
+
+/** What `test/sites/<site>.ts` says of a site — what {@link defineSite} returns. */
+export interface SiteDefinition {
 	readonly site: string;
+	/** The providers around every screen `render` draws. */
+	readonly providers?: () => Promise<SiteProviders>;
+}
+
+/** A site's definition that says how somebody signs in. */
+export interface SiteSteps<TPerson = any> extends SiteDefinition {
 	signIn(tools: SignInTools, person: TPerson): Promise<void>;
 }
 
 /**
- * Say how a person signs in on a site, once for every test.
+ * Say once, for every test, what a site needs: how a person signs in on it,
+ * and the providers its screens are drawn inside.
  *
  * ```ts
- * // test/sites/admin.ts
- * export const admin = defineSite(site, {
+ * // test/sites/web.ts
+ * export const web = defineSite(site, {
+ *   providers: async () => (await import('@shop/ui/providers')).Providers,
  *   async signIn({ page, mailbox }, { email }: { email: string }) {
  *     await page.goto('/login');
  *     await page.getByLabel('Email').fill(email);
@@ -53,23 +64,25 @@ export interface SiteSteps<TPerson = any> {
  * });
  * ```
  *
- * What `signIn` takes is what `sites.admin.signIn(…)` does.
+ * What `signIn` takes is what `sites.web.signIn(…)` does. `providers` imports
+ * when it is called, so a test that draws nothing loads no React.
  */
 export function defineSite<TPerson>(
 	site: { readonly id: string },
-	steps: { signIn: (tools: SignInTools, person: TPerson) => Promise<void> },
-): SiteSteps<TPerson> {
-	return { site: site.id, signIn: steps.signIn };
-}
-
-/** Whether a module's export is a site's steps — how `gkm test` finds them. */
-export function isSiteSteps(value: unknown): value is SiteSteps {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		typeof (value as SiteSteps).site === 'string' &&
-		typeof (value as SiteSteps).signIn === 'function'
-	);
+	definition: {
+		providers?: () => Promise<SiteProviders>;
+		signIn: (tools: SignInTools, person: TPerson) => Promise<void>;
+	},
+): SiteSteps<TPerson>;
+export function defineSite(
+	site: { readonly id: string },
+	definition: { providers: () => Promise<SiteProviders> },
+): SiteDefinition;
+export function defineSite(
+	site: { readonly id: string },
+	definition: Omit<SiteDefinition, 'site'> & Partial<SiteSteps>,
+): SiteDefinition {
+	return { ...definition, site: site.id };
 }
 
 /** Who a test may sign in: what the steps take, or only an address if that is all. */
@@ -107,8 +120,8 @@ export type TestSites = Record<string, TestSite>;
 export interface SiteSource {
 	/** The construct's id. */
 	id: string;
-	/** Its steps, when `test/sites/` has some. */
-	steps?: SiteSteps;
+	/** What `test/sites/` says of it, when it says anything. */
+	definition?: SiteDefinition & Partial<SiteSteps>;
 }
 
 /** One person's Chrome, on one site. */
@@ -131,7 +144,7 @@ export interface OpenSiteOptions {
 /** A site, in a Chrome nobody is signed in to yet. */
 export function openSite(options: OpenSiteOptions): TestSite {
 	const { source, url, tab, mailbox, sessions } = options;
-	const { steps } = source;
+	const signIn = source.definition?.signIn;
 	const newPage = async () =>
 		settling(await (await tab.context(url)).newPage());
 
@@ -146,10 +159,10 @@ export function openSite(options: OpenSiteOptions): TestSite {
 			if (!url.includes('//*.')) throw new NotAWildcardSite(source.id, slug);
 			return openSite({ ...options, url: url.replace('*', slug) }) as never;
 		},
-		...(steps && {
+		...(signIn && {
 			async signIn(person: unknown) {
 				const page = await newPage();
-				await steps.signIn(
+				await signIn(
 					{ page, mailbox },
 					typeof person === 'string' ? { email: person } : person,
 				);

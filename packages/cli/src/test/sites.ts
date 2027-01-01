@@ -7,11 +7,12 @@
  * test that wants it.
  */
 
+import { existsSync } from 'node:fs';
 import { readdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { SiteSteps } from '@geekmidas/constructs/testing';
+import type { SiteDefinition, SiteSteps } from '@geekmidas/constructs/testing';
 import type { ConstructManifest } from '@geekmidas/manifest';
 import { detectPackageManager } from '../docker/templates';
 import { GkmError } from '../errors';
@@ -25,7 +26,19 @@ import { isModuleFile } from './files';
 export const DEFAULT_SITES_DIR = 'test/sites';
 
 /** What every project with a site needs to test it. */
-const SITE_TEST_PACKAGES = ['@playwright/test', 'happy-dom'] as const;
+const SITE_TEST_PACKAGES = ['@playwright/test', 'happy-dom'];
+
+/** And to draw its screens, when they are React's. */
+const REACT_TEST_PACKAGES = [
+	'@testing-library/react',
+	'@testing-library/user-event',
+	'@testing-library/jest-dom',
+];
+
+/** Whether a site's screens are React's, which is what `render` draws. */
+export function drawsReact(dir: string): boolean {
+	return packageFrom([dir], 'react') !== undefined;
+}
 
 /** One site, as the run's site server starts it. */
 export interface ServedSite {
@@ -83,20 +96,28 @@ export function assertSitePackages(
 	sites: readonly ServedSite[],
 ): void {
 	for (const { id, dir } of sites) {
-		const missing = SITE_TEST_PACKAGES.filter(
-			(name) => !packageFrom([dir, root], name),
-		);
+		const missing = [
+			...SITE_TEST_PACKAGES,
+			...(drawsReact(dir) ? REACT_TEST_PACKAGES : []),
+		].filter((name) => !packageFrom([dir, root], name));
 		if (missing.length > 0)
 			throw new SiteTestsNeedPackages(id, missing, root, dir);
 	}
 }
 
-/** Where a package is, as the first of these folders to have it would load it. */
+/**
+ * The entry of a package as the first of these folders to have it loads it.
+ *
+ * Looked for before it is resolved: a command started through pnpm is given a
+ * `NODE_PATH` into everything the lockfile holds, where a package is found
+ * that the project never installed.
+ */
 export function packageFrom(
 	folders: readonly string[],
 	name: string,
 ): string | undefined {
 	for (const folder of folders) {
+		if (!process.versions.pnp && !installedAbove(folder, name)) continue;
 		try {
 			return createRequire(join(folder, 'package.json')).resolve(name);
 		} catch (error) {
@@ -108,43 +129,60 @@ export function packageFrom(
 	return undefined;
 }
 
-/** A site's steps: the file, its export, and the site they are for. */
-export interface SiteStepsSource {
+function installedAbove(folder: string, name: string): boolean {
+	for (let dir = folder; ; dir = dirname(dir)) {
+		if (existsSync(join(dir, 'node_modules', name))) return true;
+		if (dirname(dir) === dir) return false;
+	}
+}
+
+/** A site's definition: the file, its export, and the site it is of. */
+export interface SiteDefinitionSource {
 	file: string;
 	export: string;
 	site: string;
+	/** Whether it says how somebody signs in. */
+	signIn: boolean;
+	/** Whether it names the providers its screens are drawn inside. */
+	providers: boolean;
 }
 
 /**
- * The sign-in steps in `test/sites/`, each matched to the site it was defined
+ * The definitions in `test/sites/`, each matched to the site it was defined
  * with. A file with none, or for a site nobody declared, is refused rather
- * than skipped: either is a `signIn` no test would ever be handed.
+ * than skipped: no test would ever be handed what it says.
  */
-export async function siteStepsIn(
+export async function siteDefinitionsIn(
 	folder: string,
 	sites: readonly string[],
-): Promise<SiteStepsSource[]> {
+): Promise<SiteDefinitionSource[]> {
 	const entries = await readdir(folder, { withFileTypes: true }).catch(
 		(error: NodeJS.ErrnoException) => {
 			if (error.code === 'ENOENT') return [];
 			throw error;
 		},
 	);
-	const found: SiteStepsSource[] = [];
+	const found: SiteDefinitionSource[] = [];
 
 	for (const entry of entries) {
 		if (!entry.isFile() || !isModuleFile(entry.name)) continue;
 		const file = join(folder, entry.name);
-		const steps = Object.entries(
+		const defined = Object.entries(
 			(await import(pathToFileURL(file).href)) as Record<string, unknown>,
-		).filter((named): named is [string, SiteSteps] => isSteps(named[1]));
-		if (steps.length === 0) throw new SiteFileHasNoSteps(file);
+		).filter((named): named is [string, Defined] => isDefinition(named[1]));
+		if (defined.length === 0) throw new SiteFileDefinesNone(file);
 
-		for (const [name, { site }] of steps) {
+		for (const [name, { site, signIn, providers }] of defined) {
 			if (!sites.includes(site)) throw new UnknownSiteFile(file, site, sites);
 			const other = found.find((source) => source.site === site);
 			if (other) throw new SiteDefinedTwice(site, other.file, file);
-			found.push({ file, export: name, site });
+			found.push({
+				file,
+				export: name,
+				site,
+				signIn: signIn !== undefined,
+				providers: providers !== undefined,
+			});
 		}
 	}
 	return found.sort((a, b) => (a.site < b.site ? -1 : 1));
@@ -154,10 +192,15 @@ export async function siteStepsIn(
  * What `defineSite` returns. Told by its shape: importing the check would put
  * the whole harness on the start-up path of every `gkm` command.
  */
-function isSteps(value: unknown): value is SiteSteps {
-	const steps = value as Partial<SiteSteps> | null;
-	return typeof steps?.site === 'string' && typeof steps.signIn === 'function';
+function isDefinition(value: unknown): value is Defined {
+	const { site, signIn, providers } = (value ?? {}) as Partial<Defined>;
+	return (
+		typeof site === 'string' &&
+		(typeof signIn === 'function' || typeof providers === 'function')
+	);
 }
+
+type Defined = SiteDefinition & Partial<SiteSteps>;
 
 /** Keep what the site server starts for the process that runs it. */
 export async function writeServedSites(
@@ -191,14 +234,14 @@ export class SiteTestsNeedPackages extends GkmError {
 }
 
 /** A file in `test/sites/` that defines no site. */
-export class SiteFileHasNoSteps extends GkmError {
+export class SiteFileDefinesNone extends GkmError {
 	constructor(readonly file: string) {
 		super(
 			`${file} says how nobody signs in: it exports no \`defineSite(…)\`. ` +
 				`Export \`defineSite(site, { async signIn({ page, mailbox }, person) { … } })\`, ` +
 				`or move a helper out of ${DEFAULT_SITES_DIR}.`,
 		);
-		this.name = 'SiteFileHasNoSteps';
+		this.name = 'SiteFileDefinesNone';
 	}
 }
 
@@ -217,7 +260,7 @@ export class UnknownSiteFile extends GkmError {
 	}
 }
 
-/** Two sets of sign-in steps for one site. */
+/** One site, defined twice. */
 export class SiteDefinedTwice extends GkmError {
 	constructor(
 		readonly site: string,
@@ -225,8 +268,8 @@ export class SiteDefinedTwice extends GkmError {
 		readonly second: string,
 	) {
 		super(
-			`'${site}' has sign-in steps in ${first} and in ${second}. A site has ` +
-				`one sign-in: keep one of them.`,
+			`'${site}' is defined in ${first} and in ${second}. Say it all in one ` +
+				`of them, and remove the other.`,
 		);
 		this.name = 'SiteDefinedTwice';
 	}

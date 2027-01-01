@@ -102,7 +102,7 @@ import {
 	receiveInTest,
 	type TestInbox,
 } from './receive';
-import type { SiteSource, TestSites } from './sites';
+import type { SiteSource } from './sites';
 import { onTestSeams, unmatchedDelivery } from './webhooks';
 
 /** How each database's test factory is built, keyed by its service name. */
@@ -145,12 +145,32 @@ export interface FeatureTestOptions<
 	 */
 	fakes?: Readonly<Record<string, Fake>>;
 	/**
-	 * Each declared site, by the name a test opens it as, with its steps from
-	 * `test/sites/`. None, and a test is handed no `sites`.
+	 * Each declared site, by the name a test opens it as, with what
+	 * `test/sites/` says of it: what a test is handed as `sites`.
 	 */
 	sites?: Readonly<Record<string, SiteSource>>;
 	/** Each auth server's session address: who a site's steps signed in. */
 	sessions?: readonly string[];
+	/**
+	 * What draws one of this app's screens, loaded before the first test when
+	 * there is a page to draw on: what a test is handed as `render`.
+	 */
+	screen?: () => Promise<(ui: never) => unknown>;
+}
+
+/** What a test is handed in a project with sites, beside the rest. */
+export interface SiteContext<TSites, TRender = never> {
+	/**
+	 * The product's sites, each opened in Chrome by what a test does with it:
+	 * `await sites.admin.signIn(admin)`, `await sites.admin.open('/members')`.
+	 * Each is a person of its own, signed out to begin with.
+	 */
+	sites: TSites;
+	/**
+	 * Draw a screen of this site, inside its providers, as whoever `browser`
+	 * is signed in as: `const { screen, user } = render(<Suggestions />)`.
+	 */
+	render: TRender;
 }
 
 /** Each database's schema, keyed by its service name. */
@@ -208,17 +228,9 @@ export interface FeatureContext<
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
-	TSites = {},
 > {
 	/** This test's browser, already the global `fetch`. */
 	browser: TBrowser;
-	/**
-	 * The product's sites, each opened in Chrome by what a test does with it:
-	 * `await sites.admin.signIn(admin)`, `await sites.admin.open('/members')`.
-	 * Each is a person of its own, signed out to begin with. In a project that
-	 * declares no site it is empty.
-	 */
-	sites: TSites;
 	/**
 	 * The app's own databases — not a tenant an auth server owns, not a
 	 * reader — by service name: `await db.get('database')`. The same
@@ -411,9 +423,9 @@ type FeatureFn<
 	TDatabases extends DatabaseSchemas,
 	TFactories extends FactoryBuilders,
 	TServices extends ServiceClients,
-	TSites,
+	TExtra,
 > = (
-	context: FeatureContext<TBrowser, TDatabases, TFactories, TServices, TSites>,
+	context: FeatureContext<TBrowser, TDatabases, TFactories, TServices> & TExtra,
 ) => unknown;
 
 /** Registers one test, as `it`, `it.only` and `it.skip` do. */
@@ -428,14 +440,9 @@ export interface FeatureIt<
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
-	TSites = {},
-	TContext = FeatureContext<
-		TBrowser,
-		TDatabases,
-		TFactories,
-		TServices,
-		TSites
-	>,
+	TExtra = {},
+	TContext = FeatureContext<TBrowser, TDatabases, TFactories, TServices> &
+		TExtra,
 > extends RegisterTest<TContext> {
 	only: RegisterTest<TContext>;
 	skip: RegisterTest<TContext>;
@@ -547,10 +554,10 @@ export function featureTest<
 	TDatabases extends DatabaseSchemas = {},
 	TFactories extends FactoryBuilders = {},
 	TServices extends ServiceClients = {},
-	TSites = {},
+	TExtra = {},
 >(
 	options: FeatureTestOptions<TBrowser, TFactories> = {},
-): FeatureIt<TBrowser, TDatabases, TFactories, TServices, TSites> {
+): FeatureIt<TBrowser, TDatabases, TFactories, TServices, TExtra> {
 	const manifest = withMapsKeys(options.manifest ?? loadTestManifest());
 	const BrowserClass = (options.browser ?? TestBrowser) as new (
 		options?: BrowserOptions,
@@ -566,6 +573,9 @@ export function featureTest<
 		),
 	);
 
+	let render: (ui: never) => unknown = () => {
+		throw new NoPageToDrawOn();
+	};
 	let app: LoadedApp;
 	let factoryDatabases: [string, KyselyDatabase][] = [];
 	let owned: KyselyDatabase[] = [];
@@ -574,6 +584,9 @@ export function featureTest<
 	let restoreSeams: () => void = () => {};
 
 	beforeAll(async () => {
+		if (options.screen && 'document' in globalThis) {
+			render = await options.screen();
+		}
 		app = await load(manifest, options.modules ?? {});
 		owned = ownDatabases(app, manifest);
 		factoryDatabases = databasesFor(options.factories ?? {}, owned);
@@ -623,7 +636,7 @@ export function featureTest<
 	const run =
 		(
 			name: string,
-			fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices, TSites>,
+			fn: FeatureFn<TBrowser, TDatabases, TFactories, TServices, TExtra>,
 		) =>
 		async (): Promise<void> => {
 			const id = randomUUID();
@@ -713,7 +726,8 @@ export function featureTest<
 						};
 						await fn({
 							browser,
-							sites: opened.sites as TestSites & TSites,
+							...(options.sites && { sites: opened.sites }),
+							...(options.screen && { render }),
 							db: db as TestDatabases<TDatabases>,
 							factories: factories as TestFactories<TFactories>,
 							faker,
@@ -796,13 +810,8 @@ export function featureTest<
 									await deliver(app, state, id);
 								},
 							}),
-						} as FeatureContext<
-							TBrowser,
-							TDatabases,
-							TFactories,
-							TServices,
-							TSites
-						>);
+						} as FeatureContext<TBrowser, TDatabases, TFactories, TServices> &
+							TExtra);
 					} finally {
 						// First: what a page is still asking for is this test's.
 						await opened.close();
@@ -824,7 +833,7 @@ export function featureTest<
 			}
 		};
 
-	type It = FeatureIt<TBrowser, TDatabases, TFactories, TServices, TSites>;
+	type It = FeatureIt<TBrowser, TDatabases, TFactories, TServices, TExtra>;
 	type Context = Parameters<Parameters<It>[1]>[0];
 
 	// Each case's test has a name of its own once its values are in it, and the
@@ -1742,7 +1751,7 @@ function wildcardSiteUrl(manifest: TestManifest): string | undefined {
  * Sign a test's browser in the way a person does: ask the auth server for a
  * magic link, open the email it sent, follow the link.
  *
- * What the generated `browser.signIn(email)` calls. The address's mail is
+ * What the generated `browser.signIn(person)` calls. The address's mail is
  * cleared first — so the link is this request's, not one an earlier test left
  * — and cleared again after the test, like any address a test reads. Returns
  * the session the auth server then reports, as better-auth hands it back.
@@ -1750,8 +1759,9 @@ function wildcardSiteUrl(manifest: TestManifest): string | undefined {
 export async function signInWithMagicLink<TSession>(
 	browser: TestBrowser,
 	auth: MagicLinkAuthClient<TSession>,
-	email: string = freshAddress(),
+	person: string | { readonly email: string } = freshAddress(),
 ): Promise<TSession> {
+	const email = typeof person === 'string' ? person : person.email;
 	const context = currentTestContext();
 	const state = context && contexts.get(context.id);
 	if (!state) throw new UnknownTestContext('signIn', context?.id);
@@ -1825,6 +1835,19 @@ export class UnknownTestContext extends Error {
 						`featureTest, so it reaches that test's transactions.`,
 		);
 		this.name = 'UnknownTestContext';
+	}
+}
+
+/** `render` was used where there is no page. */
+export class NoPageToDrawOn extends Error {
+	constructor() {
+		super(
+			`render() draws on a page, and this test has none. Add ` +
+				`\`test: { ...screens() }\` from @geekmidas/testkit/screen to the ` +
+				`site's vitest.config.ts, and remove \`@vitest-environment node\` ` +
+				`from a spec that draws.`,
+		);
+		this.name = 'NoPageToDrawOn';
 	}
 }
 

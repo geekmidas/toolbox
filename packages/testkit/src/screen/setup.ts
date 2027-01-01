@@ -10,7 +10,7 @@
  * the app's choice whether it does.
  */
 
-import { afterEach, beforeAll } from 'vitest';
+import { afterEach, beforeAll, expect } from 'vitest';
 
 /** What this uses of React Query's client. */
 interface QueryClientLike {
@@ -27,6 +27,9 @@ const page = () =>
 
 beforeAll(async () => {
 	if (!page()) return;
+	const matchers = await pageMatchers();
+	if (matchers) expect.extend(matchers as never);
+
 	const query = await reactQuery();
 	if (!query) return;
 
@@ -67,6 +70,15 @@ async function testingLibrary() {
 		return await import('@testing-library/react');
 	} catch (error) {
 		return absent(error, '@testing-library/react');
+	}
+}
+
+/** `toBeVisible()` and its like, or nothing when the app does not have them. */
+async function pageMatchers() {
+	try {
+		return await import('@testing-library/jest-dom/matchers');
+	} catch (error) {
+		return absent(error, '@testing-library/jest-dom');
 	}
 }
 

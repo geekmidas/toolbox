@@ -163,6 +163,16 @@
 				"types": "./dist/screen/index.d.cts",
 				"default": "./dist/screen/index.cjs"
 			}
+		},
+		"./render": {
+			"import": {
+				"types": "./dist/screen/render.d.mts",
+				"default": "./dist/screen/render.mjs"
+			},
+			"require": {
+				"types": "./dist/screen/render.d.cts",
+				"default": "./dist/screen/render.cjs"
+			}
 		}
 	},
 	"files": [
@@ -189,7 +199,9 @@
 		"react": "^19.3.0",
 		"react-dom": "^19.3.0",
 		"@types/react": "~19.3.0",
-		"@testing-library/dom": "~10.4.2"
+		"@testing-library/dom": "~10.4.2",
+		"@testing-library/user-event": "~14.6.15",
+		"@testing-library/jest-dom": "~8.0.0"
 	},
 	"repository": {
 		"type": "git",
@@ -211,7 +223,10 @@
 		"@geekmidas/emailkit": "workspace:^",
 		"happy-dom": ">=21.0.4",
 		"@testing-library/react": ">=16.3.3",
-		"@tanstack/react-query": ">=5.0.0"
+		"@tanstack/react-query": ">=5.0.0",
+		"@testing-library/user-event": ">=14.6.0",
+		"@testing-library/jest-dom": ">=6.6.3",
+		"react": ">=18.0.0"
 	},
 	"peerDependenciesMeta": {
 		"kysely": {
@@ -248,6 +263,15 @@
 			"optional": true
 		},
 		"@tanstack/react-query": {
+			"optional": true
+		},
+		"@testing-library/user-event": {
+			"optional": true
+		},
+		"@testing-library/jest-dom": {
+			"optional": true
+		},
+		"react": {
 			"optional": true
 		}
 	},
