@@ -31,6 +31,7 @@ const send = async (
 		}),
 	});
 	expect(response.ok).toBe(true);
+	return ((await response.json()) as { ID: string }).ID;
 };
 
 describe('mailbox', () => {
@@ -132,5 +133,40 @@ describe('mailbox', () => {
 		expect((await mailbox(bob).all()).map((e) => e.subject)).toEqual([
 			'For Bob',
 		]);
+	});
+
+	it('reads and clears exactly what it is told was sent, at an address two share', async () => {
+		const to = address();
+		const messageId = async (id: string) => {
+			const found = await fetch(`${MAILPIT_URL}/api/v1/message/${id}`);
+			const { MessageID } = (await found.json()) as { MessageID: string };
+			// As a mailer returns it.
+			return `<${MessageID}>`;
+		};
+		const mine = await messageId(await send(to, { subject: 'Mine' }));
+		// Newer, and somebody else's.
+		await send(to, { subject: 'Theirs' });
+		const sent = [mine];
+		const scoped = mailbox(to, { sent: () => sent });
+
+		expect((await scoped.last()).subject).toBe('Mine');
+		expect(await scoped.all()).toHaveLength(1);
+
+		await scoped.clear();
+
+		expect((await mailbox(to).all()).map(({ subject }) => subject)).toEqual([
+			'Theirs',
+		]);
+	});
+
+	it('reads nothing when nothing was sent, whatever the inbox holds', async () => {
+		const to = address();
+		await send(to, { subject: 'Theirs' });
+
+		const scoped = mailbox(to, { sent: () => [] });
+
+		expect(await scoped.all()).toEqual([]);
+		await scoped.clear();
+		expect(await mailbox(to).all()).toHaveLength(1);
 	});
 });

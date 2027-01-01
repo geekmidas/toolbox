@@ -25,6 +25,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
+import type {
+	EmailClient,
+	SendResult,
+	TemplateRecord,
+} from '@geekmidas/emailkit';
 import { EnvironmentParser } from '@geekmidas/envkit';
 import {
 	environmentOf,
@@ -428,6 +433,8 @@ interface ContextState {
 	auth: Map<BetterAuth, Promise<Hono>>;
 	/** The addresses this test read mail for, cleared after it. */
 	addresses: Set<string>;
+	/** The `Message-ID` of each email this test's own code sent, in order. */
+	sent: string[];
 	/** This test's inbox, when the app sends mail — what `browser.signIn` reads. */
 	mailbox?: (address: string) => Mailbox;
 	/** What this test published, by topic or queue id. */
@@ -450,6 +457,9 @@ const contexts = new Map<string, ContextState>();
 
 /** Databases already resolving to test transactions — patched once each. */
 const bound = new WeakSet<KyselyDatabase>();
+
+/** Mailers already noting what each test sends — patched once each. */
+const recorded = new WeakSet<Email>();
 
 /** What the manifest points at, imported: the app's own instances. */
 interface LoadedApp {
@@ -477,7 +487,7 @@ interface LoadedApp {
 		name: string;
 		subscriber: Subscriber<any, any, any, any, any>;
 	}[];
-	readMail?: (address: string) => Mailbox;
+	readMail?: ReturnType<typeof createMailbox>;
 }
 
 export function featureTest<
@@ -506,6 +516,7 @@ export function featureTest<
 		owned = ownDatabases(app, manifest);
 		factoryDatabases = databasesFor(options.factories ?? {}, owned);
 		for (const database of app.databases) bindToTests(database);
+		for (const email of app.emails) recordSends(email);
 
 		network = setupServer(
 			...surfaceHandlers(app, manifest),
@@ -560,6 +571,7 @@ export function featureTest<
 				surfaces: new Map(),
 				auth: new Map(),
 				addresses: new Set(),
+				sent: [],
 				published: new Map(),
 				sockets: new Map(),
 				pending: [],
@@ -571,7 +583,7 @@ export function featureTest<
 			if (readMail) {
 				state.mailbox = (address) => {
 					state.addresses.add(address);
-					return readMail(address);
+					return readMail(address, { sent: () => state.sent });
 				};
 			}
 			contexts.set(id, state);
@@ -732,7 +744,7 @@ export function featureTest<
 				await Promise.all([
 					state.transactions.rollbackAll(),
 					...[...state.addresses].map((address) =>
-						app.readMail?.(address).clear(),
+						app.readMail?.(address, { sent: () => state.sent }).clear(),
 					),
 				]);
 			}
@@ -1289,6 +1301,36 @@ function bindToTests(database: KyselyDatabase): void {
 			urlOf(database, options.envParser),
 			database.clientConfig,
 		);
+	};
+}
+
+/**
+ * Note the id of every email a test sends. The mail is real and lands in one
+ * inbox every test shares; its id is what says which test it belongs to.
+ */
+function recordSends(email: Email): void {
+	if (recorded.has(email)) return;
+	recorded.add(email);
+
+	const service = email.service as { register: (options: any) => unknown };
+	const register = service.register;
+
+	service.register = async (options) => {
+		const client = (await register(options)) as EmailClient<TemplateRecord>;
+		const noting =
+			<TArgs extends unknown[]>(
+				send: (...args: TArgs) => Promise<SendResult>,
+			) =>
+			async (...args: TArgs) => {
+				const result = await send.apply(client, args);
+				const context = currentTestContext();
+				if (context) contexts.get(context.id)?.sent.push(result.messageId);
+				return result;
+			};
+		return Object.assign(Object.create(client), {
+			send: noting(client.send),
+			sendTemplate: noting(client.sendTemplate as never),
+		});
 	};
 }
 

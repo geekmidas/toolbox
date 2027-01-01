@@ -21,6 +21,13 @@ import { randomInt } from 'node:crypto';
 import { CookieJar } from 'tough-cookie';
 import { currentTestContext } from './context';
 
+/**
+ * What each browser's `fetch` sends through. A browser installed as the global
+ * `fetch` is somebody's: another made meanwhile sends through what is beneath
+ * it, or its requests would pick up the first one's cookies.
+ */
+const beneath = new WeakMap<typeof fetch, typeof fetch>();
+
 /** How many redirects `fetch` follows before giving up, as browsers do. */
 const MAX_REDIRECTS = 20;
 
@@ -28,8 +35,8 @@ export interface BrowserOptions {
 	/**
 	 * The `fetch` requests go out on. Defaults to the global one at the time
 	 * the browser is created — so a browser made inside a test goes through
-	 * whatever the test installed (MSW, the context stamp) and never through
-	 * itself once installed.
+	 * whatever the test installed (MSW, the context stamp), and never through
+	 * itself or another browser that is installed.
 	 */
 	fetch?: typeof fetch;
 	/**
@@ -94,7 +101,8 @@ export class Browser {
 	private readonly site?: string;
 
 	constructor(options: BrowserOptions = {}) {
-		this.send = options.fetch ?? globalThis.fetch;
+		this.send =
+			options.fetch ?? beneath.get(globalThis.fetch) ?? globalThis.fetch;
 		this.address = options.address ?? privateAddress();
 		this.jar = options.jar ?? new CookieJar();
 		if (options.site) this.site = options.site;
@@ -105,6 +113,7 @@ export class Browser {
 			}
 			return this.start(new Request(input, init), init?.redirect);
 		};
+		beneath.set(this.fetch, this.send);
 	}
 
 	/**
